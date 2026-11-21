@@ -27,6 +27,7 @@ import { CraftStation, CraftBench, ExperimentControls } from "../craft/CraftHost
 import { CraftDefBlock } from "../craft/CraftDefEditor";
 import { ShiftBlock } from "../Shapeshift";
 import { SkillsBlock } from "../skills";
+import { FateBlock, TokensBlock } from "../AgTable";
 import { mergeLook } from "../lookUtil";
 // Circular by design: regions contain editors that contain regions.
 import { AgEditor } from "./AgEditor";
@@ -773,6 +774,33 @@ export const AgSkills = Node.create({
   addNodeView: () => ReactNodeViewRenderer(SkillsView, { stopEvent: stopInside }),
 });
 
+// The Table's two live blocks. They are on an ordinary sheet, so the GM moves
+// them about and writes round them like anything else; only what has to be
+// live is a component.
+function FateView() {
+  const ctx = useDocCtx();
+  if (!ctx) return <NodeViewWrapper />;
+  return <NodeViewWrapper className="my-2"><div contentEditable={false}><FateBlock /></div></NodeViewWrapper>;
+}
+export const AgFate = Node.create({
+  name: "agFate", group: "block", atom: true, selectable: true, draggable: true,
+  parseHTML: () => [{ tag: "div[data-ag-fate]" }],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-ag-fate": "" })],
+  addNodeView: () => ReactNodeViewRenderer(FateView, { stopEvent: stopInside }),
+});
+
+function TokensView() {
+  const ctx = useDocCtx();
+  if (!ctx) return <NodeViewWrapper />;
+  return <NodeViewWrapper className="my-2"><div contentEditable={false}><TokensBlock /></div></NodeViewWrapper>;
+}
+export const AgTokens = Node.create({
+  name: "agTokens", group: "block", atom: true, selectable: true, draggable: true,
+  parseHTML: () => [{ tag: "div[data-ag-tokens]" }],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-ag-tokens": "" })],
+  addNodeView: () => ReactNodeViewRenderer(TokensView, { stopEvent: stopInside }),
+});
+
 export const AgShift = Node.create({
   name: "agShift", group: "block", atom: true, selectable: true, draggable: true,
   parseHTML: () => [{ tag: "div[data-ag-shift]" }],
@@ -976,5 +1004,5 @@ export const AgTab = Node.create({
   addNodeView: () => ReactNodeViewRenderer(TabView),
 });
 
-export const AG_NODES = [AgTabs, AgTab, AgIconNode, AgTipNode, AgCraftStation, AgCraftBench, AgCraftDef, AgCraftExperiment, AgShift, AgSkills, AgField, AgFieldBlock, AgRegion, AgSecret, AgColumns, AgColumn, AgCanvas, AgButton, AgChart, AgLinks, AgRolls, AgEffects, AgNoteLink, AgComponent];
+export const AG_NODES = [AgTabs, AgTab, AgFate, AgTokens, AgIconNode, AgTipNode, AgCraftStation, AgCraftBench, AgCraftDef, AgCraftExperiment, AgShift, AgSkills, AgField, AgFieldBlock, AgRegion, AgSecret, AgColumns, AgColumn, AgCanvas, AgButton, AgChart, AgLinks, AgRolls, AgEffects, AgNoteLink, AgComponent];
 

@@ -1,50 +1,67 @@
-// The Table: what belongs to the whole group rather than to any one sheet.
+// The Table's two live blocks, for the Table sheet's page.
 //
-// Three things live here. Fate is the GM's own count — three slots they fill
-// as things go wrong, and when the third one fills something lands on the
-// party. Tokens are favours the GM hands to a character: three slots each,
-// hover one to read it, press it to spend it. Notes is the GM's standing word
-// to the table, which everyone reads.
+// The Table is an ordinary sheet — the GM writes on it like any other, moves
+// these about, puts headings round them and types whatever else the group
+// needs in between. Only the two things that have to be live are components:
+// Fate, the GM's count of how close the party is to it landing on them, and
+// Tokens, the favours each player is holding.
 //
-// All of it is campaign settings, so it goes round everyone the moment it
-// changes — nobody reloads anything to see a token appear or a slot fill.
-import React, { useEffect, useMemo, useRef, useState } from "react";
+// Both ride on campaign settings, which the server sends to every client the
+// moment they change, so a slot filling or a token being spent reaches the
+// table without anyone reloading.
+import React, { useMemo, useState } from "react";
 import { Coins, Flame, Plus, X } from "lucide-react";
-import { TABLE_FATE_SLOTS, TABLE_TOKEN_SLOTS, TABLE_NOTES_MAX, assignedNoteOf } from "@shared/agnostic/types";
-import type { AgCampaignSettings } from "@shared/agnostic/types";
-import type { AgNote } from "@shared/agnostic/types";
+import { TABLE_FATE_SLOTS, TABLE_TOKEN_SLOTS, assignedNoteOf } from "@shared/agnostic/types";
+import type { AgNote, AgCampaignSettings } from "@shared/agnostic/types";
 import type { AgMember } from "@shared/agnostic/protocol";
-import { AgPanel, AgSelector } from "./float";
+import { AgSelector } from "./float";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { useAg, fieldsOf } from "./hooks";
+import { useAg, useAgMaybe, fieldsOf } from "./hooks";
+import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 
-/** The metal everything on a sheet is picked out in. */
 const GILT = "#d4a24c";
+const EMBER = "#e11d48";
 
-/** A heading, the same one every other panel in here uses. */
-function Heading({ icon, children, hint }: { icon: React.ReactNode; children: React.ReactNode; hint?: string }) {
+/**
+ * The rail button that opens the Table.
+ *
+ * The Table is an ordinary sheet, so this just opens it. Nothing shows until
+ * the campaign has one, which the kit makes and the upgrade puts back.
+ */
+export function AgTableButton() {
+  const ag = useAgMaybe();
+  const sheet = useMemo(
+    () => (ag ? (Array.from(ag.state.notes.values()) as AgNote[]).find((n) => !n.isTemplate && n.type === "table") : undefined),
+    [ag?.state.notes],
+  );
+  if (!ag || !sheet) return null;
   return (
-    <div className="flex items-baseline gap-2">
-      <div className="text-xs uppercase tracking-wide text-amber-400/90 flex items-center gap-1.5">
-        {icon}{children}
-      </div>
-      {hint && <span className="text-[11px] text-stone-500 truncate">{hint}</span>}
-    </div>
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon"
+            // Let go of it as well as pressing it: on a touch screen the tap
+            // leaves it focused, and a focused button keeps its tooltip up.
+            onClick={(e) => { e.currentTarget.blur(); ag.openNote(sheet.id); }}
+            className="chrome-frame chrome-btn h-10 w-10 rounded-lg bg-stone-900/70 hover:bg-stone-800/90 border backdrop-blur-sm shadow-lg pointer-events-auto border-stone-600/60 hover:border-amber-500/60 text-white/80 hover:text-white"
+            data-testid="button-ag-table">
+            <Coins className="h-5 w-5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="right" className="bg-stone-800 border-stone-700 text-stone-200"><p>{sheet.name}</p></TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
 /**
  * A row per player, holding the sheet that player is playing.
  *
- * It read this off edit access once, which listed everything a player owned
- * — their traits, their items, their wounds — and a trait called Sandwich
- * Addiction sat there asking for tokens. Playing a sheet is its own thing
- * now, and one at a time, so there is exactly one answer per player.
- *
- * Someone playing nothing still gets a row saying so, rather than quietly
- * going missing. The GM is not a row: the tokens are for the people they are
- * handed to.
+ * Playing a sheet is one at a time, so there is exactly one answer each.
+ * Someone playing nothing still gets a row under their own name — their
+ * tokens are theirs, not their character's, so they have them either way.
+ * The GM is not a row: the tokens are for the people they are handed to.
  */
 export function tableRows(notes: AgNote[], members: AgMember[], settings?: AgCampaignSettings | null): { member: AgMember; note: AgNote | null }[] {
   const by = new Map(notes.filter((n) => !n.isTemplate).map((n) => [n.id, n]));
@@ -61,13 +78,89 @@ function whatItDoes(state: any, tokenId: string): string {
   return typeof v === "string" && v.trim() ? v.trim() : "Nothing written on this token yet.";
 }
 
-export function AgTable({ onClose }: { onClose: () => void }) {
+const say = (toast: any) => (e: any) =>
+  toast({ title: "That didn't work", description: e?.message, variant: "destructive" });
+
+// --------------------------------------------------------------------- fate
+
+/**
+ * Three slots burning down like a fuse. The GM fills one as things go wrong;
+ * when the third catches, it lands on the party.
+ */
+export function FateBlock() {
+  const { state, viewer, request } = useAg();
+  const { toast } = useToast();
+  const fate = state.settings?.table?.fate ?? 0;
+  const set = (filled: number) => request({ op: "table.fate", filled }).catch(say(toast));
+  const full = fate >= TABLE_FATE_SLOTS;
+
+  return (
+    <div className="my-2 rounded-xl border p-3"
+      style={{
+        borderColor: full ? "rgba(225,29,72,0.55)" : "rgba(201,162,39,0.32)",
+        background: full
+          ? "radial-gradient(120% 140% at 50% 0%, rgba(136,19,55,0.45) 0%, rgba(12,10,9,0.9) 70%)"
+          : "radial-gradient(120% 140% at 50% 0%, rgba(41,37,36,0.9) 0%, rgba(12,10,9,0.9) 70%)",
+      }}
+      data-testid="ag-fate">
+      <div className="flex justify-end mb-1.5">
+        <span className="text-[11px] tabular-nums tracking-wide" style={{ color: full ? "#fda4af" : "#78716c" }} data-testid="ag-fate-count">
+          {fate} of {TABLE_FATE_SLOTS}
+        </span>
+      </div>
+      <div className="relative flex items-center gap-2">
+        {/* The fuse the slots sit on, so three boxes read as one thing. */}
+        <div className="absolute left-3 right-3 top-1/2 h-px -translate-y-1/2"
+          style={{ background: `linear-gradient(90deg, ${full ? EMBER : "rgba(120,113,108,0.4)"}, rgba(120,113,108,0.1))` }} />
+        {Array.from({ length: TABLE_FATE_SLOTS }, (_, i) => {
+          const lit = i < fate;
+          // Pressing the last lit one puts it out, so a slot can be taken back
+          // without a second control.
+          const to = lit && i === fate - 1 ? i : i + 1;
+          return (
+            <button key={i} type="button" disabled={!viewer.isGM}
+              onClick={() => set(to)}
+              aria-label={`Fate ${i + 1} of ${TABLE_FATE_SLOTS}${lit ? ", lit" : ", unlit"}`}
+              aria-pressed={lit}
+              data-testid={`ag-fate-${i}`}
+              className={`relative flex-1 h-14 rounded-lg border grid place-items-center transition-all duration-200 ${
+                viewer.isGM ? "cursor-pointer hover:-translate-y-0.5" : "cursor-default"
+              }`}
+              style={{
+                borderColor: lit ? "rgba(225,29,72,0.8)" : "rgba(120,113,108,0.45)",
+                background: lit
+                  ? "linear-gradient(180deg, rgba(190,18,60,0.45) 0%, rgba(76,5,25,0.6) 100%)"
+                  : "rgba(28,25,23,0.75)",
+                boxShadow: lit ? `0 0 0 1px rgba(0,0,0,0.5), 0 0 18px -4px ${EMBER}` : "inset 0 1px 0 rgba(255,255,255,0.03)",
+              }}>
+              <Flame className="h-6 w-6 transition-transform duration-200"
+                style={{ color: lit ? "#fb7185" : "rgba(120,113,108,0.55)", filter: lit ? `drop-shadow(0 0 6px ${EMBER})` : undefined }} />
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-[11px] mt-2 leading-snug" style={{ color: full ? "#fda4af" : "#78716c" }}>
+        {full
+          ? "All three. Whatever was coming is here."
+          : viewer.isGM
+            ? "Press one to light it, press the last lit one to put it out."
+            : "How much has gone wrong. When the third lights, it lands on all of you."}
+      </p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------- tokens
+
+/** The favours each player is holding: three slots apiece. */
+export function TokensBlock() {
   const { state, viewer, request, openNote } = useAg();
   const { toast } = useToast();
   const [giving, setGiving] = useState<string | null>(null);
   const [using, setUsing] = useState<{ userId: string; tokenId: string } | null>(null);
+  const fail = say(toast);
 
-  const table = state.settings?.table ?? { fate: 0, tokens: {}, notes: "" };
+  const held = state.settings?.table?.tokens ?? {};
   const notes = useMemo(() => Array.from(state.notes.values()) as AgNote[], [state.notes]);
   const rows = useMemo(() => tableRows(notes, state.members, state.settings), [notes, state.members, state.settings]);
   const tokenSheets = useMemo(
@@ -75,199 +168,120 @@ export function AgTable({ onClose }: { onClose: () => void }) {
     [notes],
   );
 
-  const say = (e: any) => toast({ title: "That didn't work", description: e?.message, variant: "destructive" });
-  const setFate = (filled: number) => request({ op: "table.fate", filled }).catch(say);
-  const give = (userId: string, tokenId: string) => request({ op: "table.give", userId, tokenId }).catch(say);
-  const use = (userId: string, tokenId: string) => request({ op: "table.use", userId, tokenId }).catch(say);
-
   return (
-    <AgPanel title={<span className="flex items-center gap-2"><Coins className="h-4 w-4" style={{ color: GILT }} /> Table</span>}
-      onClose={onClose} panelKey="ag-table" width={500} height={620} testId="ag-table">
-      <div className="space-y-4 text-sm text-stone-200">
-
-        {/* ---- Fate ---------------------------------------------------- */}
-        <section className="space-y-1.5">
-          <Heading icon={<Flame className="h-3.5 w-3.5" />} hint={`${table.fate} of ${TABLE_FATE_SLOTS}`}>Fate</Heading>
-          <div className="rounded border border-stone-800 bg-stone-950/60 px-2 py-2">
-            <div className="flex items-center gap-2">
-              {Array.from({ length: TABLE_FATE_SLOTS }, (_, i) => {
-                const filled = i < table.fate;
-                // Pressing the last filled one empties it, so the GM can take
-                // a slot back without a separate control.
-                const to = filled && i === table.fate - 1 ? i : i + 1;
-                return (
-                  <button key={i} type="button" disabled={!viewer.isGM}
-                    onClick={() => setFate(to)}
-                    aria-label={`Fate slot ${i + 1}${filled ? ", filled" : ", empty"}`}
-                    aria-pressed={filled}
-                    data-testid={`ag-table-fate-${i}`}
-                    className={`chrome-frame h-11 flex-1 rounded-lg border grid place-items-center transition ${
-                      filled ? "border-rose-600/80 bg-rose-950/40 text-rose-300" : "bg-stone-900/70 text-stone-700"
-                    } ${viewer.isGM ? "cursor-pointer hover:border-rose-500/80" : "cursor-default"}`}
-                    style={filled ? { boxShadow: "0 0 0 1px rgb(0 0 0 / 0.5), 0 0 14px -4px #e11d48" } : undefined}>
-                    <Flame className="h-5 w-5" />
-                  </button>
-                );
-              })}
-            </div>
-            <p className="text-[11px] text-stone-500 mt-1.5">
-              {viewer.isGM
-                ? "Press a slot to fill it, press the last filled one to take it back. When the third fills, it lands on the party."
-                : "How much has gone wrong. When the third fills, it lands on all of you."}
-            </p>
-          </div>
-        </section>
-
-        {/* ---- Notes --------------------------------------------------- */}
-        <section className="space-y-1.5">
-          <Heading icon={<span className="text-[13px] leading-none">✒</span>}>Notes</Heading>
-          <TableNotes text={table.notes ?? ""} canEdit={viewer.isGM}
-            onSave={(text) => request({ op: "table.notes", text }).catch(say)} />
-        </section>
-
-        {/* ---- Tokens, a row per played sheet --------------------------- */}
-        <section className="space-y-1.5">
-          <Heading icon={<Coins className="h-3.5 w-3.5" />}
-            hint={viewer.isGM ? "press an empty slot to hand one out" : "press one to spend it"}>Tokens</Heading>
-          {!rows.length && (
-            <div className="rounded border border-stone-800 bg-stone-950/60 px-2 py-2 text-[11px] text-stone-500">
-              Nobody has joined the campaign yet.
-            </div>
-          )}
-          {rows.map(({ member, note: n }) => {
-            // Tokens are the player's, so the slots are there whether or not
-            // they are playing anything — and they come with them when they
-            // change character.
-            const held = table.tokens[member.userId] ?? [];
-            const mine = viewer.isGM || member.userId === viewer.userId;
-            return (
-              <div key={member.userId} className="flex items-center gap-2 rounded border border-stone-800 bg-stone-950/60 px-2 py-1.5" data-testid={`ag-table-row-${n?.name ?? member.name}`}>
-                {n ? (
-                  <button type="button" onClick={() => openNote(n.id)}
-                    className="flex-1 min-w-0 text-left hover:opacity-90">
-                    <span className="block truncate text-xs font-semibold" style={{ color: GILT }}>{n.name}</span>
-                    <span className="block truncate text-[10px] text-stone-500">{member.name}</span>
-                  </button>
-                ) : (
-                  <div className="flex-1 min-w-0">
-                    <span className="block truncate text-xs font-semibold text-stone-300">{member.name}</span>
-                    <span className="block truncate text-[10px] text-stone-600">not playing anything</span>
-                  </div>
-                )}
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {Array.from({ length: TABLE_TOKEN_SLOTS }, (_, i) => {
-                    const tokenId = held[i];
-                    if (!tokenId) {
-                      return (
-                        <button key={i} type="button" disabled={!viewer.isGM}
-                          onClick={() => setGiving(member.userId)}
-                          aria-label={viewer.isGM ? `Give ${n?.name ?? member.name} a token` : "Empty token slot"}
-                          data-testid={`ag-table-slot-${n?.name ?? member.name}-${i}`}
-                          className={`h-9 w-9 rounded-lg border border-dashed grid place-items-center ${
-                            viewer.isGM
-                              ? "border-stone-700 text-stone-600 hover:border-amber-600/70 hover:text-amber-400 cursor-pointer"
-                              : "border-stone-800/80 text-stone-800 cursor-default"
-                          }`}>
-                          {viewer.isGM ? <Plus className="h-3.5 w-3.5" /> : <Coins className="h-3.5 w-3.5" />}
-                        </button>
-                      );
-                    }
-                    const token = state.notes.get(tokenId);
-                    return (
-                      <TooltipProvider key={i} delayDuration={120}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <button type="button" disabled={!mine}
-                              onClick={() => setUsing({ userId: member.userId, tokenId })}
-                              data-testid={`ag-table-token-${n?.name ?? member.name}-${i}`}
-                              className={`chrome-frame h-9 w-9 rounded-lg border grid place-items-center overflow-hidden bg-stone-900 ${
-                                mine ? "cursor-pointer hover:border-amber-500" : "cursor-default"
-                              }`}
-                              style={{ boxShadow: "0 0 0 1px rgb(0 0 0 / 0.5), 0 0 12px -4px var(--ca-gilt)" }}>
-                              {token?.portrait
-                                ? <img src={token.portrait} alt="" className="h-full w-full object-cover" />
-                                : <Coins className="h-4 w-4" style={{ color: GILT }} />}
-                            </button>
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="bg-stone-800 border-stone-700 text-stone-200 max-w-[260px]">
-                            <p className="font-semibold text-amber-300">{token?.name ?? "A token"}</p>
-                            <p className="text-xs text-stone-300 mt-0.5">{whatItDoes(state, tokenId)}</p>
-                            {mine && <p className="text-[10px] text-stone-500 mt-1">Press it to spend it.</p>}
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </section>
+    <div className="my-2" data-testid="ag-tokens">
+      <div className="flex justify-end mb-1.5">
+        <span className="text-[11px] text-stone-500">
+          {viewer.isGM ? "press an empty slot to hand one out" : "press one to spend it"}
+        </span>
       </div>
 
-      {/* Which token to hand out. Only token sheets, never anything else. */}
+      {!rows.length && (
+        <div className="rounded-lg border border-stone-800 bg-stone-950/50 px-3 py-2 text-[11px] text-stone-500">
+          Nobody has joined the campaign yet.
+        </div>
+      )}
+
+      <div className="space-y-1.5">
+        {rows.map(({ member, note: n }) => {
+          const mine = viewer.isGM || member.userId === viewer.userId;
+          const theirs = held[member.userId] ?? [];
+          return (
+            <div key={member.userId}
+              className="flex items-center gap-3 rounded-lg border border-stone-800 px-2.5 py-2 transition-colors hover:border-stone-700"
+              style={{ background: "linear-gradient(90deg, rgba(28,25,23,0.9) 0%, rgba(12,10,9,0.6) 60%)" }}
+              data-testid={`ag-table-row-${n?.name ?? member.name}`}>
+              {/* Who it is: their face if they are playing someone. */}
+              <button type="button" disabled={!n} onClick={() => n && openNote(n.id)}
+                className={`h-10 w-10 shrink-0 rounded-full overflow-hidden border grid place-items-center ${n ? "cursor-pointer" : "cursor-default"}`}
+                style={{ borderColor: "rgba(201,162,39,0.45)", background: "#1c1917" }}
+                aria-label={n ? `Open ${n.name}` : member.name}>
+                {n?.portrait
+                  ? <img src={n.portrait} alt="" className="h-full w-full object-cover" />
+                  : <span className="text-[13px] font-bold" style={{ color: GILT }}>{(n?.name ?? member.name).charAt(0).toUpperCase()}</span>}
+              </button>
+
+              <button type="button" disabled={!n} onClick={() => n && openNote(n.id)}
+                className="flex-1 min-w-0 text-left">
+                <span className="block truncate text-[13px] font-semibold" style={{ color: n ? GILT : "#a8a29e" }}>
+                  {n?.name ?? member.name}
+                </span>
+                <span className="block truncate text-[10px] text-stone-500">
+                  {n ? member.name : "not playing anything"}
+                </span>
+              </button>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {Array.from({ length: TABLE_TOKEN_SLOTS }, (_, i) => {
+                  const tokenId = theirs[i];
+                  if (!tokenId) {
+                    return (
+                      <button key={i} type="button" disabled={!viewer.isGM}
+                        onClick={() => setGiving(member.userId)}
+                        aria-label={viewer.isGM ? `Give ${n?.name ?? member.name} a token` : "Empty slot"}
+                        data-testid={`ag-table-slot-${n?.name ?? member.name}-${i}`}
+                        className={`h-9 w-9 rounded-full border border-dashed grid place-items-center transition-colors ${
+                          viewer.isGM
+                            ? "border-stone-700 text-stone-700 hover:border-amber-600/70 hover:text-amber-400 cursor-pointer"
+                            : "border-stone-800 text-stone-800 cursor-default"
+                        }`}>
+                        {viewer.isGM ? <Plus className="h-3.5 w-3.5" /> : <Coins className="h-3.5 w-3.5" />}
+                      </button>
+                    );
+                  }
+                  const token = state.notes.get(tokenId);
+                  return (
+                    <TooltipProvider key={i} delayDuration={120}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button type="button" disabled={!mine}
+                            onClick={() => setUsing({ userId: member.userId, tokenId })}
+                            data-testid={`ag-table-token-${n?.name ?? member.name}-${i}`}
+                            className={`h-9 w-9 rounded-full border grid place-items-center overflow-hidden transition-transform ${
+                              mine ? "cursor-pointer hover:scale-110" : "cursor-default"
+                            }`}
+                            style={{
+                              borderColor: "rgba(201,162,39,0.8)",
+                              background: "radial-gradient(circle at 35% 30%, #e2c163 0%, #a07c1c 55%, #6b5214 100%)",
+                              boxShadow: "0 0 0 1px rgba(0,0,0,0.6), 0 0 12px -3px var(--ca-gilt)",
+                            }}>
+                            {token?.portrait
+                              ? <img src={token.portrait} alt="" className="h-full w-full object-cover" />
+                              : <Coins className="h-4 w-4 text-stone-900" />}
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="bg-stone-800 border-stone-700 text-stone-200 max-w-[260px]">
+                          <p className="font-semibold text-amber-300">{token?.name ?? "A token"}</p>
+                          <p className="text-xs text-stone-300 mt-0.5">{whatItDoes(state, tokenId)}</p>
+                          {mine && <p className="text-[10px] text-stone-500 mt-1">Press it to spend it.</p>}
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
       {giving && (
         <AgSelector title="Give a token" testId="ag-table-give"
           emptyText="No tokens yet — make one from the CA Table Token template."
           items={tokenSheets.map((t) => ({ id: t.id, name: t.name, sub: whatItDoes(state, t.id) }))}
-          onPick={(id) => { const to = giving; setGiving(null); if (to) void give(to, id); }}
+          onPick={(id) => { const to = giving; setGiving(null); if (to) void request({ op: "table.give", userId: to, tokenId: id }).catch(fail); }}
           onClose={() => setGiving(null)} />
       )}
 
-      {/* Spending one asks first: it is gone from the slot afterwards. */}
       {using && (() => {
         const token = state.notes.get(using.tokenId);
         return (
           <UseToken name={token?.name ?? "this token"} what={whatItDoes(state, using.tokenId)}
             onClose={() => setUsing(null)}
-            onUse={() => { const u = using; setUsing(null); void use(u.userId, u.tokenId); }} />
+            onUse={() => { const u = using; setUsing(null); void request({ op: "table.use", userId: u.userId, tokenId: u.tokenId }).catch(fail); }} />
         );
       })()}
-    </AgPanel>
-  );
-}
-
-/**
- * The GM's standing note to the table.
- *
- * Typed into a local copy and saved when you stop typing, so a key press
- * doesn't go round the table — but whatever the GM types wins while they are
- * typing, and anything that arrives from elsewhere shows the moment they stop.
- */
-function TableNotes({ text, canEdit, onSave }: { text: string; canEdit: boolean; onSave: (text: string) => void }) {
-  const [draft, setDraft] = useState(text);
-  const typing = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => { if (!typing.current) setDraft(text); }, [text]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
-
-  if (!canEdit) {
-    return (
-      <div className="rounded border border-stone-800 bg-stone-950/60 px-2 py-2 min-h-[64px] text-[13px] whitespace-pre-wrap text-stone-300" data-testid="ag-table-notes-read">
-        {text.trim() || <span className="text-stone-600 italic">Nothing written up yet.</span>}
-      </div>
-    );
-  }
-  const push = (v: string) => {
-    typing.current = true;
-    setDraft(v);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => { typing.current = false; onSave(v); }, 600);
-  };
-  return (
-    <>
-      <textarea
-        value={draft}
-        maxLength={TABLE_NOTES_MAX}
-        onChange={(e) => push(e.target.value)}
-        onBlur={() => { if (timer.current) clearTimeout(timer.current); typing.current = false; if (draft !== text) onSave(draft); }}
-        rows={4}
-        placeholder="Anything the whole table should have in front of them — where you left off, what everyone knows, house rules for tonight."
-        className="w-full rounded border border-stone-700 bg-stone-950 px-2 py-1.5 text-[13px] leading-snug text-stone-200 placeholder:text-stone-600 outline-none focus:border-amber-600 resize-y"
-        data-testid="ag-table-notes"
-      />
-      <p className="text-[11px] text-stone-500">Everyone at the table reads this. Saves on its own.</p>
-    </>
+    </div>
   );
 }
 

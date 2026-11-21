@@ -1202,6 +1202,32 @@ export const TABLE_TOKEN_DESCRIPTION = "A favour a character holds at the Table 
 export const TABLE_TOKEN_WHAT_HELP = "What spending this token does, in a sentence. This is what the Table shows when you hover it, so write it for the player holding it — \"Before any d20 roll, count it as an automatic critical success.\"";
 
 /** A token handed out at the Table. The Table only ever offers these. */
+export const TABLE_SHEET_NAME = "The Table";
+export const TABLE_SHEET_DESCRIPTION = "What belongs to the whole group rather than to any one character: the fate slots, the tokens each player is holding, and whatever else the table needs written down. An ordinary sheet — write on it like any other.";
+export const fateBlock = (): DocNode => ({ type: "agFate", attrs: {} });
+export const tokensBlock = (): DocNode => ({ type: "agTokens", attrs: {} });
+
+/** The Table's page: two live blocks, and room to write between them. */
+export function tableSheetPage(): DocNode[] {
+  return [
+    p(i("Everything here is the whole table's. Write on this page like any other sheet — the two blocks below stay live.")),
+    hr(),
+    h(3, icon("Flame", "#f43f5e", 16), " Fate"),
+    fateBlock(),
+    h(3, icon("Coins", GILT, 16), " Tokens"),
+    tokensBlock(),
+    hr(),
+    h(3, icon("ScrollText", GILT, 16), " Notes"),
+    p(muted("Where you left off, what everyone knows, house rules for tonight \u2014 anything the table should have in front of them.")),
+    p(),
+  ];
+}
+export function tableTemplate(): AgSnapshot {
+  const s = new Sheet();
+  return s.snapshot({ type: "table", name: "CA Table", playersCanCreate: false, description: TABLE_SHEET_DESCRIPTION }, tableSheetPage());
+}
+export function tableTemplateSnapshot(): AgSnapshot { return tableTemplate(); }
+
 export function tableTokenTemplateSnapshot(): AgSnapshot { return tableTokenTemplate(); }
 
 export const HERO_TOKEN_NAME = "Hero's Token";
@@ -1214,6 +1240,23 @@ export const HERO_TOKEN_WHAT = "Can be used before any d20 roll to count it as a
  * Does nothing once the campaign has any token of its own — a GM who has
  * started writing their own doesn't want ours appearing beside them.
  */
+/**
+ * The campaign's one Table sheet. Does nothing if it already has one.
+ *
+ * Everyone can see it — it is the group's page, and a player who cannot open
+ * it cannot spend a token off it — but only the GM writes on it.
+ */
+export async function addTableSheet(store: ScopeStore, cs: ChangeSet): Promise<AgNote | null> {
+  if (store.scope.kind !== "campaign") return null;
+  const notes = Array.from(store.notes.values());
+  if (notes.some((n) => !n.isTemplate && n.type === "table")) return null;
+  const tmpl = notes.find((n) => n.isTemplate && n.type === "table");
+  if (!tmpl) return null;
+  const made = await createFrom(store, tmpl, TABLE_SHEET_NAME, {}, cs);
+  await store.putNote({ ...made, acl: { view: "everyone", edit: "gm" } }, cs);
+  return made;
+}
+
 export async function addExampleTableToken(store: ScopeStore, cs: ChangeSet): Promise<AgNote | null> {
   const notes = Array.from(store.notes.values());
   if (notes.some((n) => !n.isTemplate && n.type === "table_token")) return null;
@@ -1334,6 +1377,8 @@ export async function applyCAKit(store: ScopeStore, cs: ChangeSet, opts: { examp
   await add("wound", woundTemplate());
   await add("tableToken", tableTokenTemplate());
   await addExampleTableToken(store, cs);
+  await add("table", tableTemplate());
+  await addTableSheet(store, cs);
   await add("trait", traitTemplate());
   await add("ability", abilityTemplate());
   await add("aspect", aspectTemplate());

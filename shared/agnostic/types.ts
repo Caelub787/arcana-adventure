@@ -90,6 +90,10 @@ export const AG_BUILTIN_TYPES: AgNoteTypeDef[] = [
   // holding, spent once and gone. Its own kind so the library keeps them
   // together and the Table only ever offers these.
   { id: "table_token", label: "Table Token", plural: "Table Tokens", icon: "Coins", library: true },
+  // The Table itself: one sheet per campaign, for what belongs to the group
+  // rather than to any one character. An ordinary sheet — the GM writes on it
+  // like any other — with the two live blocks on it.
+  { id: "table", label: "Table", plural: "Tables", icon: "Users", library: false },
   { id: "species", label: "Species", plural: "Species", icon: "Dna", library: true },
   { id: "location", label: "Location", plural: "Locations", icon: "MapPin", library: false },
   { id: "note", label: "Note", plural: "Notes", icon: "StickyNote", library: false },

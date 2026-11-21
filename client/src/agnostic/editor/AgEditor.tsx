@@ -20,7 +20,7 @@ import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, Heading1, Heading2, Heading3, List, ListOrdered, ListChecks, Quote,
   AlignLeft, AlignCenter, AlignRight, Undo2, Redo2, Plus, Hash, Gauge, Dices, EyeOff, Lock, Columns2, Columns3, LayoutGrid,
   Shuffle, Image as ImageIcon, Table as TableIcon, BarChart3, Link2, Puzzle, Minus, Highlighter, Palette, Loader2, FileText, Code, Sparkles, PanelsTopLeft, Backpack,
-  Activity, HelpCircle, Hammer, FlaskConical, Zap,
+  Activity, HelpCircle, Hammer, FlaskConical, Zap, Flame, Coins,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAg, useDoc } from "../hooks";
@@ -280,6 +280,8 @@ function InsertMenu({ editor, noteId, isGM, disabled }: { editor: Editor | null;
     { label: "Crafting", hint: "Blacksmithing, Alchemy and Rune Making — on a character", icon: <Hammer className="h-4 w-4" />, gm: true, run: () => insert({ type: "agCraftStation", attrs: { kinds: [] } }) },
     { label: "Shapeshifting", hint: "One creature, several sheets: tick it on, number the creature, and every character or beast with that number is a shape it can take — with a Shift button that carries health, token and turn across", icon: <Shuffle className="h-4 w-4" />, gm: true, run: () => insert({ type: "agShift" }) },
     { label: "Skills", hint: "Every skill on this sheet — name, what it's for, its bonus and a Roll button — with a button to add more", icon: <Zap className="h-4 w-4" />, gm: true, run: () => insert({ type: "agSkills" }) },
+    { label: "Fate", hint: "The table's three fate slots: the GM lights one as things go wrong, and everyone sees how close it is", icon: <Flame className="h-4 w-4" />, gm: true, run: () => insert({ type: "agFate" }) },
+    { label: "Tokens", hint: "A row per player with the three token slots they hold — the GM hands them out, the player spends them", icon: <Coins className="h-4 w-4" />, gm: true, run: () => insert({ type: "agTokens" }) },
     { label: "Crafting station", hint: "Make this item a crafting station (any forge, pot or pen): pick its craft, bonus and which recipes it makes — its craft opens right here for whoever holds it", icon: <Hammer className="h-4 w-4" />, gm: true, run: () => insert({ type: "agCraftBench" }) },
     { label: "Recipe setup", hint: "Make this sheet a blueprint, alchemy recipe or rune recipe", icon: <FlaskConical className="h-4 w-4" />, gm: true, run: () => insert({ type: "agCraftDef" }) },
     { label: "Tooltip (?)", hint: "A ? that explains something on hover — e.g. after a title", icon: <HelpCircle className="h-4 w-4" />, run: () => insert({ type: "agTip", attrs: { text: "", size: 14 } }) },

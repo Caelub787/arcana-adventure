@@ -11,7 +11,7 @@ import * as repo from "../repo";
 import * as docs from "../docs";
 import * as snap from "../snapshot";
 import { syncCopyOwners } from "../copies";
-import { appendNodes, insertNodes, p, h, icon, muted, val, button, pAlign, hr, section, tip, type DocNode } from "./doc";
+import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, type DocNode } from "./doc";
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
 import { ensureCraftGuide } from "./caGuide";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
@@ -32,7 +32,7 @@ import {
   ATTR_BUDGET_FORMULA, SKILL_BUDGET_FORMULA, ATTR_BUDGET_NOTE, SKILL_BUDGET_NOTE,
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
-  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP,
+  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP,
   RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
   LEGACY_FOCUS_COSTS_NOTE,
   craftingSkillNodes, craftingTabContent, craftBenchNode, scrollNodes, runeSlotNodes, DURABILITY_HELP, SELL_HELP, ITEM_RANKS, ITEM_RANK_COLORS, RUNE_SOCKETS_HELP, RUNE_SPACE_HELP, LEGACY_RUNE_SPACE_HELP, RUNEABLE_KINDS, TOOL_HELP, TOOL_SKILL_HELP, TOOL_MIN_RUNE_HELP, LEGACY_CRAFTING_HELP, LEGACY_CRAFTING_HELP_2, itemRankOf, CRAFT_SKILL_HELP, HEAL_VALUE, POTENCY_HELP, ITEM_TYPES, ITEM_TYPE_COLORS,
@@ -52,7 +52,7 @@ import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 54;
+export const CA_KIT_LEVEL = 55;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -66,6 +66,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   // browser left open on an older build deletes blocks it doesn't recognise
   // (see healSkillsBlock). Once per scope per run, so it costs a page read.
   await healSkillsBlock(store).catch((e) => console.error("[agnostic] couldn't put the Skills block back", e));
+  await healTableBlocks(store).catch((e) => console.error("[agnostic] couldn't put the Table's blocks back", e));
   if (level >= CA_KIT_LEVEL) return;
   const characterTemplates = Array.from(store.notes.values()).filter((n) => n.isTemplate && n.name === "CA Character");
   if (!characterTemplates.length) { await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL); return; }
@@ -124,6 +125,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   // 54 is the same rewrite as 53, for the same reason: the counts a sheet
   // checks itself against are baked into its formulas, and they changed.
   if (level < 54) await upgrade53(store);
+  if (level < 55) await upgrade55(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -2625,6 +2627,58 @@ function relayAttrCanvas(doc: Y.Doc) {
 //
 // The effects a GM has already written are hung on `!healed` rather than
 // retyped, so an old wound heals exactly like a new one.
+// The Table becomes a sheet of its own: an ordinary page the GM writes on,
+// with the fate slots and the token rows as blocks in it. What was typed into
+// the old notes box comes across onto the page, since that is where notes
+// live now.
+async function upgrade55(store: ScopeStore) {
+  if (store.scope.kind !== "campaign") return;
+  let sheet: AgNote | null = null;
+  await store.run(async (cs) => {
+    if (!Array.from(store.notes.values()).some((n) => n.isTemplate && n.type === "table")) {
+      await snap.createFromSnapshot(store, tableTemplateSnapshot(), {}, cs);
+    }
+    sheet = await addTableSheet(store, cs);
+  });
+  const carried = store.settings?.table?.notes?.trim();
+  if (sheet && carried) {
+    await editPage(sheet, (_doc, frag) => {
+      appendNodes(frag, [p(t(carried))]);
+    });
+    await store.run(async (cs) => {
+      await store.putSettings({ ...store.settings!, table: { ...store.settings!.table!, notes: "" } }, cs);
+    });
+  }
+}
+
+/**
+ * The Table's blocks, put back if they have gone.
+ *
+ * Same reason as the Skills block: a browser left open on an older build
+ * deletes node types it has never heard of, and it deletes them out of the
+ * shared document, so they go for everyone. Only ever adds to the Table's own
+ * sheet, and only what is actually missing — a GM who has moved the blocks
+ * about or taken one off on purpose gets them back where the page ends, not
+ * a second copy.
+ */
+const tableHealed = new Set<string>();
+async function healTableBlocks(store: ScopeStore, force = false) {
+  if (store.scope.kind !== "campaign") return;
+  if (!force && tableHealed.has(store.key)) return;
+  tableHealed.add(store.key);
+  for (const n of Array.from(store.notes.values())) {
+    if (n.isTemplate || n.type !== "table") continue;
+    await editPage(n, (_doc, frag) => {
+      const missing: DocNode[] = [];
+      if (!hasType(frag, "agFate")) missing.push(fateBlock());
+      if (!hasType(frag, "agTokens")) missing.push(tokensBlock());
+      if (!missing.length) return;
+      appendNodes(frag, missing);
+      console.log(`[agnostic] CA kit: put the Table's blocks back on ${n.name}`);
+    });
+  }
+}
+
 // The skill picks line, and the counts it checks against, live in a formula
 // on each sheet — so a change to either has to be written onto every sheet.
 // Run once for the wording (53) and again for the 5 / 1 / 2 split (54).
