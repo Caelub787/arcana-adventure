@@ -71,7 +71,8 @@ export type AgOp =
   | { op: "settings.update"; settings: AgCampaignSettings }
   // The Table. Separate ops rather than settings.update because that one is
   // the GM's alone, and spending a token is the player's to do.
-  | { op: "table.fate"; filled: number }
+  /** Light one fate slot, or put it out. Any of them, in any order. */
+  | { op: "table.fate"; slot: number; lit: boolean }
   // Tokens belong to the player, so they stay with them across a change of
   // character rather than being left behind on the old sheet.
   | { op: "table.give"; userId: string; tokenId: string }

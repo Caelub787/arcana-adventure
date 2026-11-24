@@ -1264,6 +1264,24 @@ export async function addExampleTableToken(store: ScopeStore, cs: ChangeSet): Pr
   if (!tmpl) return null;
   return createFrom(store, tmpl, HERO_TOKEN_NAME, { what: HERO_TOKEN_WHAT }, cs);
 }
+
+export const BLANK_TOKEN_NAME = "New Token";
+
+/**
+ * An empty token beside the worked example, to start the next one from.
+ *
+ * The template it is made from is in the library, but a blank sheet sitting
+ * next to Hero's Token is the thing you reach for: rename it, write what it
+ * does, and it is a token. Make another from the Table's own "Make a new
+ * one…", which leaves this one where it is.
+ */
+export async function addBlankTableToken(store: ScopeStore, cs: ChangeSet): Promise<AgNote | null> {
+  const notes = Array.from(store.notes.values());
+  if (notes.some((n) => !n.isTemplate && n.type === "table_token" && n.name === BLANK_TOKEN_NAME)) return null;
+  const tmpl = notes.find((n) => n.isTemplate && n.type === "table_token");
+  if (!tmpl) return null;
+  return createFrom(store, tmpl, BLANK_TOKEN_NAME, {}, cs);
+}
 function tableTokenTemplate(): AgSnapshot {
   const s = new Sheet();
   s.text("what", "What it does", "").tip("what", TABLE_TOKEN_WHAT_HELP);
@@ -1377,6 +1395,7 @@ export async function applyCAKit(store: ScopeStore, cs: ChangeSet, opts: { examp
   await add("wound", woundTemplate());
   await add("tableToken", tableTokenTemplate());
   await addExampleTableToken(store, cs);
+  await addBlankTableToken(store, cs);
   await add("table", tableTemplate());
   await addTableSheet(store, cs);
   await add("trait", traitTemplate());

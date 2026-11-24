@@ -214,36 +214,43 @@ function RollCard({ notification, onComplete }: { notification: RollNotification
       }}
       whileTap={{ scale: 0.98 }}
     >
+      {/* Stone and gilt, like the rest of the app. The kind of roll is a bar
+          down the edge and a wash behind it rather than the whole card being
+          a bright gradient — which was the one thing on screen that looked
+          like it came from somewhere else. */}
       <div className={`
-        relative overflow-hidden rounded-xl shadow-2xl
-        ${customStyle ? '' : `bg-gradient-to-r ${colorClass}`}
-        border border-white/20
-        ${isNat20 ? 'ring-4 ring-yellow-400 ring-opacity-75' : ''}
-        ${isNat1 ? 'ring-4 ring-red-900 ring-opacity-75' : ''}
-      `} style={customStyle}>
-        <div className="absolute inset-0 bg-black/20" />
-        
+        chrome-frame relative overflow-hidden rounded-xl shadow-2xl border
+        ${isNat20 ? 'ring-2 ring-amber-400/80' : ''}
+        ${isNat1 ? 'ring-2 ring-rose-800/80' : ''}
+      `} style={customStyle ?? { background: 'rgba(23,21,20,0.96)', backdropFilter: 'blur(6px)' }}>
+        {!customStyle && (
+          <>
+            <div className={`absolute inset-y-0 left-0 w-1 bg-gradient-to-b ${colorClass}`} />
+            <div className={`absolute inset-0 opacity-[0.13] bg-gradient-to-r ${colorClass}`} />
+          </>
+        )}
+
         <div className="relative px-5 py-3 flex items-center gap-4">
           <div className="flex-shrink-0">
             <motion.div
               initial={{ rotate: -180, scale: 0 }}
               animate={{ rotate: 0, scale: 1 }}
               transition={{ type: 'spring', damping: 10, delay: 0.1 }}
-              className="w-12 h-12 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center"
+              className="w-12 h-12 rounded-xl border border-stone-700/80 bg-stone-950/70 flex items-center justify-center"
             >
-              <Icon className="w-7 h-7 text-white" />
+              <Icon className="w-7 h-7" style={{ color: 'var(--ca-gilt-bright)' }} />
             </motion.div>
           </div>
           
           <div className="flex-1 min-w-0 overflow-hidden">
-            <div className="flex items-center gap-1 text-white/80 text-sm flex-wrap">
-              <span className="font-medium truncate max-w-[8rem]">{displayName}</span>
-              <span className="text-white/50">•</span>
-              <span className="text-white/70 truncate">{notification.label}</span>
+            <div className="flex items-center gap-1 text-sm flex-wrap">
+              <span className="font-semibold truncate max-w-[8rem]" style={{ color: 'var(--ca-gilt-bright)' }}>{displayName}</span>
+              <span className="text-stone-600">•</span>
+              <span className="text-stone-400 truncate">{notification.label}</span>
             </div>
             
             {notification.calculationBreakdown && !notification.hideBreakdown && (
-              <div className="text-white/60 text-xs mt-0.5 truncate">
+              <div className="text-stone-500 text-xs mt-0.5 truncate font-mono">
                 {notification.calculationBreakdown}
               </div>
             )}
@@ -254,10 +261,8 @@ function RollCard({ notification, onComplete }: { notification: RollNotification
                   initial={{ scale: 0 }}
                   animate={{ scale: 1 }}
                   transition={{ type: 'spring', damping: 8, delay: 0.2 }}
-                  className={`text-2xl font-bold text-white drop-shadow-lg
-                    ${isNat20 ? 'text-yellow-200' : ''}
-                    ${isNat1 ? 'text-red-200' : ''}
-                  `}
+                  className="text-2xl font-bold tabular-nums"
+                  style={{ color: isNat20 ? '#fde68a' : isNat1 ? '#fda4af' : 'var(--ca-gilt-bright)' }}
                 >
                   {notification.total}
                 </motion.span>
@@ -312,6 +317,17 @@ function RollCard({ notification, onComplete }: { notification: RollNotification
 let trackerPinnedNames = new Set<string>();
 export function setTrackerPinnedCharacterNames(names: Iterable<string>) { trackerPinnedNames = new Set(names); }
 
+/**
+ * People whose character is on the player tracker: no corner popup for them.
+ *
+ * Matching the roll's character name only catches a roll made as that sheet.
+ * Somebody playing a tracked character is watching their own card either
+ * way, so the popup is noise whatever the roll happens to be labelled — it
+ * is who rolled that decides it, not what they called it.
+ */
+let trackerPinnedUsers = new Set<string>();
+export function setTrackerPinnedUsernames(names: Iterable<string>) { trackerPinnedUsers = new Set(names); }
+
 export function RollNotificationContainer({ pinnedUsernames, pinnedCharacterNames }: {
   // A roll already showing live in the top-of-screen pinned-player bar
   // (matched by username, or by character name for a roll made as a
@@ -330,7 +346,8 @@ export function RollNotificationContainer({ pinnedUsernames, pinnedCharacterName
   const addNotification = useCallback((notification: RollNotification) => {
     const isPinned = !!pinnedUsernamesRef.current?.has(notification.username)
       || !!(notification.characterName && pinnedCharacterNamesRef.current?.has(notification.characterName))
-      || !!(notification.characterName && trackerPinnedNames.has(notification.characterName));
+      || !!(notification.characterName && trackerPinnedNames.has(notification.characterName))
+      || trackerPinnedUsers.has(notification.username);
     if (isPinned) return;
     setNotifications(prev => {
       const maxNotifications = style === 'compact' ? 6 : 4;

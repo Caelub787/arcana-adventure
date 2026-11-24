@@ -5,7 +5,7 @@ import { randomUUID } from "crypto";
 import type {
   AgAcl, AgAction, AgActionChoice, AgActionOptions, AgActionResult, AgActionStep, AgCampaignSettings, AgRollMods, AgRollSpec, AgComponentDef, AgExportBundle, AgField, AgFieldOptions,
   AgFieldType, AgLayout, AgLink, AgLook, AgModifier, AgNote, AgScope, AgTokenBar, AgValue, AgViewer, AgTableState } from "@shared/agnostic/types";
-import { defaultCampaignSettings, isValidKey, slugifyKey, noteDocName, regionDocName, scaleCost, TABLE_FATE_SLOTS, TABLE_TOKEN_SLOTS, TABLE_NOTES_MAX } from "@shared/agnostic/types";
+import { defaultCampaignSettings, isValidKey, slugifyKey, noteDocName, regionDocName, scaleCost, TABLE_FATE_SLOTS, TABLE_TOKEN_SLOTS, TABLE_NOTES_MAX, fateSlotsOf } from "@shared/agnostic/types";
 import {
   canEditBody, canEditField, canEditNoteHeader, canRunAction, canViewNote, mayPlayNote, normalizeAcl, normalizeAudience,
 } from "@shared/agnostic/acl";
@@ -288,7 +288,7 @@ function settingsNow(store: ScopeStore): AgCampaignSettings {
 }
 /** The Table as it stands. Campaigns made before it existed have none. */
 function tableNow(store: ScopeStore): AgTableState {
-  return settingsNow(store).table ?? { fate: 0, tokens: {} };
+  return settingsNow(store).table ?? { fate: [], tokens: {} };
 }
 
 function cleanSettings(raw: unknown): AgCampaignSettings {
@@ -318,9 +318,9 @@ function cleanSettings(raw: unknown): AgCampaignSettings {
 /** The Table's own state, kept through a settings write like everything else. */
 function cleanTable(raw: unknown): AgTableState {
   const t = (raw && typeof raw === "object" ? raw : {}) as any;
-  const fate = typeof t.fate === "number" && Number.isFinite(t.fate)
-    ? Math.max(0, Math.min(TABLE_FATE_SLOTS, Math.round(t.fate)))
-    : 0;
+  // Stored as a list of lit slots; campaigns from before that stored a count.
+  const fate = Array.from({ length: TABLE_FATE_SLOTS }, (_, i) =>
+    Array.isArray(t.fate) ? !!t.fate[i] : typeof t.fate === "number" ? i < t.fate : false);
   const notes = typeof t.notes === "string" ? t.notes.slice(0, TABLE_NOTES_MAX) : "";
   const tokens: Record<string, string[]> = {};
   for (const [k, v] of Object.entries(t.tokens && typeof t.tokens === "object" ? t.tokens : {}).slice(0, 200)) {
@@ -1036,14 +1036,18 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
     }
 
     // ---- The Table -----------------------------------------------------
-    // Fate is the GM's count of how close the party is to something landing
-    // on them, so only they move it.
+    // Fate is the GM's reckoning of how close the party is to something
+    // landing on them, so only they move it. One slot at a time, any of them.
     case "table.fate": {
       requireGM(viewer);
       if (store.scope.kind !== "campaign") fail("The Table belongs to a campaign");
-      const filled = Math.max(0, Math.min(TABLE_FATE_SLOTS, Math.round(Number(body.filled) || 0)));
+      const slot = Math.round(Number(body.slot));
+      if (!(slot >= 0 && slot < TABLE_FATE_SLOTS)) fail("There is no such fate slot");
+      const table = tableNow(store);
+      const fate = fateSlotsOf(settingsNow(store));
+      fate[slot] = !!body.lit;
       return store.run(async (cs) => {
-        await store.putSettings({ ...settingsNow(store), table: { ...tableNow(store), fate: filled } }, cs);
+        await store.putSettings({ ...settingsNow(store), table: { ...table, fate } }, cs);
         return { ok: true as const };
       });
     }

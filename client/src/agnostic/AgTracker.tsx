@@ -13,7 +13,7 @@ import { MenuAt, type MenuItem } from "./menu";
 const DND_PINNED = "application/ag-pinned";
 import type { AgNote } from "@shared/agnostic/types";
 import type { AgCampaignSettings, AgTrackerCard } from "@shared/agnostic/types";
-import { DEFAULT_TRACKER_CARD, agTypeLabel } from "@shared/agnostic/types";
+import { DEFAULT_TRACKER_CARD, agTypeLabel, assignedNoteOf } from "@shared/agnostic/types";
 import { reorderPinned, nudgePinned } from "@shared/agnostic/tracker";
 import { AgPanel, AgSelector, PickField } from "./float";
 import { NotePicker, noteItems } from "./pickers";
@@ -25,7 +25,7 @@ import { LayoutEditor } from "./LayoutEditor";
 import { ColorInput, RefPicker } from "./pickers";
 import { LookButton } from "./look";
 import { GuideButton } from "./AgGuide";
-import { setTrackerPinnedCharacterNames } from "@/components/game/RollNotification";
+import { setTrackerPinnedCharacterNames, setTrackerPinnedUsernames } from "@/components/game/RollNotification";
 import type { AgTokenBar } from "@shared/agnostic/types";
 
 /** A roll as the campaign's roll feed carries it (newest first). */
@@ -101,10 +101,22 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   // CA Agnostic: a character on the tracker shows its rolls in its card's dice tray,
   // so the corner roll popups skip it.
   const pinnedNames = ca ? (settings?.tracker.pinned ?? []).map((id) => state.notes.get(id)?.name).filter(Boolean).join("\u0001") : "";
+  // …and whoever is playing one of those sheets. Their card already shows
+  // their rolls, so the corner popup is just the same thing twice.
+  const pinnedUsers = ca
+    ? state.members
+        .filter((m) => { const a = assignedNoteOf(settings, m.userId); return !!a && (settings?.tracker.pinned ?? []).includes(a); })
+        .map((m) => m.name)
+        .join("\u0001")
+    : "";
   useEffect(() => {
     setTrackerPinnedCharacterNames(pinnedNames ? pinnedNames.split("\u0001") : []);
     return () => setTrackerPinnedCharacterNames([]);
   }, [pinnedNames]);
+  useEffect(() => {
+    setTrackerPinnedUsernames(pinnedUsers ? pinnedUsers.split("\u0001") : []);
+    return () => setTrackerPinnedUsernames([]);
+  }, [pinnedUsers]);
   if (!settings) return null;
   const t = settings.tracker;
   const notes = t.pinned.map((id) => state.notes.get(id)).filter(Boolean) as NonNullable<ReturnType<typeof state.notes.get>>[];

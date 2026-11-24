@@ -11,7 +11,7 @@
 // table without anyone reloading.
 import React, { useMemo, useState } from "react";
 import { Coins, Flame, Plus, X } from "lucide-react";
-import { TABLE_FATE_SLOTS, TABLE_TOKEN_SLOTS, assignedNoteOf } from "@shared/agnostic/types";
+import { TABLE_FATE_SLOTS, TABLE_TOKEN_SLOTS, assignedNoteOf, fateSlotsOf } from "@shared/agnostic/types";
 import type { AgNote, AgCampaignSettings } from "@shared/agnostic/types";
 import type { AgMember } from "@shared/agnostic/protocol";
 import { AgSelector } from "./float";
@@ -90,9 +90,10 @@ const say = (toast: any) => (e: any) =>
 export function FateBlock() {
   const { state, viewer, request } = useAg();
   const { toast } = useToast();
-  const fate = state.settings?.table?.fate ?? 0;
-  const set = (filled: number) => request({ op: "table.fate", filled }).catch(say(toast));
-  const full = fate >= TABLE_FATE_SLOTS;
+  const slots = fateSlotsOf(state.settings);
+  const count = slots.filter(Boolean).length;
+  const set = (slot: number, lit: boolean) => request({ op: "table.fate", slot, lit }).catch(say(toast));
+  const full = count >= TABLE_FATE_SLOTS;
 
   return (
     <div className="my-2 rounded-xl border p-3"
@@ -105,21 +106,15 @@ export function FateBlock() {
       data-testid="ag-fate">
       <div className="flex justify-end mb-1.5">
         <span className="text-[11px] tabular-nums tracking-wide" style={{ color: full ? "#fda4af" : "#78716c" }} data-testid="ag-fate-count">
-          {fate} of {TABLE_FATE_SLOTS}
+          {count} of {TABLE_FATE_SLOTS}
         </span>
       </div>
-      <div className="relative flex items-center gap-2">
-        {/* The fuse the slots sit on, so three boxes read as one thing. */}
-        <div className="absolute left-3 right-3 top-1/2 h-px -translate-y-1/2"
-          style={{ background: `linear-gradient(90deg, ${full ? EMBER : "rgba(120,113,108,0.4)"}, rgba(120,113,108,0.1))` }} />
+      <div className="flex items-center gap-2">
         {Array.from({ length: TABLE_FATE_SLOTS }, (_, i) => {
-          const lit = i < fate;
-          // Pressing the last lit one puts it out, so a slot can be taken back
-          // without a second control.
-          const to = lit && i === fate - 1 ? i : i + 1;
+          const lit = slots[i];
           return (
             <button key={i} type="button" disabled={!viewer.isGM}
-              onClick={() => set(to)}
+              onClick={() => set(i, !lit)}
               aria-label={`Fate ${i + 1} of ${TABLE_FATE_SLOTS}${lit ? ", lit" : ", unlit"}`}
               aria-pressed={lit}
               data-testid={`ag-fate-${i}`}
@@ -143,7 +138,7 @@ export function FateBlock() {
         {full
           ? "All three. Whatever was coming is here."
           : viewer.isGM
-            ? "Press one to light it, press the last lit one to put it out."
+            ? "Press any of them to light it, press it again to put it out."
             : "How much has gone wrong. When the third lights, it lands on all of you."}
       </p>
     </div>
@@ -267,10 +262,23 @@ export function TokensBlock() {
 
       {giving && (
         <AgSelector title="Give a token" testId="ag-table-give"
-          emptyText="No tokens yet — make one from the CA Table Token template."
+          emptyText="No tokens yet — make one below."
           items={tokenSheets.map((t) => ({ id: t.id, name: t.name, sub: whatItDoes(state, t.id) }))}
           onPick={(id) => { const to = giving; setGiving(null); if (to) void request({ op: "table.give", userId: to, tokenId: id }).catch(fail); }}
-          onClose={() => setGiving(null)} />
+          onClose={() => setGiving(null)}
+          actions={viewer.isGM ? (
+            <button type="button" data-testid="ag-table-new-token"
+              onClick={() => {
+                const tmpl = notes.find((n) => n.isTemplate && n.type === "table_token");
+                if (!tmpl) return;
+                setGiving(null);
+                void request<{ noteId: string }>({ op: "note.create", type: "table_token", name: "New Token", templateId: tmpl.id })
+                  .then((r) => openNote(r.noteId)).catch(fail);
+              }}
+              className="h-8 px-3 rounded border border-stone-700 bg-stone-800 text-xs text-stone-200 hover:border-amber-600/70">
+              Make a new one…
+            </button>
+          ) : undefined} />
       )}
 
       {using && (() => {

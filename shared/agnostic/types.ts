@@ -649,8 +649,14 @@ export const TABLE_TOKEN_SLOTS = 3;
  * token can be given again after it is spent.
  */
 export interface AgTableState {
-  /** How many of the three fate slots are filled. */
-  fate: number;
+  /**
+   * Which of the three fate slots are lit, in order.
+   *
+   * A list rather than a count, because any of them can be lit or put out at
+   * any time — the second without the first, if that is how it went. Older
+   * campaigns stored a count; fateSlotsOf reads either.
+   */
+  fate: boolean[];
   /**
    * player id → the token sheets they are holding, at most TABLE_TOKEN_SLOTS.
    *
@@ -703,6 +709,18 @@ export interface AgCampaignSettings {
    * and fine. It is the other way round that cannot happen.
    */
   assigned?: Record<string, string>;
+}
+
+/**
+ * Which fate slots are lit, whichever way the campaign stored it.
+ *
+ * It used to be "how many", filled left to right. It is a list now, so the
+ * answer to "is the third one lit" no longer depends on the first two.
+ */
+export function fateSlotsOf(settings: AgCampaignSettings | null | undefined): boolean[] {
+  const raw: unknown = settings?.table?.fate;
+  return Array.from({ length: TABLE_FATE_SLOTS }, (_, i) =>
+    Array.isArray(raw) ? !!raw[i] : typeof raw === "number" ? i < raw : false);
 }
 
 /** The one sheet this player is playing, if any. */
