@@ -1343,9 +1343,13 @@ function RollBody({ text, total, aura }: { text: string; total: number; aura: an
           {name}
         </div>
       )}
+      {/* The number is the whole point of a roll, so it is the size of one.
+          42px measured out at about 40% more card than the old 15px chip,
+          which is what was asked for — set here rather than as a class so
+          the size and the reason stay together. */}
       <span
-        className="chrome-frame relative mt-0.5 inline-block rounded-md border px-3 py-1 text-[0.95rem] font-bold tabular-nums bg-stone-950/60"
-        style={{ color: 'var(--ca-gilt-bright)' }}
+        className="chrome-frame relative mt-0.5 inline-block rounded-lg border font-bold tabular-nums bg-stone-950/60"
+        style={{ color: 'var(--ca-gilt-bright)', fontSize: 42, lineHeight: 1, padding: '10px 22px' }}
         data-testid="chat-roll-total"
       >
         {aura && <AuraCurrentField {...aura} count={4} />}

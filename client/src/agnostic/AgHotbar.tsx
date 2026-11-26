@@ -99,6 +99,27 @@ function SlotMenu({ title, onClose, children }: { title: string; onClose: () => 
 }
 const menuBtn = "w-full h-9 px-3 rounded bg-stone-800 hover:bg-stone-700 text-sm text-stone-200 inline-flex items-center gap-2";
 
+/**
+ * Dragging a slot onto the battlemap puts it there as a token.
+ *
+ * The map already takes a drop of "application/character-id", which is how
+ * the character list puts one down, and "ag:<id>" is how an Agnostic sheet
+ * says who it is. The hotbar just has to offer the same thing — so whatever
+ * you keep on it, you can drop on the table.
+ *
+ * Mouse only, which is what dragging is; a touch still presses and still
+ * holds for the menu.
+ */
+function dragToMap(noteId: string) {
+  return {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => {
+      e.dataTransfer.setData("application/character-id", `ag:${noteId}`);
+      e.dataTransfer.effectAllowed = "copy";
+    },
+  };
+}
+
 function NoteSlot({ noteId, className, onRemove, registerPress, testId }: { noteId: string; className: string; onRemove: () => void; registerPress: (fn: (() => void) | null) => void; testId?: string }) {
   const { state, openNote } = useAg();
   const note = state.notes.get(noteId);
@@ -111,7 +132,8 @@ function NoteSlot({ noteId, className, onRemove, registerPress, testId }: { note
   const hold = useHold(() => setMenu(true));
   return (
     <>
-      <button type="button" className={`${className}${open.is ? " ring-2 ring-amber-400/80" : ""}`} title={`${note?.name ?? "Sheet"}${open.is ? " — press to close" : ""}`} data-testid={testId}
+      <button type="button" className={`${className}${open.is ? " ring-2 ring-amber-400/80" : ""}`} title={`${note?.name ?? "Sheet"}${open.is ? " — press to close" : ""}${note ? " · drag onto the map to put it there" : ""}`} data-testid={testId}
+        {...(note ? dragToMap(noteId) : {})}
         onClick={(e) => { if (hold.fired.current) { hold.fired.current = false; e.preventDefault(); return; } press(); }} {...hold.handlers}>
         {note ? (
           <div className="relative w-full h-full pointer-events-none">
@@ -199,7 +221,8 @@ function ItemSlot({ characterId, itemId, className, onRemove, registerPress, tes
   const title = item ? [item.name, character ? (held ? character.name : `no longer with ${character.name}`) : null, kind ? `${CRAFT_KIND_LABEL[kind]} station` : null].filter(Boolean).join(" · ") : "Item";
   return (
     <>
-      <button type="button" className={`${className}${open.is ? " ring-2 ring-amber-400/80" : ""}`} title={title} data-testid={testId}
+      <button type="button" className={`${className}${open.is ? " ring-2 ring-amber-400/80" : ""}`} title={item ? `${title} · drag onto the map to put it there` : title} data-testid={testId}
+        {...(item ? dragToMap(itemId) : {})}
         onClick={(e) => { if (hold.fired.current) { hold.fired.current = false; e.preventDefault(); return; } use(); }} {...hold.handlers}>
         {item ? (
           <div className={`relative w-full h-full pointer-events-none ${held ? "" : "opacity-40 grayscale"}`} data-testid="ag-hotbar-item">

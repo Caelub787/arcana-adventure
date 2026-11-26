@@ -10721,9 +10721,26 @@ const InitiativeTrackerInner = function InitiativeTracker({ open, onOpenChange, 
     },
   });
 
+  // Taking someone out shows at once rather than after the round trip and the
+  // refetch behind it. Changing a value and starting combat were already
+  // instant this way; leaving the order was the one that sat there.
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.deleteInitiativeEntry(id),
-    onSuccess: () => {
+    onMutate: async (id: string) => {
+      await queryClient.cancelQueries({ queryKey: [`/api/campaigns/${campaignId}/initiative`] });
+      const previousData = queryClient.getQueryData([`/api/campaigns/${campaignId}/initiative`]);
+      queryClient.setQueryData([`/api/campaigns/${campaignId}/initiative`], (old: any) => ({
+        ...old,
+        entries: old?.entries?.filter((e: any) => e.id !== id) || [],
+      }));
+      return { previousData };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previousData) {
+        queryClient.setQueryData([`/api/campaigns/${campaignId}/initiative`], context.previousData);
+      }
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}/initiative`] });
     },
   });
@@ -10753,7 +10770,18 @@ const InitiativeTrackerInner = function InitiativeTracker({ open, onOpenChange, 
 
   const clearMutation = useMutation({
     mutationFn: () => api.clearCampaignInitiative(campaignId!),
-    onSuccess: () => {
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: [`/api/campaigns/${campaignId}/initiative`] });
+      const previousData = queryClient.getQueryData([`/api/campaigns/${campaignId}/initiative`]);
+      queryClient.setQueryData([`/api/campaigns/${campaignId}/initiative`], (old: any) => ({ ...old, entries: [] }));
+      return { previousData };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previousData) {
+        queryClient.setQueryData([`/api/campaigns/${campaignId}/initiative`], context.previousData);
+      }
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}/initiative`] });
     },
   });
