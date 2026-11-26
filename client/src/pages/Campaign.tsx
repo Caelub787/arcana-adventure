@@ -72,6 +72,7 @@ import { TimelinePanel } from "@/components/notes/TimelinePanel";
 import { FloatingPanel, bringFloatingPanelToFront, TopLayerOverlay } from "@/components/ui/floating-panel";
 import { getCharacterSheetPosition, setCharacterSheetPosition } from "@/lib/characterSheetPosition";
 import { Folder, FolderOpen, FolderPlus, Plus, GripVertical, Eye, Radio, ChevronDown, ChevronRight, Pencil, Minus, Copy, Palette, Coffee } from "lucide-react";
+import { splitRollLine } from "@/lib/rollLine";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, ContextMenuSub, ContextMenuSubTrigger, ContextMenuSubContent } from "@/components/ui/context-menu";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { PropertyStyleEditor, getPropertyCssStyle, type PropertyStyle } from "@/components/sandbox/PropertyStyleEditor";
@@ -1233,19 +1234,14 @@ function SidePanelChat({ campaignId, role, members, characters, currentUserId, r
                     )}
                     <span className="text-[10px] text-stone-500 shrink-0">{time}</span>
                   </div>
-                  <div className={`text-sm mt-0.5 ${isRoll ? 'text-stone-300 font-mono text-xs' : isWhisper ? 'text-amber-200 italic' : 'text-stone-300'}`}>
-                    {msg.text}
-                  </div>
+                  {rollTotal !== null ? (
+                    <RollBody text={msg.text} total={rollTotal} aura={aura} />
+                  ) : (
+                    <div className={`text-sm mt-0.5 ${isWhisper ? 'text-amber-200 italic' : 'text-stone-300'}`}>
+                      {msg.text}
+                    </div>
+                  )}
                 </div>
-                {rollTotal !== null && (
-                  <span
-                    className="chrome-frame relative self-center shrink-0 rounded-md border px-2 py-1 text-sm font-bold tabular-nums bg-stone-950/60"
-                    style={{ color: 'var(--ca-gilt-bright)' }}
-                  >
-                    {aura && <AuraCurrentField {...aura} count={4} />}
-                    <span className="relative">{rollTotal}</span>
-                  </span>
-                )}
               </div>
             );
           })}
@@ -1325,6 +1321,56 @@ function SidePanelChat({ campaignId, role, members, characters, currentUserId, r
           </Button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * A roll in the log: its name, its total, and the working folded away.
+ *
+ * The total is the thing people are looking for, so it sits in the middle on
+ * its own with the roll's name over it. The working is behind a press —
+ * there whenever anyone wants to check it, not in the way of the next line.
+ */
+function RollBody({ text, total, aura }: { text: string; total: number; aura: any }) {
+  const [open, setOpen] = useState(false);
+  const { name, working } = useMemo(() => splitRollLine(text), [text]);
+  const showWorking = !!working && working !== String(total);
+  return (
+    <div className="mt-1 flex flex-col items-center text-center" data-testid="chat-roll">
+      {name && (
+        <div className="text-[11px] uppercase tracking-wide text-stone-400 truncate max-w-full" data-testid="chat-roll-name">
+          {name}
+        </div>
+      )}
+      <span
+        className="chrome-frame relative mt-0.5 inline-block rounded-md border px-3 py-1 text-[0.95rem] font-bold tabular-nums bg-stone-950/60"
+        style={{ color: 'var(--ca-gilt-bright)' }}
+        data-testid="chat-roll-total"
+      >
+        {aura && <AuraCurrentField {...aura} count={4} />}
+        <span className="relative">{total}</span>
+      </span>
+      {showWorking && (
+        <>
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            className="mt-1 inline-flex items-center gap-1 text-[10px] text-stone-500 hover:text-amber-300"
+            data-testid="chat-roll-toggle"
+          >
+            <ChevronRight className={`h-3 w-3 transition-transform ${open ? 'rotate-90' : ''}`} />
+            {open ? 'Hide the working' : 'Show the working'}
+          </button>
+          {open && (
+            <div className="mt-1 w-full rounded border border-stone-800 bg-stone-950/70 px-2 py-1 text-[11px] font-mono text-stone-400 whitespace-pre-wrap break-words"
+              data-testid="chat-roll-working">
+              {working}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
