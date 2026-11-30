@@ -32,7 +32,7 @@ import {
   ATTR_BUDGET_FORMULA, SKILL_BUDGET_FORMULA, ATTR_BUDGET_NOTE, SKILL_BUDGET_NOTE,
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
-  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP,
+  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, speciesNodes, SPECIES_LABEL,
   RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
   LEGACY_FOCUS_COSTS_NOTE,
   craftingSkillNodes, craftingTabContent, craftBenchNode, scrollNodes, runeSlotNodes, DURABILITY_HELP, SELL_HELP, ITEM_RANKS, ITEM_RANK_COLORS, RUNE_SOCKETS_HELP, RUNE_SPACE_HELP, LEGACY_RUNE_SPACE_HELP, RUNEABLE_KINDS, TOOL_HELP, TOOL_SKILL_HELP, TOOL_MIN_RUNE_HELP, LEGACY_CRAFTING_HELP, LEGACY_CRAFTING_HELP_2, itemRankOf, CRAFT_SKILL_HELP, HEAL_VALUE, POTENCY_HELP, ITEM_TYPES, ITEM_TYPE_COLORS,
@@ -52,7 +52,7 @@ import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 58;
+export const CA_KIT_LEVEL = 59;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -130,6 +130,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 56) await store.run(async (cs) => { await addBlankTableToken(store, cs); });
   if (level < 57) await upgrade57(store);
   if (level < 58) await upgrade58(store);
+  if (level < 59) await upgrade59(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -2637,6 +2638,49 @@ function relayAttrCanvas(doc: Y.Doc) {
 // off. This is here because one went missing and undo would not bring it
 // back — an item with no Effects block has no way to change anything about
 // whoever carries it, which is most of what an item is for.
+// Species get a tab, a blank template and a place on the character sheet.
+//
+// A race was a word typed into a box, so nothing followed from it. Now it is
+// a sheet: the GM writes what the species is and which traits it grants, a
+// character picks one, and those traits arrive on it as its own copies and
+// stay in step from then on (see server/agnostic/species.ts).
+//
+// The old Race box is left exactly where it is and says what it always said.
+// Guessing which of a table's characters meant which species, and making the
+// species sheets to match, is the sort of helpfulness that turns into an
+// afternoon of tidying up — so existing characters keep their word and pick
+// a species when their GM is ready.
+async function upgrade59(store: ScopeStore) {
+  await store.run(async (cs) => {
+    if (!Array.from(store.notes.values()).some((n) => n.isTemplate && n.type === "species")) {
+      await snap.createFromSnapshot(store, speciesTemplateSnapshot(), {}, cs);
+      console.log("[agnostic] CA kit: added the blank Species template");
+    }
+  });
+
+  // Every character and beast, templates included, gets the two blocks: the
+  // species it is, and what being it gave it.
+  for (const n of Array.from(store.notes.values())) {
+    if (n.type !== "character" && n.type !== "npc" && n.type !== "beast") continue;
+    if (!store.fieldsByNote.get(n.id)?.get("race")) continue;   // not a CA sheet
+    await editPage(n, (_doc, frag) => {
+      const linksNamed = (label: string) =>
+        findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === label);
+      if (linksNamed(SPECIES_LABEL).length) return;             // already has it
+      // Above the character's own traits, which is where it reads: what you
+      // are, then what that gave you, then what you picked.
+      const own = linksNamed("traits")[0];
+      const at = own ? frag.toArray().indexOf(own) : -1;
+      const nodes = [...speciesNodes(), hr()];
+      // The Traits heading sits just before the block, so go above that too.
+      if (at > 0) insertNodes(frag, at - 1, nodes);
+      else if (at === 0) insertNodes(frag, 0, nodes);
+      else appendNodes(frag, nodes);
+      console.log(`[agnostic] CA kit: put the Species blocks on ${n.name}`);
+    });
+  }
+}
+
 async function upgrade58(store: ScopeStore) {
   for (const n of Array.from(store.notes.values())) {
     if (n.type !== "item") continue;

@@ -20,6 +20,7 @@ import { carryPool, sameCreature, SHIFT_POOLS } from "@shared/agnostic/shapeshif
 import * as snap from "./snapshot";
 import * as docs from "./docs";
 import { copySheet, markAsCopy, syncCopyOwners, syncCopiesOn } from "./copies";
+import { afterLinkChange } from "./species";
 import { applyCAKit } from "./kits/ca";
 import { runCraftOp, CraftError, syncScrolls } from "./crafting";
 import { systemOfScope } from "./systemSeed";
@@ -878,6 +879,8 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         const l: AgLink = { id: randomUUID(), fromNoteId: from.id, toNoteId: to.id, label, reverseLabel, acl: normalizeAcl(body.acl), createdAt: Date.now() };
         await store.putLink(l, cs);
         await syncCopyOwners(store, from.id, cs);
+        // A species connection means traits change hands — see ./species.
+        await afterLinkChange(store, l, cs);
         return { linkId: l.id };
       });
     }
@@ -897,7 +900,13 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
       return store.run(async (cs) => {
         const l = store.links.get(body.id);
         await store.removeLink(body.id, cs);
-        if (l) await syncCopyOwners(store, l.fromNoteId, cs);
+        if (l) {
+          await syncCopyOwners(store, l.fromNoteId, cs);
+          // Taking the connection away means the same work as making it: the
+          // traits that came with it go. The link is already gone, so this
+          // reads the state after, which is what sync wants.
+          await afterLinkChange(store, l, cs);
+        }
         return { ok: true as const };
       });
     }

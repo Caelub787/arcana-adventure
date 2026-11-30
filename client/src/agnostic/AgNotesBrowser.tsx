@@ -37,16 +37,20 @@ import { GuideButton } from "./AgGuide";
  * folders: a folder you made and named says what's in it better than a row of
  * type chips did.
  */
-type Tab = "characters" | "abilities" | "items" | "beasts" | "notes";
+type Tab = "characters" | "species" | "abilities" | "items" | "beasts" | "notes";
 const TAB_TYPES: Record<string, string[]> = {
-  characters: ["character", "npc", "species"],
+  characters: ["character", "npc"],
+  // A species and the traits it hands out are one job, so they share a tab:
+  // building a race means writing traits and giving them to it, and having
+  // to cross the browser to do half of it made no sense.
+  species: ["species", "trait"],
   // An ability and its aspects (its single uses) are one thing, kept together.
   abilities: ["ability", "aspect"],
   beasts: ["beast"],
   notes: ["note", "location"],
 };
 const CONTENT_TABS: Array<[Tab, string]> = [
-  ["characters", "Characters"], ["abilities", "Abilities"], ["items", "Items"], ["beasts", "Beasts"], ["notes", "Notes"],
+  ["characters", "Characters"], ["species", "Species"], ["abilities", "Abilities"], ["items", "Items"], ["beasts", "Beasts"], ["notes", "Notes"],
 ];
 /** Which tab a kind of sheet sits on. Anything unclaimed is a thing, so: Items. */
 export const agTabOfType = (type: string): Tab => (Object.keys(TAB_TYPES).find((k) => TAB_TYPES[k].includes(type)) as Tab) ?? "items";
