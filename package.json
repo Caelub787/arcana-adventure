@@ -14,6 +14,7 @@
   },
   "notes": "removed framer motion dependency",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@arcana/library-dialogs": "file:packages/library-dialogs",
     "@asteasolutions/zod-to-openapi": "^7.3.0",
     "@aws-sdk/client-s3": "^3.1120.0",

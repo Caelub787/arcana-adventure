@@ -28,6 +28,7 @@ import { initAgnosticRealtime, handleAgnosticUpgrade, removeSpawnedNote, mayCont
 import { deleteAgnosticCampaignData } from "./agnostic/repo";
 import { resolveScopeAccessCached as resolveAgnosticScopeAccess } from "./agnostic/access";
 import { getStore as getAgnosticStore } from "./agnostic/store";
+import { itemSmith, isSmithOwner, MODEL_FOR_SMITH } from "./itemSmith";
 import { canViewNote as canViewAgNote, canSeeAction as canSeeAgAction } from "@shared/agnostic/acl";
 import multer from "multer";
 import sharp from "sharp";
@@ -17980,6 +17981,80 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // ======== PER-USER GOOGLE OAUTH ROUTES ========
+
+  /**
+   * Describe an item, get a proposal back.
+   *
+   * Off unless the server environment sets both ANTHROPIC_API_KEY and
+   * ITEM_SMITH_OWNER_EMAIL, and then only for that account. Everyone else
+   * gets a 404: a route nobody may use should not announce that it is there.
+   *
+   * The account is read off the user row for the session's own user id. The
+   * browser is never asked who it is, so it cannot answer wrongly.
+   *
+   * It proposes; it does not create. The answer comes back for the GM to look
+   * at and accept, so a bad suggestion is a shrug rather than a mess to tidy.
+   */
+  app.post("/api/ca/item-smith", requireAuth, async (req, res) => {
+    const smith = itemSmith();
+    if (!smith) return res.status(404).json({ error: "Not found" });
+    const me = await storage.getUser(req.session.userId!);
+    if (!isSmithOwner(smith, me?.email)) return res.status(404).json({ error: "Not found" });
+
+    const campaignId = String(req.body?.campaignId || "");
+    const description = String(req.body?.description || "").slice(0, 2000);
+    if (!campaignId || !description.trim()) return res.status(400).json({ error: "Say what the item is" });
+
+    try {
+      const store = await getAgnosticStore({ kind: "campaign", id: campaignId });
+      const notes = Array.from(store.notes.values());
+      // What the campaign already has, so the suggestion is in its idiom
+      // rather than generic fantasy: the item templates and their fields,
+      // and a handful of real items with the numbers they actually carry.
+      const templates = notes.filter((n) => n.isTemplate && n.type === "item").map((n) => ({
+        name: n.name,
+        fields: Array.from(store.fieldsByNote.get(n.id)?.values() ?? [])
+          .filter((f) => f.type !== "formula")
+          .map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options?.choices ?? undefined })),
+      }));
+      const examples = notes.filter((n) => !n.isTemplate && n.type === "item").slice(0, 12).map((n) => ({
+        name: n.name,
+        values: Object.fromEntries(Array.from(store.fieldsByNote.get(n.id)?.values() ?? [])
+          .filter((f) => f.type !== "formula" && f.value !== null && f.value !== "")
+          .map((f) => [f.key, f.value])),
+      }));
+
+      const reply = await smith.client.messages.create({
+        model: MODEL_FOR_SMITH,
+        max_tokens: 1500,
+        system: [
+          "You design items for a tabletop campaign that already exists.",
+          "Answer with one JSON object and nothing else:",
+          '{"template":"<one of the template names>","name":"<the item\'s name>","values":{"<field key>":<value>},"reasoning":"<one short line>"}',
+          "Use only field keys that the chosen template lists, and only choices it offers.",
+          "Use the name the GM gave you, exactly, letter for letter. Invent a name only if they asked you to.",
+          "Pitch the numbers against the examples, not against some other game. If the examples are modest, be modest.",
+        ].join("\n"),
+        messages: [{
+          role: "user",
+          content: [
+            "Templates available:", JSON.stringify(templates),
+            "", "Items this campaign already has:", JSON.stringify(examples),
+            "", "Make this:", description,
+          ].join("\n"),
+        }],
+      });
+      const text = reply.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
+      const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+      let proposal: unknown;
+      try { proposal = JSON.parse(json); } catch { return res.status(502).json({ error: "The answer wasn't a proposal I could read" }); }
+      res.json({ proposal });
+    } catch (e: any) {
+      // Never let a provider error carry anything of the credential back.
+      console.error("Item smith failed:", e?.message || e);
+      res.status(502).json({ error: "Couldn't reach the designer just now" });
+    }
+  });
 
   app.get("/api/google/auth-url", requireAuth, async (req, res) => {
     try {
