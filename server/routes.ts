@@ -29,6 +29,8 @@ import { deleteAgnosticCampaignData } from "./agnostic/repo";
 import { resolveScopeAccessCached as resolveAgnosticScopeAccess } from "./agnostic/access";
 import { getStore as getAgnosticStore } from "./agnostic/store";
 import { itemSmith, isSmithOwner, MODEL_FOR_SMITH } from "./itemSmith";
+import * as smithChat from "./itemSmithChat";
+import * as smithBudget from "./itemSmithBudget";
 import * as agSnap from "./agnostic/snapshot";
 import { canViewNote as canViewAgNote, canSeeAction as canSeeAgAction } from "@shared/agnostic/acl";
 import multer from "multer";
@@ -17984,139 +17986,107 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // ======== PER-USER GOOGLE OAUTH ROUTES ========
 
   /**
-   * Describe an item, get a proposal back.
+   * The item smith.
    *
    * Off unless the server environment sets both ANTHROPIC_API_KEY and
    * ITEM_SMITH_OWNER_EMAIL, and then only for that account. Everyone else
-   * gets a 404: a route nobody may use should not announce that it is there.
+   * gets a 404: a route nobody may use should not announce that it is there,
+   * nor whose account it belongs to, nor whether a key is set at all.
    *
    * The account is read off the user row for the session's own user id. The
    * browser is never asked who it is, so it cannot answer wrongly.
    *
-   * It proposes; it does not create. The answer comes back for the GM to look
-   * at and accept, so a bad suggestion is a shrug rather than a mess to tidy.
+   * Nothing here writes into the campaign proper. A conversation can only
+   * put sheets in the review folder and change ones already sitting there;
+   * moving one out is the approve route, and that is the GM pressing a
+   * button, not the model deciding it is finished.
    */
+  const smithOwner = async (req: any) => {
+    const smith = itemSmith();
+    if (!smith) return null;
+    const me = await storage.getUser(req.session.userId!);
+    return isSmithOwner(smith, me?.email) ? smith : null;
+  };
+
   /**
-   * Whether the person asking may use the smith.
+   * Whether the person asking may use the smith, and what is left to spend.
    *
-   * Says only yes or no, and only about the asker. It cannot be used to find
-   * out whether the feature exists for anyone else, what the owner's address
-   * is, or whether a key is set — every answer for everyone but the owner is
-   * the same flat no.
+   * Says only yes or no, and only about the asker. Every answer for everyone
+   * but the owner is the same flat no.
    */
   app.get("/api/ca/item-smith/status", requireAuth, async (req, res) => {
-    const smith = itemSmith();
+    const smith = await smithOwner(req);
     if (!smith) return res.json({ available: false });
-    const me = await storage.getUser(req.session.userId!);
-    res.json({ available: isSmithOwner(smith, me?.email) });
+    const b = await smithBudget.budget();
+    res.json({
+      available: true,
+      model: MODEL_FOR_SMITH,
+      spend: { used: b.usedMicro / 1e6, cap: b.capMicro / 1e6, month: b.month, room: b.room },
+    });
   });
 
-  app.post("/api/ca/item-smith", requireAuth, async (req, res) => {
-    const smith = itemSmith();
+  /** Say something to the smith and see what it says or makes. */
+  app.post("/api/ca/item-smith/chat", requireAuth, async (req, res) => {
+    const smith = await smithOwner(req);
     if (!smith) return res.status(404).json({ error: "Not found" });
-    const me = await storage.getUser(req.session.userId!);
-    if (!isSmithOwner(smith, me?.email)) return res.status(404).json({ error: "Not found" });
 
     const campaignId = String(req.body?.campaignId || "");
-    const description = String(req.body?.description || "").slice(0, 2000);
-    if (!campaignId || !description.trim()) return res.status(400).json({ error: "Say what the item is" });
+    const message = String(req.body?.message || "").slice(0, 4000);
+    // The transcript comes from the browser, which is fine here because the
+    // browser belongs to the only account that can reach this route at all.
+    // Trimmed to the recent past: the whole point of the cached knowledge is
+    // that the smith does not need the conversation to understand the app.
+    const history = (Array.isArray(req.body?.history) ? req.body.history : [])
+      .filter((h: any) => (h?.role === "user" || h?.role === "assistant") && typeof h?.text === "string")
+      .slice(-12)
+      .map((h: any) => ({ role: h.role as "user" | "assistant", text: String(h.text).slice(0, 4000) }));
+    if (!campaignId || !message.trim()) return res.status(400).json({ error: "Say something" });
 
     try {
       const store = await getAgnosticStore({ kind: "campaign", id: campaignId });
-      const notes = Array.from(store.notes.values());
-      // What the campaign already has, so the suggestion is in its idiom
-      // rather than generic fantasy: the item templates and their fields,
-      // and a handful of real items with the numbers they actually carry.
-      const templates = notes.filter((n) => n.isTemplate && n.type === "item").map((n) => ({
-        name: n.name,
-        fields: Array.from(store.fieldsByNote.get(n.id)?.values() ?? [])
-          .filter((f) => f.type !== "formula")
-          .map((f) => ({ key: f.key, label: f.label, type: f.type, options: f.options?.choices ?? undefined })),
-      }));
-      const examples = notes.filter((n) => !n.isTemplate && n.type === "item").slice(0, 12).map((n) => ({
-        name: n.name,
-        values: Object.fromEntries(Array.from(store.fieldsByNote.get(n.id)?.values() ?? [])
-          .filter((f) => f.type !== "formula" && f.value !== null && f.value !== "")
-          .map((f) => [f.key, f.value])),
-      }));
-
-      const reply = await smith.client.messages.create({
-        model: MODEL_FOR_SMITH,
-        max_tokens: 1500,
-        system: [
-          "You design items for a tabletop campaign that already exists.",
-          "Answer with one JSON object and nothing else:",
-          '{"template":"<one of the template names>","name":"<the item\'s name>","values":{"<field key>":<value>},"reasoning":"<one short line>"}',
-          "Use only field keys that the chosen template lists, and only choices it offers.",
-          "Use the name the GM gave you, exactly, letter for letter. Invent a name only if they asked you to.",
-          "Pitch the numbers against the examples, not against some other game. If the examples are modest, be modest.",
-        ].join("\n"),
-        messages: [{
-          role: "user",
-          content: [
-            "Templates available:", JSON.stringify(templates),
-            "", "Items this campaign already has:", JSON.stringify(examples),
-            "", "Make this:", description,
-          ].join("\n"),
-        }],
+      const out = await smithChat.runTurn({ smith, store, history, message });
+      res.json({
+        reply: out.reply,
+        drafted: out.drafted,
+        cutShort: out.cutShort,
+        cost: out.costMicro / 1e6,
+        spend: { used: out.budget.usedMicro / 1e6, cap: out.budget.capMicro / 1e6, month: out.budget.month, room: out.budget.room },
       });
-      const text = reply.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("");
-      const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-      let proposal: unknown;
-      try { proposal = JSON.parse(json); } catch { return res.status(502).json({ error: "The answer wasn't a proposal I could read" }); }
-      res.json({ proposal });
     } catch (e: any) {
       // Never let a provider error carry anything of the credential back.
-      console.error("Item smith failed:", e?.message || e);
-      res.status(502).json({ error: "Couldn't reach the designer just now" });
+      console.error("Item smith chat failed:", e?.message || e);
+      res.status(502).json({ error: "Couldn't reach the smith just now" });
     }
   });
 
-  /**
-   * Accept a proposal: make the sheet and put the values on it.
-   *
-   * Server side, and not because of the gate — the sheet's values only exist
-   * once it has been made, and they reach a browser a moment later over the
-   * socket. Doing it here means setting them straight after making it,
-   * rather than racing the client's own copy of the campaign.
-   *
-   * Only keys the new sheet actually has are written; anything the proposal
-   * invented is dropped rather than failing the whole item.
-   */
-  app.post("/api/ca/item-smith/create", requireAuth, async (req, res) => {
-    const smith = itemSmith();
+  /** What is waiting for review, so the panel can show it without a round trip to the model. */
+  app.get("/api/ca/item-smith/pending", requireAuth, async (req, res) => {
+    const smith = await smithOwner(req);
     if (!smith) return res.status(404).json({ error: "Not found" });
-    const me = await storage.getUser(req.session.userId!);
-    if (!isSmithOwner(smith, me?.email)) return res.status(404).json({ error: "Not found" });
-
-    const campaignId = String(req.body?.campaignId || "");
-    const templateName = String(req.body?.template || "");
-    const name = String(req.body?.name || "").slice(0, 200).trim();
-    const values = (req.body?.values && typeof req.body.values === "object" ? req.body.values : {}) as Record<string, unknown>;
-    if (!campaignId || !name) return res.status(400).json({ error: "It needs a campaign and a name" });
-
+    const campaignId = String(req.query?.campaignId || "");
+    if (!campaignId) return res.status(400).json({ error: "Which campaign?" });
     try {
       const store = await getAgnosticStore({ kind: "campaign", id: campaignId });
-      const template = Array.from(store.notes.values())
-        .find((n) => n.isTemplate && n.type === "item" && n.name.toLowerCase() === templateName.toLowerCase());
-      if (!template) return res.status(400).json({ error: "No template of that name here" });
-
-      let noteId = "";
-      await store.run(async (cs) => {
-        const snapshot = await agSnap.takeSnapshot(store, template.id);
-        const made = await agSnap.createFromSnapshot(store, snapshot, { name, folder: template.folder ?? null, ownerIds: [] }, cs, { fromTemplateId: template.id });
-        noteId = made.id;
-        const fields = store.fieldsByNote.get(made.id);
-        for (const [key, value] of Object.entries(values)) {
-          const f = fields?.get(key);
-          if (!f || f.type === "formula") continue;
-          await store.putField({ ...f, value: value as any }, cs);
-        }
-      });
-      res.json({ noteId });
+      res.json({ pending: smithChat.pendingOf(store).map((n) => ({ id: n.id, name: n.name, type: n.type, folder: n.folder })) });
     } catch (e: any) {
-      console.error("Item smith create failed:", e?.message || e);
-      res.status(500).json({ error: "Couldn't make it" });
+      console.error("Item smith pending failed:", e?.message || e);
+      res.status(500).json({ error: "Couldn't read what's waiting" });
+    }
+  });
+
+  /** Approve: move sheets out of the review folder and into the campaign. */
+  app.post("/api/ca/item-smith/approve", requireAuth, async (req, res) => {
+    const smith = await smithOwner(req);
+    if (!smith) return res.status(404).json({ error: "Not found" });
+    const campaignId = String(req.body?.campaignId || "");
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map((x: any) => String(x)).slice(0, 200);
+    if (!campaignId || !ids.length) return res.status(400).json({ error: "Nothing to approve" });
+    try {
+      const store = await getAgnosticStore({ kind: "campaign", id: campaignId });
+      res.json(await smithChat.approve(store, ids));
+    } catch (e: any) {
+      console.error("Item smith approve failed:", e?.message || e);
+      res.status(500).json({ error: "Couldn't approve those" });
     }
   });
 

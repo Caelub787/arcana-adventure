@@ -44,3 +44,9 @@ services:
         sync: false
       - key: ITEM_SMITH_OWNER_EMAIL
         sync: false
+      # The most the item smith may spend in a calendar month. Every call is
+      # priced from the tokens the API reports and added up before the next
+      # one starts, so this is a wall, not a warning. Neither a secret nor
+      # personal, so it lives here where it can be read and changed.
+      - key: ITEM_SMITH_MONTHLY_USD
+        value: "90"

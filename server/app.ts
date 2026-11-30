@@ -288,6 +288,23 @@ async function ensureKnowledgeSystemSchema() {
        updated_at timestamp NOT NULL DEFAULT now()
      )`,
     `CREATE INDEX IF NOT EXISTS book_chapters_book_idx ON book_chapters (book_note_id, sort_order)`,
+    // What the item smith has spent, one row per call to the API. The month's
+    // total is added up before every call and the smith stops at the cap, so
+    // this table is the thing that makes "it cannot run the budget dry" true
+    // rather than hopeful. Money is whole millionths of a dollar: a month of
+    // fractions of a cent added up as floating point drifts.
+    `CREATE TABLE IF NOT EXISTS item_smith_spend (
+       id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+       month text NOT NULL,
+       model text NOT NULL,
+       input_tokens integer NOT NULL DEFAULT 0,
+       output_tokens integer NOT NULL DEFAULT 0,
+       cache_write_tokens integer NOT NULL DEFAULT 0,
+       cache_read_tokens integer NOT NULL DEFAULT 0,
+       micro_usd bigint NOT NULL DEFAULT 0,
+       created_at timestamp NOT NULL DEFAULT now()
+     )`,
+    `CREATE INDEX IF NOT EXISTS item_smith_spend_month_idx ON item_smith_spend (month)`,
     // The map document: layers, and every non-terrain thing on the map.
     `ALTER TABLE IF EXISTS maps ADD COLUMN IF NOT EXISTS style text NOT NULL DEFAULT 'blank'`,
     `ALTER TABLE IF EXISTS maps ADD COLUMN IF NOT EXISTS grid jsonb`,

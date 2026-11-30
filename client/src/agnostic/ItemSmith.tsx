@@ -1,180 +1,244 @@
-// Describe an item and have it designed.
+// The item smith: a conversation that makes sheets.
 //
 // The button only appears for the account the deployment named — the server
 // decides that and answers a flat no to everyone else, so there is nothing
 // here to find by poking at it. Nothing about the credential ever reaches
-// this file: a description goes up, a proposal comes back.
+// this file: words go up, sheets come back.
 //
-// It proposes and the GM accepts. Nothing is made until the Create button is
-// pressed, so a suggestion that misses is a shrug rather than a sheet to go
-// and delete.
-import React, { useEffect, useMemo, useState } from "react";
-import { Wand2, X, RotateCcw } from "lucide-react";
-import type { AgNote } from "@shared/agnostic/types";
+// Nothing it makes is live. Everything lands in the review folder, which is
+// an ordinary folder in the Sheets panel — so a drafted sheet opens, reads
+// and edits exactly like any other, and approving is only moving it out. No
+// separate editor, no second idea of what a sheet is.
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink } from "lucide-react";
 import { AgPanel } from "./float";
 import { useAg } from "./hooks";
 import { useToast } from "@/hooks/use-toast";
+import { inFolder } from "@shared/agnostic/folders";
+import { agTypeLabel, type AgNote } from "@shared/agnostic/types";
 
 const GILT = "#d4a24c";
+const PENDING_ROOT = "Pending Review";
 
-interface Proposal {
-  template?: string;
-  name?: string;
-  values?: Record<string, unknown>;
-  reasoning?: string;
-}
+interface Spend { used: number; cap: number; month: string; room: boolean }
+interface Drafted { id: string; name: string; type: string; template: string; note: string; ignored: string[] }
+interface Turn { role: "user" | "assistant"; text: string; drafted?: Drafted[]; cost?: number }
 
-/** Whether this account may use the smith. One ask, on mount. */
-export function useItemSmith(): boolean {
-  const [ok, setOk] = useState(false);
+interface Status { available: boolean; model?: string; spend?: Spend }
+
+/** Whether this account may use the smith, and what it has spent. One ask, on mount. */
+export function useItemSmith(): Status {
+  const [status, setStatus] = useState<Status>({ available: false });
   useEffect(() => {
     let live = true;
     fetch("/api/ca/item-smith/status", { credentials: "include" })
       .then((r) => (r.ok ? r.json() : { available: false }))
-      .then((d) => { if (live) setOk(!!d.available); })
+      .then((d) => { if (live) setStatus(d as Status); })
       .catch(() => { /* not available, which is the default */ });
     return () => { live = false; };
   }, []);
-  return ok;
+  return status;
 }
 
 export function ItemSmithButton({ onOpen }: { onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen}
       className="h-8 w-8 grid place-items-center rounded bg-stone-800/80 text-stone-300 hover:text-amber-300"
-      title="Describe an item and have it designed" data-testid="ag-item-smith-open">
+      title="Describe what you want and have it made" data-testid="ag-item-smith-open">
       <Wand2 className="h-3.5 w-3.5" />
     </button>
   );
 }
 
-export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; onClose: () => void }) {
-  const { state, openNote } = useAg();
-  const { toast } = useToast();
-  const [description, setDescription] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [making, setMaking] = useState(false);
-  const [proposal, setProposal] = useState<Proposal | null>(null);
-
-  const templates = useMemo(
-    () => (Array.from(state.notes.values()) as AgNote[]).filter((n) => n.isTemplate && n.type === "item"),
-    [state.notes],
+/** How much of the month's budget has gone, as a thin bar nobody has to read. */
+function SpendBar({ spend }: { spend: Spend }) {
+  const pct = spend.cap > 0 ? Math.min(100, (spend.used / spend.cap) * 100) : 0;
+  const tight = pct >= 80;
+  return (
+    <div className="flex items-center gap-2 text-[10px] text-stone-500" title={`${spend.month}: $${spend.used.toFixed(2)} of $${spend.cap.toFixed(2)} used`}>
+      <div className="h-1 w-20 rounded-full bg-stone-800 overflow-hidden">
+        <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: tight ? "#f87171" : GILT }} />
+      </div>
+      <span className={tight ? "text-red-400" : ""} data-testid="ag-smith-spend">
+        ${spend.used.toFixed(2)} / ${spend.cap.toFixed(0)}
+      </span>
+    </div>
   );
-  const chosen = proposal?.template
-    ? templates.find((t) => t.name.toLowerCase() === String(proposal.template).toLowerCase())
-    : undefined;
+}
 
-  const design = async () => {
-    if (!description.trim() || busy) return;
+export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; onClose: () => void }) {
+  const { state, openNote, request } = useAg();
+  const { toast } = useToast();
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [spend, setSpend] = useState<Spend | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
+
+  // What is waiting comes from the campaign itself, not from an answer we
+  // were given: the sheets are real and arrive over the socket like anything
+  // else, so this list is live and stays right when a sheet is approved,
+  // renamed or deleted from somewhere else entirely.
+  const pending = (Array.from(state.notes.values()) as AgNote[])
+    .filter((n) => !n.isTemplate && inFolder(n.folder ?? "", PENDING_ROOT))
+    .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
+
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns, busy]);
+
+  useEffect(() => {
+    fetch("/api/ca/item-smith/status", { credentials: "include" })
+      .then((r) => r.json()).then((d) => d?.spend && setSpend(d.spend)).catch(() => {});
+  }, []);
+
+  const say = useCallback(async () => {
+    const message = draft.trim();
+    if (!message || busy) return;
+    setDraft("");
     setBusy(true);
-    setProposal(null);
+    const history = turns.map((t) => ({ role: t.role, text: t.text }));
+    setTurns((t) => [...t, { role: "user", text: message }]);
     try {
-      const res = await fetch("/api/ca/item-smith", {
+      const res = await fetch("/api/ca/item-smith/chat", {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ campaignId, description }),
+        body: JSON.stringify({ campaignId, message, history }),
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "That didn't work");
-      setProposal(body.proposal as Proposal);
+      setTurns((t) => [...t, { role: "assistant", text: body.reply, drafted: body.drafted ?? [], cost: body.cost }]);
+      if (body.spend) setSpend(body.spend);
+      if (body.cutShort) toast({ title: "It stopped partway", description: "Ask it to carry on and it'll pick up where it left off." });
     } catch (e: any) {
-      toast({ title: "Couldn't design it", description: e?.message, variant: "destructive" });
+      setTurns((t) => [...t, { role: "assistant", text: `— ${e.message} —` }]);
     } finally {
       setBusy(false);
     }
-  };
+  }, [draft, busy, turns, campaignId, toast]);
 
-  /**
-   * Make the sheet and open it to be checked.
-   *
-   * The server does the making: a new sheet's values only exist once it has
-   * been made, and they reach this browser a moment later over the socket,
-   * so setting them from here would be a race against our own copy.
-   */
-  const create = async () => {
-    if (!proposal || !chosen || making) return;
-    setMaking(true);
+  const approve = async (ids: string[]) => {
+    if (!ids.length) return;
     try {
-      const res = await fetch("/api/ca/item-smith/create", {
+      const res = await fetch("/api/ca/item-smith/approve", {
         method: "POST", credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ campaignId, template: chosen.name, name: proposal.name, values: proposal.values ?? {} }),
+        body: JSON.stringify({ campaignId, ids }),
       });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok || !body.noteId) throw new Error(body.error || "That didn't work");
-      toast({ title: `${proposal.name} made`, description: "Check it over — nobody has it yet." });
-      openNote(body.noteId);
-      onClose();
+      if (!res.ok) throw new Error(body.error || "Couldn't approve those");
+      toast({ title: ids.length === 1 ? "Approved" : `${body.approved?.length ?? ids.length} approved`, description: "Filed where its template lives." });
     } catch (e: any) {
-      toast({ title: "Couldn't make it", description: e?.message, variant: "destructive" });
-    } finally {
-      setMaking(false);
+      toast({ title: "Couldn't approve that", description: e.message, variant: "destructive" });
     }
   };
 
+  const discard = async (id: string) => {
+    try { await request({ op: "note.delete", id }); }
+    catch (e: any) { toast({ title: "Couldn't discard it", description: e.message, variant: "destructive" }); }
+  };
+
   return (
-    <AgPanel title={<span className="flex items-center gap-2"><Wand2 className="h-4 w-4" style={{ color: GILT }} /> Describe an item</span>}
-      onClose={onClose} width={520} height={560} panelKey="ag-item-smith" testId="ag-item-smith">
-      <div className="space-y-3 text-sm text-stone-200">
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          rows={4}
-          autoFocus
-          placeholder={"What is it? Give it the name you want it to have.\n\ne.g. “A rune called Ember Bite that adds a little fire damage to a weapon.”"}
-          className="w-full rounded border border-stone-700 bg-stone-950 px-2 py-1.5 text-[13px] leading-snug text-stone-200 placeholder:text-stone-600 outline-none focus:border-amber-600 resize-y"
-          data-testid="ag-item-smith-text"
-        />
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={design} disabled={busy || !description.trim()}
-            className="h-9 px-3 rounded bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-sm font-semibold text-white"
-            data-testid="ag-item-smith-design">
-            {busy ? "Designing…" : proposal ? "Design again" : "Design it"}
-          </button>
-          <span className="text-[11px] text-stone-500">
-            It uses the name you give it, and pitches the numbers against the items you already have.
-          </span>
-        </div>
-
-        {proposal && (
-          <div className="rounded-lg border border-stone-800 bg-stone-950/60 p-3 space-y-2" data-testid="ag-item-smith-proposal">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[15px] font-bold" style={{ color: GILT }}>{proposal.name || "Untitled"}</span>
-              <span className="text-[11px] text-stone-500">{proposal.template || "no template"}</span>
+    <AgPanel
+      title={<span className="inline-flex items-center gap-1.5"><Wand2 className="h-3.5 w-3.5" style={{ color: GILT }} /> Item smith</span>}
+      onClose={onClose} width={520} height={640} testId="ag-item-smith" panelKey="item-smith" padded={false}
+      footer={spend ? <SpendBar spend={spend} /> : undefined}
+    >
+      <div className="flex h-full flex-col">
+        {/* The conversation */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5">
+          {!turns.length && (
+            <div className="text-[11px] text-stone-500 space-y-1.5 py-2">
+              <p className="text-stone-400">Say what you want and it gets made.</p>
+              <p>“A cursed iron sword, d6 damage, hurts the wielder a bit when it hits.”</p>
+              <p>“Three healing potions at low, middling and high strength, and a brewing recipe for each.”</p>
+              <p>It'll ask if something's missing. Everything it makes waits in <b className="text-stone-400">{PENDING_ROOT}</b> until you approve it.</p>
             </div>
-            {proposal.reasoning && <p className="text-[11px] text-stone-400 italic">{proposal.reasoning}</p>}
-
-            {!chosen && (
-              <p className="text-[11px] text-rose-300" data-testid="ag-item-smith-unknown">
-                It picked a template this campaign hasn't got, so there is nothing to make it from. Try again, or say which kind it should be.
-              </p>
-            )}
-
-            <div className="rounded border border-stone-800/80 divide-y divide-stone-800/80">
-              {Object.entries(proposal.values ?? {}).map(([k, v]) => (
-                <div key={k} className="flex items-baseline justify-between gap-3 px-2 py-1">
-                  <span className="text-[11px] text-stone-500 truncate">{k}</span>
-                  <span className="text-[12px] font-mono text-stone-200 truncate">{String(v)}</span>
+          )}
+          {turns.map((t, i) => (
+            <div key={i} className={t.role === "user" ? "text-right" : ""} data-testid={`ag-smith-turn-${t.role}`}>
+              <div className={`inline-block max-w-[88%] rounded-lg px-2.5 py-1.5 text-left text-[12px] whitespace-pre-wrap ${
+                t.role === "user" ? "bg-stone-800 text-stone-200" : "bg-stone-900 border border-stone-800 text-stone-300"}`}>
+                {t.text}
+              </div>
+              {!!t.drafted?.length && (
+                <div className="mt-1.5 space-y-1">
+                  {t.drafted.map((d) => (
+                    <div key={d.id} className="rounded border border-amber-700/40 bg-amber-950/20 px-2 py-1 text-left text-[11px]">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-amber-200 truncate">{d.name}</span>
+                        <span className="text-[10px] text-stone-500 shrink-0">{agTypeLabel(d.type)}</span>
+                      </div>
+                      {d.note && <div className="text-stone-400">{d.note}</div>}
+                      {!!d.ignored.length && (
+                        <div className="text-[10px] text-amber-500/80 inline-flex items-start gap-1 mt-0.5">
+                          <AlertTriangle className="h-3 w-3 mt-px shrink-0" />
+                          <span>not on that template, so dropped: {d.ignored.join(", ")}</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
                 </div>
-              ))}
-              {!Object.keys(proposal.values ?? {}).length && (
-                <div className="px-2 py-1 text-[11px] text-stone-500">No values — it left everything at the template's defaults.</div>
               )}
             </div>
+          ))}
+          {busy && <div className="text-[11px] text-stone-500 inline-flex items-center gap-1.5"><Loader2 className="h-3 w-3 animate-spin" /> thinking…</div>}
+          <div ref={endRef} />
+        </div>
 
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button type="button" onClick={() => setProposal(null)}
-                className="h-8 px-3 rounded border border-stone-700 text-xs text-stone-300 hover:bg-stone-800 inline-flex items-center gap-1">
-                <RotateCcw className="h-3.5 w-3.5" /> Discard
+        {/* Waiting for review. Live from the campaign, so it is right even when
+            something is approved or deleted in the Sheets panel instead. */}
+        {!!pending.length && (
+          <div className="border-t border-stone-800 px-3 py-2 max-h-44 overflow-y-auto" data-testid="ag-smith-pending">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[10px] uppercase tracking-wide text-stone-500">Waiting for you ({pending.length})</span>
+              <button type="button" onClick={() => approve(pending.map((n) => n.id))}
+                className="text-[10px] text-amber-400 hover:text-amber-300 inline-flex items-center gap-1" data-testid="ag-smith-approve-all">
+                <Check className="h-3 w-3" /> Approve all
               </button>
-              <button type="button" onClick={create} disabled={!chosen || making}
-                className="h-8 px-3 rounded bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-xs font-semibold text-white"
-                data-testid="ag-item-smith-create">
-                {making ? "Making…" : "Make it"}
-              </button>
+            </div>
+            <div className="space-y-0.5">
+              {pending.map((n) => (
+                <div key={n.id} className="flex items-center gap-1.5 text-[11px] group">
+                  <button type="button" onClick={() => openNote(n.id)} className="flex-1 min-w-0 text-left truncate text-stone-300 hover:text-amber-300 inline-flex items-center gap-1"
+                    title="Open it and change anything you like">
+                    <span className="truncate">{n.name}</span>
+                    <ExternalLink className="h-2.5 w-2.5 opacity-0 group-hover:opacity-60 shrink-0" />
+                  </button>
+                  <span className="text-[10px] text-stone-600 shrink-0">{agTypeLabel(n.type)}</span>
+                  <button type="button" onClick={() => approve([n.id])} className="h-5 w-5 grid place-items-center text-stone-500 hover:text-emerald-400 shrink-0" title="Approve it">
+                    <Check className="h-3 w-3" />
+                  </button>
+                  <button type="button" onClick={() => discard(n.id)} className="h-5 w-5 grid place-items-center text-stone-500 hover:text-red-400 shrink-0" title="Discard it">
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         )}
+
+        {/* Saying something */}
+        <div className="border-t border-stone-800 p-2">
+          {spend && !spend.room ? (
+            <div className="text-[11px] text-red-400 px-1 py-2">
+              The month's budget is spent (${spend.cap.toFixed(2)}). It starts again in {spend.month === new Date().toISOString().slice(0, 7) ? "the new month" : "a moment"}.
+            </div>
+          ) : (
+            <div className="flex items-end gap-1.5">
+              <textarea
+                value={draft} onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); say(); } }}
+                rows={2} disabled={busy} placeholder="What do you want made? (Enter to send, Shift+Enter for a new line)"
+                className="flex-1 min-w-0 resize-none rounded border border-stone-700 bg-stone-950 px-2 py-1.5 text-[12px] text-stone-200 placeholder:text-stone-600 focus:border-amber-700 outline-none"
+                data-testid="ag-smith-input"
+              />
+              <button type="button" onClick={say} disabled={busy || !draft.trim()}
+                className="h-8 w-8 grid place-items-center rounded bg-amber-700/80 text-amber-50 hover:bg-amber-600 disabled:opacity-30 shrink-0"
+                title="Send" data-testid="ag-smith-send">
+                {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </AgPanel>
   );
