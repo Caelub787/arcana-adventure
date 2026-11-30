@@ -28,6 +28,7 @@ import { usePlayView, useForcedPlayView, ForcePlayView } from "../viewMode";
 import { parseDocName } from "@shared/agnostic/types";
 import { CANVAS_ORIGIN } from "../client";
 import { AG_NODES, AgDocContext, FieldConfig, lookKindFor } from "./nodes";
+import { undoManagerFor, registerUndo, undoLast, redoLast } from "./undo";
 import { LookEditor } from "../look";
 import { FieldDisplay, ActionButton, ChartWidget, LinksTable, ComponentView } from "../widgets";
 import { RefPicker, ComponentPicker, noteItems } from "../pickers";
@@ -99,11 +100,15 @@ function BoundEditor({ doc, awareness, readOnly, locked: play, noteId, nested, i
   // Preview-as-player: the GM sees exactly what the player could change.
   // Player view: the page is locked (its values, bars and buttons still work).
   const editable = !readOnly && !previewUserId && !play;
-  const undoManager = useMemo(() => new Y.UndoManager([doc.getXmlFragment("default"), doc.getMap("canvases")], {
+  // One per document and kept for as long as the document lives, so a
+  // section's history survives the editor being rebuilt (switching GM /
+  // Player view does rebuild it) and so Ctrl+Z can reach it from anywhere on
+  // the page. See ./undo.
+  const undoManager = useMemo(() => undoManagerFor(doc, [doc.getXmlFragment("default"), doc.getMap("canvases")], {
     trackedOrigins: new Set([ySyncPluginKey, CANVAS_ORIGIN]),
     captureTransaction: (tr) => tr.meta.get("addToHistory") !== false,
   }), [doc]);
-  useEffect(() => () => undoManager.destroy(), [undoManager]);
+  useEffect(() => registerUndo(undoManager), [undoManager]);
   const user = awareness.getLocalState()?.user ?? { name: "Someone", color: "#f59e0b" };
 
   const editor = useEditor({
@@ -166,8 +171,10 @@ export function EditorToolbar({ noteId, isGM }: { noteId: string; isGM: boolean 
       onMouseDown={(e) => { if (e.currentTarget.contains(e.target as Node)) e.preventDefault(); }}>
       <InsertMenu editor={editor} noteId={noteId} isGM={isGM} disabled={disabled} />
       <span className="w-px h-5 bg-stone-700 mx-1 shrink-0" />
-      <button type="button" disabled={disabled} className={btn(false)} title="Undo (Ctrl+Z)" onClick={run((e) => e.commands.undo())}><Undo2 className="h-4 w-4" /></button>
-      <button type="button" disabled={disabled} className={btn(false)} title="Redo (Ctrl+Shift+Z)" onClick={run((e) => e.commands.redo())}><Redo2 className="h-4 w-4" /></button>
+      {/* The last thing done on this page, not the last thing done in whichever
+          editor happens to hold the cursor — a section is its own editor. */}
+      <button type="button" disabled={disabled} className={btn(false)} title="Undo (Ctrl+Z)" onClick={() => undoLast()} data-testid="ag-undo"><Undo2 className="h-4 w-4" /></button>
+      <button type="button" disabled={disabled} className={btn(false)} title="Redo (Ctrl+Shift+Z)" onClick={() => redoLast()} data-testid="ag-redo"><Redo2 className="h-4 w-4" /></button>
       <span className="w-px h-5 bg-stone-700 mx-1 shrink-0" />
       <button type="button" disabled={disabled} className={btn(!!editor?.isActive("heading", { level: 1 }))} title="Title" onClick={run((e) => e.chain().focus().toggleHeading({ level: 1 }).run())}><Heading1 className="h-4 w-4" /></button>
       <button type="button" disabled={disabled} className={btn(!!editor?.isActive("heading", { level: 2 }))} title="Heading" onClick={run((e) => e.chain().focus().toggleHeading({ level: 2 }).run())}><Heading2 className="h-4 w-4" /></button>

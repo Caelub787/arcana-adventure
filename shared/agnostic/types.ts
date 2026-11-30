@@ -454,6 +454,34 @@ export const scaleCost = (step: number, extra: number) => Math.max(0, step) * Ma
 /** The usual first step for a die: d4 15, d6 20, d8 25, d10 30, d12 35 (bigger dice cost more per die). */
 export const defaultScaleStep = (die: number) => Math.round((5 * die) / 2 + 5);
 
+/** A plain number, or null for anything else (a reference like "@owner.might_die"). */
+const plainNum = (s: string) => (/^\s*-?\d+(\.\d+)?\s*$/.test(s) ? Number(s) : null);
+
+/**
+ * Is this roll's Damage Die cost the chart's, or a number the GM typed?
+ *
+ * The chart is defaultScaleStep, so a d8 costing 25 is on it and a d8
+ * costing 40 is somebody's own decision. A die taken off the roller rather
+ * than fixed has no one size, so it can't be on a chart at all.
+ */
+export function scaleFollowsDie(spec: Pick<AgRollSpec, "die" | "scale">): boolean {
+  const die = plainNum(spec.die);
+  return !!spec.scale && die !== null && plainNum(spec.scale.step) === defaultScaleStep(die);
+}
+
+/**
+ * The change to make when the die is swapped, cost and all.
+ *
+ * A cost left on the chart moves to the new die's place on it; one the GM
+ * set by hand is left exactly as they set it. Nothing else about the roll is
+ * touched.
+ */
+export function dieChange(spec: Pick<AgRollSpec, "die" | "scale">, die: string): { die: string; scale?: AgRollScale } {
+  const after = plainNum(die);
+  if (!scaleFollowsDie(spec) || after === null) return { die };
+  return { die, scale: { ...spec.scale!, step: String(defaultScaleStep(after)) } };
+}
+
 /** How a button looks and where it shows, plus an optional simple roll. */
 export interface AgActionOptions {
   roll?: AgRollSpec;

@@ -7,7 +7,7 @@ import React, { useMemo, useState } from "react";
 import { useRemovingShown } from "./safety";
 import { Plus, Trash2, ArrowUp, ArrowDown, Settings2, Pencil, Check, Minus, EyeOff } from "lucide-react";
 import type { AgAction, AgActionOptions, AgField, AgRollSpec } from "@shared/agnostic/types";
-import { scaleCost, defaultScaleStep } from "@shared/agnostic/types";
+import { scaleCost, defaultScaleStep, scaleFollowsDie, dieChange } from "@shared/agnostic/types";
 import type { AgActionView } from "@shared/agnostic/protocol";
 import { asNumber } from "@shared/agnostic/formula";
 import { useAg, follow, effOf, fieldsOf, resolveRef } from "./hooks";
@@ -234,6 +234,22 @@ export function RollEditor({ action, attrs, first, last, neighbours, index, limi
   const matchItems: SelItem[] = fieldsOf(state, action.noteId).filter((f) => f.type === "select" || f.type === "text").map((f) => ({ id: f.key, name: f.label, sub: `now ${String(effOf(f) ?? "")}` }));
   const dieShown = numOrNull(spec.die) ?? dieDisplay.replace(/^d/, "");
 
+  // Changing the die carries the Damage Die cost with it.
+  //
+  // The cost per extra die is a chart: 20 for a d6, 25 for a d8, 30 for a
+  // d10, 35 for a d12 — five more energy for every two faces, which is what
+  // defaultScaleStep works out. Swapping a weapon's die without moving the
+  // cost leaves a d12 charging d6 prices, and nobody notices until someone
+  // spots it and leans on it.
+  //
+  // The GM can still put any number in the box, and then it's theirs: the
+  // chart only moves a cost that was still sitting on it. Which also means
+  // getting back on the chart is just typing the chart's number once. The
+  // two live in shared/agnostic/types with the chart itself.
+  const chartStep = numOrNull(spec.die) !== null ? defaultScaleStep(numOrNull(spec.die)!) : null;
+  const onChart = scaleFollowsDie(spec);
+
+
   return (
     <div className="rounded-lg border p-2.5 space-y-2" style={{ borderColor: "#d4a24c55", background: "#1c1917" }} data-testid={`ag-roll-editor-${action.name}`}>
       <div className="flex items-center gap-1.5">
@@ -253,7 +269,7 @@ export function RollEditor({ action, attrs, first, last, neighbours, index, limi
         <div className="space-y-1.5">
           <div className="text-[11px] text-stone-400 flex items-center gap-1.5"><b className="text-stone-200">Roll</b> <span className="font-mono text-amber-300">{sum.roll}</span></div>
           <div className="flex items-center gap-1.5 text-[11px] text-stone-400"><span className="w-12 shrink-0">Dice</span><Stepper value={spec.count} min={1} max={100} onChange={(count) => save({ roll: { count } })} testId="ag-roll-count" /></div>
-          <div className="flex items-center gap-1.5 text-[11px] text-stone-400"><span className="w-12 shrink-0">Die</span><div className="flex-1 min-w-0"><PickField value={spec.die} display={dieDisplay} items={dieItems} onChange={(die) => save({ roll: { die } })} title="Which die?" testId="ag-roll-die" /></div></div>
+          <div className="flex items-center gap-1.5 text-[11px] text-stone-400"><span className="w-12 shrink-0">Die</span><div className="flex-1 min-w-0"><PickField value={spec.die} display={dieDisplay} items={dieItems} onChange={(die) => save({ roll: dieChange(spec, die) })} title="Which die?" testId="ag-roll-die" /></div></div>
           <div className="flex items-center gap-1.5 text-[11px] text-stone-400"><span className="w-12 shrink-0">Adds</span><div className="flex-1 min-w-0"><PickField value={spec.add} items={addItems} noneLabel="— nothing" onChange={(add) => save({ roll: { add } })} title="Add which value of theirs? (a skill, an attribute…)" testId="ag-roll-add" /></div></div>
           <div className="flex items-center gap-1.5 text-[11px] text-stone-400"><span className="w-12 shrink-0">Bonus</span><Stepper value={spec.bonus} onChange={(bonus) => save({ roll: { bonus } })} testId="ag-roll-bonus" /></div>
         </div>
@@ -298,6 +314,17 @@ export function RollEditor({ action, attrs, first, last, neighbours, index, limi
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-400">
                 <span>First extra die costs</span>
                 <Stepper value={spec.scale.step} min={0} max={100000} onChange={(step) => save({ roll: { scale: { ...spec.scale!, step } } })} testId="ag-roll-scale-step" />
+                {/* Whether this number is the chart's or the GM's, said plainly,
+                    because otherwise the only way to find out is to change the
+                    die and watch whether the cost moves. */}
+                {chartStep !== null && (onChart ? (
+                  <span className="text-[10px] text-stone-500" title={`What the chart says a d${dieShown} costs. Change the die and this follows it.`} data-testid="ag-roll-scale-chart">follows the die</span>
+                ) : (
+                  <button type="button" onClick={() => save({ roll: { scale: { ...spec.scale!, step: String(chartStep) } } })}
+                    className="text-[10px] text-amber-400/80 hover:text-amber-300 underline decoration-dotted"
+                    title={`Your own number. A d${dieShown} is ${chartStep} on the chart — press to go back to it and follow the die again.`}
+                    data-testid="ag-roll-scale-chart-reset">your own number ({chartStep} on the chart)</button>
+                ))}
                 <span>paid from</span>
                 <div className="w-36"><PickField value={spec.scale.pay} display={costLabel(spec.scale.pay)} items={payItems} onChange={(pay) => pay && save({ roll: { scale: { ...spec.scale!, pay } } })} title="Paid from which of their values?" testId="ag-roll-scale-pay" /></div>
               </div>
