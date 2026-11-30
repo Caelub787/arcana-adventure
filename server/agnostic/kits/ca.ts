@@ -36,8 +36,11 @@ export const OF_SPECIES_LABEL = "of_species";
 /** What a character calls the species it picked, and what the species calls its members. */
 export const SPECIES_LABEL = "species";
 export const MEMBERS_LABEL = "members";
-/** What a character calls the traits its species handed it (its own traits are "traits"). */
-export const SPECIES_TRAITS_ON_CHARACTER = "species_traits";
+/** The value on a character that says which species it is. */
+export const SPECIES_FIELD = "species";
+/** No species yet: grants nothing, and is what every character starts as. */
+export const NO_SPECIES = "\u2014";
+export const SPECIES_FIELD_HELP = "Which species this character is. Pick one and every trait it grants arrives in Traits below, as this character's own copies; change it and they are swapped for the new one's. The list is the Species sheets this campaign has \u2014 make one on the Species tab. Leave it on \u2014 for a character that is nothing in particular.";
 
 // --------------------------------------------------------------------------- C.A. rules, as data
 export { CA_ATTRS as ATTRS, CA_ABBR as ABBR, CA_EXTRA_SKILLS as EXTRA_SKILLS, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, EXTRA_SKILL_NOTE } from "@shared/agnostic/caSkills";
@@ -475,7 +478,8 @@ export const BEAST_TEMPLATE_DESCRIPTION = "A kind of creature rather than one cr
 function characterTemplate(beast = false): AgSnapshot {
   const s = new Sheet();
   // Identity
-  s.text("race", "Race", "Human").choice("size", "Size", ["Tiny", "Small", "Medium", "Large", "Huge"], "Medium")
+  s.choice(SPECIES_FIELD, "Species", [NO_SPECIES], NO_SPECIES).tip(SPECIES_FIELD, SPECIES_FIELD_HELP)
+    .choice("size", "Size", ["Tiny", "Small", "Medium", "Large", "Huge"], "Medium")
     .num("speed", "Speed", 30).num("fly_speed", "Fly Speed", 0).num("swim_speed", "Swim Speed", 15)
     .num("age", "Age", 20).text("birthday", "Birthday").text("languages", "Languages", "Common");
   // Rank — read straight off the Energy Pool, never set by hand.
@@ -548,8 +552,6 @@ function characterTemplate(beast = false): AgSnapshot {
   const overview: DocNode[] = [
     ...vitalsNodes(initiative),
     canvas("cv_identity", 648, 162),
-    ...speciesNodes(),
-    hr(),
     ...traitsNodes(),
     hr(),
     framed(s, "wounds", "HeartPulse", "Wounds", [val("wounds_count", { look: { bold: true } })], [
@@ -679,11 +681,11 @@ export function vitalsNodes(initiativeActionId: string | null): DocNode[] {
     ], VITALS_LOOK),
   ];
 }
-/** Race, size, age… as chips (no Level — C.A. goes by rank — and DC is up in the vitals); Languages runs the whole last row. */
+/** Species, size, age… as chips (no Level — C.A. goes by rank — and DC is up in the vitals); Languages runs the whole last row. */
 export function identityChips(): Record<string, unknown>[] {
   const chip = (key: string, label: string, iconName: string, suffix?: string, w = 152) => ({ key, label, iconName, suffix, w });
   const grid = [
-    [chip("race", "Race", "User"), chip("size", "Size", "Ruler"), chip("age", "Age", "Clock"), chip("birthday", "Birthday", "CalendarDays")],
+    [chip(SPECIES_FIELD, "Species", "Dna"), chip("size", "Size", "Ruler"), chip("age", "Age", "Clock"), chip("birthday", "Birthday", "CalendarDays")],
     [chip("speed", "Speed", "Footprints", "ft"), chip("fly_speed", "Fly speed", "Feather", "ft"), chip("swim_speed", "Swim speed", "Waves", "ft"), chip("lifespan", "Lifespan", "Hourglass", "yrs")],
     [chip("languages", "Languages", "Languages", undefined, 152 * 4 + 8 * 3)],
   ];
@@ -708,33 +710,6 @@ export function traitsNodes(): DocNode[] {
   return [h(3, icon("Star", GILT, 18), " Traits ", tip(TRAITS_HELP)), links("traits", TRAIT_ICON_COLUMNS, TRAIT_ICON_CONFIG)];
 }
 
-export const SPECIES_PICK_HELP = "The species (the race) this character is. Pick one and every trait that species grants arrives below, as this character's own copies. Change it and they are swapped for the new one's. Only one at a time: picking another drops the one before.";
-export const SPECIES_GIVEN_HELP = "Traits this character has for being its species, kept in step with it: they arrive and leave as the species changes, so there is nothing to keep up to date by hand. Each is this character's own copy, so the GM can tweak one without touching anyone else's. To take one away for good, take it off the species — or give this character a species of its own.";
-/** Picking a species: one sheet, chosen from the Species tab. */
-export const SPECIES_PICK_CONFIG = {
-  layout: "icons", expand: "columns", iconSize: 36,
-  // No copy: a species is shared, and every member points at the one sheet.
-  // What gets copied is the traits it hands out (see server/agnostic/species.ts).
-  add: { types: ["species"], reverse: MEMBERS_LABEL, existing: true, createNew: false },
-  remove: "disconnect", emptyText: "No species yet — press Add to pick one.",
-};
-/** Traits that came with the species: shown apart, because they are not this character's to choose. */
-export const SPECIES_GIVEN_CONFIG = {
-  layout: "icons", expand: "page",
-  // Nothing is added or removed here by hand: the species decides, and
-  // anything done here would be undone the next time it is brought in step.
-  add: null, remove: "none",
-  emptyText: "None — either this character has no species, or its species grants no traits.",
-};
-/** The species a character is, and what being it gives them. */
-export function speciesNodes(): DocNode[] {
-  return [
-    h(3, icon("Dna", GILT, 18), " Species ", tip(SPECIES_PICK_HELP)),
-    links(SPECIES_LABEL, [{ ref: "summary", display: "text" }, { ref: "", display: "effects" }], SPECIES_PICK_CONFIG),
-    h(3, icon("Star", GILT, 16), " From your species ", tip(SPECIES_GIVEN_HELP)),
-    links(SPECIES_TRAITS_ON_CHARACTER, TRAIT_ICON_COLUMNS, SPECIES_GIVEN_CONFIG),
-  ];
-}
 /** The six attribute boxes on the Skills tab's canvas: a name and a number each. */
 /**
  * The attributes box: three across, two down. The name on the left, then the

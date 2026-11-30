@@ -1,11 +1,12 @@
 /**
- * A species hands its traits to everyone who is one, and keeps doing it.
+ * The Species box, and the traits that follow it.
  *
- * The rule under test, from both ends: change the species and every member
- * follows; change which species a character is and its granted traits are
- * swapped. The awkward cases are the ones worth having — traits the GM added
- * by hand must survive all of it, and a character must never end up holding
- * two races' worth of traits at once.
+ * The rule under test, from both ends: change what a character's Species box
+ * says and its traits follow; change what a species grants and every
+ * character of it follows. The awkward cases are the ones worth having —
+ * traits the GM added by hand must survive all of it, a trait two species
+ * share must not be thrown away and remade, and a character must never end
+ * up holding two species' worth of traits.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -27,17 +28,18 @@ vi.mock("../agnostic/snapshot", () => ({
 }));
 
 import {
-  syncSpeciesTraits, syncSpeciesMembers, afterLinkChange, speciesOf, membersOf, traitsOfSpecies,
+  applySpecies, syncSpeciesMembers, afterLinkChange, refreshSpeciesChoices, renameSpeciesOn,
+  speciesOf, membersOf, traitsOfSpecies, speciesByName, allSpecies, revokeTrait, speciesGranting,
 } from "../agnostic/species";
+import { NO_SPECIES, SPECIES_FIELD } from "../agnostic/kits/ca";
 
 let uid = 0;
 function world() {
   const notes = new Map<string, any>();
   const links = new Map<string, any>();
+  const fieldsByNote = new Map<string, Map<string, any>>();
   const s: any = {
-    __n: 0,
-    notes, links,
-    fieldsByNote: new Map(),
+    __n: 0, notes, links, fieldsByNote,
     linksOf: (id: string) => Array.from(links.values()).filter((l) => l.fromNoteId === id || l.toNoteId === id),
     putLink: async (l: any) => { links.set(l.id, l); },
     removeLink: async (id: string) => { links.delete(id); },
@@ -46,11 +48,13 @@ function world() {
       for (const l of Array.from(links.values())) if (l.fromNoteId === id || l.toNoteId === id) links.delete(l.id);
     },
     putNote: async (n: any) => { notes.set(n.id, n); },
+    putField: async (f: any) => { fieldsByNote.get(f.noteId)!.set(f.key, f); },
     run: async (fn: any) => fn({}),
   };
   const note = (id: string, type: string, extra: any = {}) => {
     const n = { id, type, name: id, isTemplate: false, ownerIds: [], folder: null, copyOf: null, ...extra };
     notes.set(id, n);
+    if (!fieldsByNote.has(id)) fieldsByNote.set(id, new Map());
     return n;
   };
   const link = (fromNoteId: string, toNoteId: string, label: string, reverseLabel: string) => {
@@ -58,177 +62,225 @@ function world() {
     links.set(l.id, l);
     return l;
   };
-  /** The traits a character is holding because of its species. */
-  const granted = (charId: string) =>
-    Array.from(links.values())
-      .filter((l) => l.toNoteId === charId && l.reverseLabel === "species_traits")
-      .map((l) => notes.get(l.fromNoteId))
-      .filter(Boolean)
-      .sort((a: any, b: any) => a.name.localeCompare(b.name));
-  /** The traits a character chose for itself. */
-  const chosen = (charId: string) =>
+  /** Everything in a character's Traits list, granted or chosen — they share it. */
+  const traits = (charId: string) =>
     Array.from(links.values())
       .filter((l) => l.toNoteId === charId && l.reverseLabel === "traits")
       .map((l) => notes.get(l.fromNoteId))
-      .filter(Boolean);
-  return { store: s, note, link, granted, chosen };
+      .filter(Boolean)
+      .map((n: any) => n.name)
+      .sort();
+  const box = (charId: string) => fieldsByNote.get(charId)?.get(SPECIES_FIELD);
+  return { store: s, note, link, traits, box };
 }
 
 /** A species with some traits on it, and nobody being it yet. */
 function aSpecies(w: ReturnType<typeof world>, id: string, traitNames: string[]) {
   w.note(id, "species", { name: id });
   for (const t of traitNames) {
-    w.note(t, "trait", { name: t });
+    if (!w.store.notes.get(t)) w.note(t, "trait", { name: t });
     w.link(t, id, "of_species", "granted_traits");
   }
 }
 
-/** A character who has picked that species. Returns the link, as the op would have it. */
-function picks(w: ReturnType<typeof world>, charId: string, speciesId: string) {
-  if (!w.store.notes.get(charId)) w.note(charId, "character", { name: charId });
-  return w.link(speciesId, charId, "members", "species");
+/** A character with a Species box, blank unless told otherwise. */
+function aCharacter(w: ReturnType<typeof world>, id: string, says = NO_SPECIES, extra: any = {}) {
+  w.note(id, "character", { name: id, ...extra });
+  w.store.fieldsByNote.get(id)!.set(SPECIES_FIELD, {
+    id: `f_${id}`, noteId: id, key: SPECIES_FIELD, label: "Species", type: "select",
+    value: says, formula: null, options: { choices: [NO_SPECIES] }, acl: {}, sortOrder: 0, templateFieldId: null,
+  });
+  return id;
+}
+
+/** What picking in the box does: set it, then apply — exactly what the op does. */
+async function picks(w: ReturnType<typeof world>, charId: string, name: string) {
+  w.box(charId).value = name;
+  await applySpecies(w.store, charId, {} as any);
 }
 
 beforeEach(() => { uid = 0; vi.clearAllMocks(); });
 
-describe("reading the connections", () => {
-  it("knows which species a character is, and who is one", () => {
+describe("reading what is there", () => {
+  it("finds a species by the name in the box, and ignores the blank one", () => {
+    const w = world();
+    aSpecies(w, "Dwarf", []);
+    expect(speciesByName(w.store, "Dwarf")?.id).toBe("Dwarf");
+    expect(speciesByName(w.store, "dwarf")?.id).toBe("Dwarf");   // the box holds what was typed once
+    expect(speciesByName(w.store, NO_SPECIES)).toBe(null);
+    expect(speciesByName(w.store, "")).toBe(null);
+    expect(speciesByName(w.store, "Gnome")).toBe(null);
+  });
+
+  it("lists the campaign's species without its template", () => {
+    const w = world();
+    aSpecies(w, "Elf", []);
+    aSpecies(w, "Dwarf", []);
+    w.note("CA Species", "species", { isTemplate: true });
+    expect(allSpecies(w.store).map((n) => n.id)).toEqual(["Dwarf", "Elf"]);
+  });
+
+  it("knows who is one, once they have picked", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
-    picks(w, "Dori", "Dwarf");
-    picks(w, "Nori", "Dwarf");
-
+    aCharacter(w, "Dori"); aCharacter(w, "Nori");
+    await picks(w, "Dori", "Dwarf");
+    await picks(w, "Nori", "Dwarf");
     expect(speciesOf(w.store, "Dori")?.id).toBe("Dwarf");
     expect(membersOf(w.store, "Dwarf").map((n) => n.id).sort()).toEqual(["Dori", "Nori"]);
     expect(traitsOfSpecies(w.store, "Dwarf").map((n) => n.id)).toEqual(["Stonesense"]);
   });
+});
 
-  it("says a character with no species has none", () => {
+describe("a character that has not picked", () => {
+  it("starts blank and gets nothing", async () => {
     const w = world();
-    w.note("Bilbo", "character");
+    aSpecies(w, "Dwarf", ["Stonesense"]);
+    aCharacter(w, "Bilbo");
+    expect(w.box("Bilbo").value).toBe(NO_SPECIES);
+    await applySpecies(w.store, "Bilbo", {} as any);
+    expect(w.traits("Bilbo")).toEqual([]);
     expect(speciesOf(w.store, "Bilbo")).toBe(null);
   });
 });
 
 describe("picking a species", () => {
-  it("hands over every trait it grants", async () => {
+  it("puts every trait it grants in the character's Traits", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense", "Deep Lungs"]);
-    const l = picks(w, "Dori", "Dwarf");
-    await afterLinkChange(w.store, l, {} as any);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    expect(w.traits("Dori")).toEqual(["Deep Lungs", "Stonesense"]);
+  });
 
-    expect(w.granted("Dori").map((n: any) => n.name)).toEqual(["Deep Lungs", "Stonesense"]);
+  it("puts them in the ordinary Traits list, where a player already looks", async () => {
+    // "holder" and "traits", the same as a trait added by hand: every bit of
+    // trait machinery already written then works on these with nothing added.
+    const w = world();
+    aSpecies(w, "Dwarf", ["Stonesense"]);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+
+    const l = Array.from(w.store.links.values()).find((x: any) => x.toNoteId === "Dori" && x.reverseLabel === "traits");
+    expect(l.label).toBe("holder");
   });
 
   it("gives each character its own copy, not a share of one", async () => {
-    // The whole reason for copying: a GM tuning one dwarf's version must not
-    // change it for every dwarf in the world.
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
-    for (const who of ["Dori", "Nori"]) await afterLinkChange(w.store, picks(w, who, "Dwarf"), {} as any);
+    aCharacter(w, "Dori"); aCharacter(w, "Nori");
+    await picks(w, "Dori", "Dwarf");
+    await picks(w, "Nori", "Dwarf");
 
-    const a = w.granted("Dori")[0], b = w.granted("Nori")[0];
-    expect(a.id).not.toBe(b.id);
-    expect(a.copyOf).toBe("Stonesense");
-    expect(b.copyOf).toBe("Stonesense");
-  });
-
-  it("attaches them by 'holder', so every bit of trait machinery still works", async () => {
-    // A trait's effects and rolls reach their character through "holder". If
-    // a granted trait arrived under any other name it would sit there inert,
-    // and nothing would say so.
-    const w = world();
-    aSpecies(w, "Dwarf", ["Stonesense"]);
-    await afterLinkChange(w.store, picks(w, "Dori", "Dwarf"), {} as any);
-
-    const copy = w.granted("Dori")[0];
-    const l = Array.from(w.store.links.values()).find((x: any) => x.fromNoteId === copy.id && x.toNoteId === "Dori");
-    expect(l.label).toBe("holder");
-    expect(l.reverseLabel).toBe("species_traits");
+    const ids = Array.from(w.store.links.values())
+      .filter((l: any) => l.reverseLabel === "traits").map((l: any) => l.fromNoteId);
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) expect(w.store.notes.get(id).copyOf).toBe("Stonesense");
   });
 
   it("gives the copies to whoever owns the character", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
-    w.note("Dori", "character", { ownerIds: ["u1"] });
-    await afterLinkChange(w.store, picks(w, "Dori", "Dwarf"), {} as any);
-    expect(w.granted("Dori")[0].ownerIds).toEqual(["u1"]);
+    aCharacter(w, "Dori", NO_SPECIES, { ownerIds: ["u1"] });
+    await picks(w, "Dori", "Dwarf");
+    const copy = Array.from(w.store.notes.values()).find((n: any) => n.copyOf === "Stonesense");
+    expect(copy.ownerIds).toEqual(["u1"]);
+  });
+
+  it("connects them, so the species' own effects and its member list work", async () => {
+    const w = world();
+    aSpecies(w, "Dwarf", []);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    expect(membersOf(w.store, "Dwarf").map((n) => n.id)).toEqual(["Dori"]);
   });
 
   it("does nothing for a species that grants no traits", async () => {
     const w = world();
     aSpecies(w, "Human", []);
-    await afterLinkChange(w.store, picks(w, "Ann", "Human"), {} as any);
-    expect(w.granted("Ann")).toEqual([]);
+    aCharacter(w, "Ann");
+    await picks(w, "Ann", "Human");
+    expect(w.traits("Ann")).toEqual([]);
+  });
+
+  it("does nothing for a name no species answers to", async () => {
+    const w = world();
+    aSpecies(w, "Dwarf", ["Stonesense"]);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Halfling");
+    expect(w.traits("Dori")).toEqual([]);
   });
 });
 
-describe("changing species", () => {
-  it("swaps one race's traits for the other's", async () => {
+describe("changing the box", () => {
+  it("swaps one species' traits for the other's", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
     aSpecies(w, "Elf", ["Keen Eyes"]);
-    await afterLinkChange(w.store, picks(w, "Dori", "Dwarf"), {} as any);
-    expect(w.granted("Dori").map((n: any) => n.name)).toEqual(["Stonesense"]);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    expect(w.traits("Dori")).toEqual(["Stonesense"]);
 
-    await afterLinkChange(w.store, picks(w, "Dori", "Elf"), {} as any);
-    expect(w.granted("Dori").map((n: any) => n.name)).toEqual(["Keen Eyes"]);
-  });
-
-  it("leaves a character one species, not two", async () => {
-    const w = world();
-    aSpecies(w, "Dwarf", ["Stonesense"]);
-    aSpecies(w, "Elf", ["Keen Eyes"]);
-    await afterLinkChange(w.store, picks(w, "Dori", "Dwarf"), {} as any);
-    await afterLinkChange(w.store, picks(w, "Dori", "Elf"), {} as any);
-
-    const species = Array.from(w.store.links.values()).filter((l: any) => l.toNoteId === "Dori" && l.label === "members");
-    expect(species.length).toBe(1);
+    await picks(w, "Dori", "Elf");
+    expect(w.traits("Dori")).toEqual(["Keen Eyes"]);
     expect(speciesOf(w.store, "Dori")?.id).toBe("Elf");
   });
 
-  it("keeps a trait the two races share rather than churning it", async () => {
+  it("leaves a character connected to one species, not two", async () => {
+    const w = world();
+    aSpecies(w, "Dwarf", ["Stonesense"]);
+    aSpecies(w, "Elf", ["Keen Eyes"]);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    await picks(w, "Dori", "Elf");
+    const mem = Array.from(w.store.links.values()).filter((l: any) => l.toNoteId === "Dori" && l.label === "members");
+    expect(mem.length).toBe(1);
+  });
+
+  it("keeps a trait the two share rather than churning it", async () => {
     // Deleting and remaking it would throw away whatever the GM had changed
     // on this character's copy.
     const w = world();
     w.note("Tough", "trait", { name: "Tough" });
-    aSpecies(w, "Dwarf", ["Stonesense"]);
-    aSpecies(w, "Orc", []);
-    w.link("Tough", "Dwarf", "of_species", "granted_traits");
-    w.link("Tough", "Orc", "of_species", "granted_traits");
+    aSpecies(w, "Dwarf", ["Stonesense", "Tough"]);
+    aSpecies(w, "Orc", ["Tough"]);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    const keptId = Array.from(w.store.notes.values()).find((n: any) => n.copyOf === "Tough").id;
 
-    await afterLinkChange(w.store, picks(w, "Dori", "Dwarf"), {} as any);
-    const keptId = w.granted("Dori").find((n: any) => n.name === "Tough").id;
-
-    await afterLinkChange(w.store, picks(w, "Dori", "Orc"), {} as any);
-    expect(w.granted("Dori").map((n: any) => n.name)).toEqual(["Tough"]);
-    expect(w.granted("Dori")[0].id).toBe(keptId);
+    await picks(w, "Dori", "Orc");
+    expect(w.traits("Dori")).toEqual(["Tough"]);
+    expect(w.store.notes.has(keptId)).toBe(true);
   });
 
-  it("takes the traits away when the species is dropped altogether", async () => {
+  it("takes everything back when the box goes blank again", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
-    const l = picks(w, "Dori", "Dwarf");
-    await afterLinkChange(w.store, l, {} as any);
-    expect(w.granted("Dori").length).toBe(1);
-
-    // What link.delete does: the link goes, then the sync runs.
-    w.store.links.delete(l.id);
-    await afterLinkChange(w.store, l, {} as any);
-    expect(w.granted("Dori")).toEqual([]);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    await picks(w, "Dori", NO_SPECIES);
+    expect(w.traits("Dori")).toEqual([]);
+    expect(speciesOf(w.store, "Dori")).toBe(null);
   });
 
   it("deletes the copy, not just the connection", async () => {
     // A loose copy of a trait nobody has would sit in the library for ever.
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
-    const l = picks(w, "Dori", "Dwarf");
-    await afterLinkChange(w.store, l, {} as any);
-    const copyId = w.granted("Dori")[0].id;
-
-    w.store.links.delete(l.id);
-    await afterLinkChange(w.store, l, {} as any);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    const copyId = Array.from(w.store.notes.values()).find((n: any) => n.copyOf === "Stonesense").id;
+    await picks(w, "Dori", NO_SPECIES);
     expect(w.store.notes.has(copyId)).toBe(false);
+  });
+
+  it("never touches the species' own trait sheets", async () => {
+    const w = world();
+    aSpecies(w, "Dwarf", ["Stonesense"]);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    await picks(w, "Dori", NO_SPECIES);
+    expect(w.store.notes.has("Stonesense")).toBe(true);
   });
 });
 
@@ -236,134 +288,208 @@ describe("changing the species itself", () => {
   it("adds a new trait to everyone who is one", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
-    for (const who of ["Dori", "Nori", "Ori"]) await afterLinkChange(w.store, picks(w, who, "Dwarf"), {} as any);
+    for (const who of ["Dori", "Nori", "Ori"]) { aCharacter(w, who); await picks(w, who, "Dwarf"); }
 
     w.note("Deep Lungs", "trait", { name: "Deep Lungs" });
-    const l = w.link("Deep Lungs", "Dwarf", "of_species", "granted_traits");
-    await afterLinkChange(w.store, l, {} as any);
+    await afterLinkChange(w.store, w.link("Deep Lungs", "Dwarf", "of_species", "granted_traits"), {} as any);
 
-    for (const who of ["Dori", "Nori", "Ori"]) {
-      expect(w.granted(who).map((n: any) => n.name)).toEqual(["Deep Lungs", "Stonesense"]);
-    }
+    for (const who of ["Dori", "Nori", "Ori"]) expect(w.traits(who)).toEqual(["Deep Lungs", "Stonesense"]);
   });
 
   it("takes one off everyone who is one", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense", "Deep Lungs"]);
-    for (const who of ["Dori", "Nori"]) await afterLinkChange(w.store, picks(w, who, "Dwarf"), {} as any);
+    for (const who of ["Dori", "Nori"]) { aCharacter(w, who); await picks(w, who, "Dwarf"); }
 
     const l = Array.from(w.store.links.values()).find((x: any) => x.fromNoteId === "Deep Lungs" && x.toNoteId === "Dwarf");
     w.store.links.delete(l.id);
-    await afterLinkChange(w.store, l, {} as any);
+    await afterLinkChange(w.store, l, {} as any, true);
 
-    for (const who of ["Dori", "Nori"]) expect(w.granted(who).map((n: any) => n.name)).toEqual(["Stonesense"]);
+    for (const who of ["Dori", "Nori"]) expect(w.traits(who)).toEqual(["Stonesense"]);
   });
 
-  it("leaves the other race alone", async () => {
+  it("leaves the other species alone", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
     aSpecies(w, "Elf", ["Keen Eyes"]);
-    await afterLinkChange(w.store, picks(w, "Dori", "Dwarf"), {} as any);
-    await afterLinkChange(w.store, picks(w, "Arwen", "Elf"), {} as any);
+    aCharacter(w, "Dori"); aCharacter(w, "Arwen");
+    await picks(w, "Dori", "Dwarf");
+    await picks(w, "Arwen", "Elf");
 
     w.note("Deep Lungs", "trait", { name: "Deep Lungs" });
     await afterLinkChange(w.store, w.link("Deep Lungs", "Dwarf", "of_species", "granted_traits"), {} as any);
+    expect(w.traits("Arwen")).toEqual(["Keen Eyes"]);
+  });
 
-    expect(w.granted("Arwen").map((n: any) => n.name)).toEqual(["Keen Eyes"]);
+  it("takes a deleted trait off everyone, even though its connections went with it", async () => {
+    // Deleting the trait sheet removes the connection that said the species
+    // granted it, so by the time anything looks there is nothing to say what
+    // to take off. The delete names it before it goes.
+    const w = world();
+    aSpecies(w, "Dwarf", ["Stonesense", "Deep Lungs"]);
+    for (const who of ["Dori", "Nori"]) { aCharacter(w, who); await picks(w, who, "Dwarf"); }
+
+    expect(speciesGranting(w.store, "Deep Lungs").map((n) => n.id)).toEqual(["Dwarf"]);
+    for (const sp of speciesGranting(w.store, "Deep Lungs")) await revokeTrait(w.store, sp.id, "Deep Lungs", {} as any);
+    await w.store.removeNote("Deep Lungs");
+
+    for (const who of ["Dori", "Nori"]) expect(w.traits(who)).toEqual(["Stonesense"]);
+  });
+
+  it("knows which species grant a trait, so a shared one is taken off all of them", async () => {
+    const w = world();
+    w.note("Tough", "trait", { name: "Tough" });
+    aSpecies(w, "Dwarf", ["Tough"]);
+    aSpecies(w, "Orc", ["Tough"]);
+    expect(speciesGranting(w.store, "Tough").map((n) => n.id).sort()).toEqual(["Dwarf", "Orc"]);
+  });
+
+  it("ignores a connection that has nothing to do with species", async () => {
+    const w = world();
+    aSpecies(w, "Dwarf", ["Stonesense"]);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    w.note("A Sword", "item");
+    await afterLinkChange(w.store, w.link("A Sword", "Dori", "owner", "items"), {} as any);
+    expect(w.traits("Dori")).toEqual(["Stonesense"]);
   });
 });
 
 describe("what it must never touch", () => {
   it("leaves traits the GM added by hand exactly where they are", async () => {
-    // The guard that matters most. A character's chosen traits are attached
-    // as "traits", granted ones as "species_traits", and the sync only ever
-    // looks at the second.
+    // The guard that matters most. Granted and chosen traits share one list,
+    // so the only thing telling them apart is what each copy came from — and
+    // a hand-added trait came from something no species grants.
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
-    w.note("Dori", "character");
+    aSpecies(w, "Elf", ["Keen Eyes"]);
+    aCharacter(w, "Dori");
     w.note("Hand Picked", "trait", { name: "Hand Picked", copyOf: "some-original" });
     w.link("Hand Picked", "Dori", "holder", "traits");
 
-    await afterLinkChange(w.store, picks(w, "Dori", "Dwarf"), {} as any);
-    expect(w.chosen("Dori").map((n: any) => n.name)).toEqual(["Hand Picked"]);
-
-    // And still there after a species change, and after dropping it.
-    aSpecies(w, "Elf", ["Keen Eyes"]);
-    await afterLinkChange(w.store, picks(w, "Dori", "Elf"), {} as any);
-    expect(w.chosen("Dori").map((n: any) => n.name)).toEqual(["Hand Picked"]);
-    expect(w.store.notes.has("Hand Picked")).toBe(true);
+    await picks(w, "Dori", "Dwarf");
+    expect(w.traits("Dori")).toEqual(["Hand Picked", "Stonesense"]);
+    await picks(w, "Dori", "Elf");
+    expect(w.traits("Dori")).toEqual(["Hand Picked", "Keen Eyes"]);
+    await picks(w, "Dori", NO_SPECIES);
+    expect(w.traits("Dori")).toEqual(["Hand Picked"]);
   });
 
-  it("leaves the species' own trait sheets alone — members get copies", async () => {
+  it("does not hand over a second copy of a trait the character already has", async () => {
+    // Two copies of one trait would both be doing their effects.
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
-    await afterLinkChange(w.store, picks(w, "Dori", "Dwarf"), {} as any);
+    aCharacter(w, "Dori");
+    w.note("Mine", "trait", { name: "Stonesense", copyOf: "Stonesense" });
+    w.link("Mine", "Dori", "holder", "traits");
 
-    const l = picks(w, "Dori", "Dwarf");
-    w.store.links.delete(l.id);
-    await afterLinkChange(w.store, l, {} as any);
-    expect(w.store.notes.has("Stonesense")).toBe(true);
+    await picks(w, "Dori", "Dwarf");
+    expect(w.traits("Dori")).toEqual(["Stonesense"]);
   });
 
   it("does nothing to a template", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
-    w.note("CA Character", "character", { isTemplate: true });
-    w.link("Dwarf", "CA Character", "members", "species");
-    await syncSpeciesTraits(w.store, "CA Character", {} as any);
-    expect(w.granted("CA Character")).toEqual([]);
+    aCharacter(w, "CA Character", "Dwarf", { isTemplate: true });
+    await applySpecies(w.store, "CA Character", {} as any);
+    expect(w.traits("CA Character")).toEqual([]);
   });
 
   it("does nothing to a sheet that isn't a person", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
     w.note("A Sword", "item");
-    w.link("Dwarf", "A Sword", "members", "species");
-    await syncSpeciesTraits(w.store, "A Sword", {} as any);
-    expect(w.granted("A Sword")).toEqual([]);
-  });
-
-  it("ignores a connection that has nothing to do with species", async () => {
-    const w = world();
-    aSpecies(w, "Dwarf", ["Stonesense"]);
-    await afterLinkChange(w.store, picks(w, "Dori", "Dwarf"), {} as any);
-    const before = w.granted("Dori").map((n: any) => n.id);
-
-    w.note("A Sword", "item");
-    await afterLinkChange(w.store, w.link("A Sword", "Dori", "owner", "items"), {} as any);
-    expect(w.granted("Dori").map((n: any) => n.id)).toEqual(before);
+    w.store.fieldsByNote.get("A Sword")!.set(SPECIES_FIELD, { noteId: "A Sword", key: SPECIES_FIELD, type: "select", value: "Dwarf", options: {} });
+    await applySpecies(w.store, "A Sword", {} as any);
+    expect(w.traits("A Sword")).toEqual([]);
   });
 });
 
 describe("running it again", () => {
   it("changes nothing when nothing has changed", async () => {
-    // Called on every link change, including ones that turn out not to
-    // matter, so doing nothing twice has to be free and harmless.
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense", "Deep Lungs"]);
-    await afterLinkChange(w.store, picks(w, "Dori", "Dwarf"), {} as any);
-    const ids = w.granted("Dori").map((n: any) => n.id);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    const ids = Array.from(w.store.links.values()).filter((l: any) => l.reverseLabel === "traits").map((l: any) => l.fromNoteId).sort();
 
-    for (let i = 0; i < 3; i++) await syncSpeciesTraits(w.store, "Dori", {} as any);
-    expect(w.granted("Dori").map((n: any) => n.id)).toEqual(ids);
+    for (let i = 0; i < 3; i++) await applySpecies(w.store, "Dori", {} as any);
+    const after = Array.from(w.store.links.values()).filter((l: any) => l.reverseLabel === "traits").map((l: any) => l.fromNoteId).sort();
+    expect(after).toEqual(ids);
   });
 
   it("puts back a granted trait that went missing", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
-    await afterLinkChange(w.store, picks(w, "Dori", "Dwarf"), {} as any);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    await w.store.removeNote(Array.from(w.store.notes.values()).find((n: any) => n.copyOf === "Stonesense").id);
+    expect(w.traits("Dori")).toEqual([]);
 
-    await w.store.removeNote(w.granted("Dori")[0].id);
-    expect(w.granted("Dori")).toEqual([]);
-    await syncSpeciesTraits(w.store, "Dori", {} as any);
-    expect(w.granted("Dori").map((n: any) => n.name)).toEqual(["Stonesense"]);
+    await applySpecies(w.store, "Dori", {} as any);
+    expect(w.traits("Dori")).toEqual(["Stonesense"]);
   });
 
   it("brings a whole species back into step in one go", async () => {
     const w = world();
     aSpecies(w, "Dwarf", ["Stonesense"]);
-    for (const who of ["Dori", "Nori"]) picks(w, who, "Dwarf");
+    for (const who of ["Dori", "Nori"]) { aCharacter(w, who); await picks(w, who, "Dwarf"); }
     await syncSpeciesMembers(w.store, "Dwarf", {} as any);
-    for (const who of ["Dori", "Nori"]) expect(w.granted(who).length).toBe(1);
+    for (const who of ["Dori", "Nori"]) expect(w.traits(who)).toEqual(["Stonesense"]);
+  });
+});
+
+describe("the list of options in the box", () => {
+  it("is the blank one and then every species, in order", async () => {
+    const w = world();
+    aSpecies(w, "Elf", []); aSpecies(w, "Dwarf", []);
+    aCharacter(w, "Dori");
+    await refreshSpeciesChoices(w.store, {} as any);
+    expect(w.box("Dori").options.choices).toEqual([NO_SPECIES, "Dwarf", "Elf"]);
+  });
+
+  it("is just the blank one when the campaign has no species yet", async () => {
+    const w = world();
+    aCharacter(w, "Dori");
+    await refreshSpeciesChoices(w.store, {} as any);
+    expect(w.box("Dori").options.choices).toEqual([NO_SPECIES]);
+  });
+
+  it("reaches the templates too, so a new character starts with the list", async () => {
+    const w = world();
+    aSpecies(w, "Dwarf", []);
+    aCharacter(w, "CA Character", NO_SPECIES, { isTemplate: true });
+    await refreshSpeciesChoices(w.store, {} as any);
+    expect(w.box("CA Character").options.choices).toEqual([NO_SPECIES, "Dwarf"]);
+  });
+
+  it("leaves sheets with no Species box alone", async () => {
+    const w = world();
+    aSpecies(w, "Dwarf", []);
+    w.note("A Sword", "item");
+    await refreshSpeciesChoices(w.store, {} as any);
+    expect(w.store.fieldsByNote.get("A Sword")!.size).toBe(0);
+  });
+});
+
+describe("renaming a species", () => {
+  it("changes the box of everyone who is one, and nobody else", async () => {
+    // Without this their boxes would hold a name nothing answers to, and the
+    // next time anything was worked out they would quietly lose their traits.
+    const w = world();
+    aSpecies(w, "Dwarf", ["Stonesense"]);
+    aSpecies(w, "Elf", []);
+    aCharacter(w, "Dori"); aCharacter(w, "Arwen");
+    await picks(w, "Dori", "Dwarf");
+    await picks(w, "Arwen", "Elf");
+
+    w.store.notes.get("Dwarf").name = "Dwarrow";
+    await renameSpeciesOn(w.store, "Dwarf", "Dwarrow", {} as any);
+
+    expect(w.box("Dori").value).toBe("Dwarrow");
+    expect(w.box("Arwen").value).toBe("Elf");
+    // And the traits are still there afterwards.
+    await applySpecies(w.store, "Dori", {} as any);
+    expect(w.traits("Dori")).toEqual(["Stonesense"]);
   });
 });

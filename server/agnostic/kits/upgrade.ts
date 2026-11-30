@@ -10,6 +10,7 @@ import type { ScopeStore, ChangeSet } from "../store";
 import * as repo from "../repo";
 import * as docs from "../docs";
 import * as snap from "../snapshot";
+import { refreshSpeciesChoices } from "../species";
 import { syncCopyOwners } from "../copies";
 import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, type DocNode } from "./doc";
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
@@ -32,7 +33,7 @@ import {
   ATTR_BUDGET_FORMULA, SKILL_BUDGET_FORMULA, ATTR_BUDGET_NOTE, SKILL_BUDGET_NOTE,
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
-  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, speciesNodes, SPECIES_LABEL,
+  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP,
   RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
   LEGACY_FOCUS_COSTS_NOTE,
   craftingSkillNodes, craftingTabContent, craftBenchNode, scrollNodes, runeSlotNodes, DURABILITY_HELP, SELL_HELP, ITEM_RANKS, ITEM_RANK_COLORS, RUNE_SOCKETS_HELP, RUNE_SPACE_HELP, LEGACY_RUNE_SPACE_HELP, RUNEABLE_KINDS, TOOL_HELP, TOOL_SKILL_HELP, TOOL_MIN_RUNE_HELP, LEGACY_CRAFTING_HELP, LEGACY_CRAFTING_HELP_2, itemRankOf, CRAFT_SKILL_HELP, HEAL_VALUE, POTENCY_HELP, ITEM_TYPES, ITEM_TYPE_COLORS,
@@ -52,7 +53,7 @@ import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 59;
+export const CA_KIT_LEVEL = 60;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -131,6 +132,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 57) await upgrade57(store);
   if (level < 58) await upgrade58(store);
   if (level < 59) await upgrade59(store);
+  if (level < 60) await upgrade60(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -2650,6 +2652,81 @@ function relayAttrCanvas(doc: Y.Doc) {
 // species sheets to match, is the sort of helpfulness that turns into an
 // afternoon of tidying up — so existing characters keep their word and pick
 // a species when their GM is ready.
+// The Race box becomes the Species picker.
+//
+// Level 59 put a Species section and a "From your species" section on the
+// character sheet. Wrong shape: picking what you are should be picking from
+// a list, in the box that already sat at the top of the sheet saying Race,
+// and the traits it brings belong in Traits with all the others, because to
+// anyone playing it a trait is a trait. So both sections come off again, the
+// Race box becomes a Species choice, and the granted traits land where a
+// player already looks.
+//
+// Every character starts as nothing in particular, which grants nothing,
+// until someone picks.
+async function upgrade60(store: ScopeStore) {
+  const people = Array.from(store.notes.values()).filter(
+    (n) => (n.type === "character" || n.type === "npc" || n.type === "beast") && store.fieldsByNote.get(n.id)?.size,
+  );
+
+  await store.run(async (cs) => {
+    for (const n of people) {
+      const fields = store.fieldsByNote.get(n.id);
+      const race = fields?.get("race");
+      const already = fields?.get(SPECIES_FIELD);
+      if (race && !already) {
+        // The same box, renamed and turned into a picker. What it used to say
+        // is let go of: a word typed in says nothing about which Species
+        // sheet was meant, and guessing would be worse than asking.
+        await store.putField({
+          ...race, key: SPECIES_FIELD, label: "Species", type: "select", value: NO_SPECIES,
+          options: { ...race.options, choices: [NO_SPECIES], tooltip: SPECIES_FIELD_HELP },
+        }, cs);
+        console.log(`[agnostic] CA kit: ${n.name}'s Race box is now a Species picker`);
+      } else if (already && already.type !== "select") {
+        await store.putField({ ...already, type: "select", value: NO_SPECIES, options: { ...already.options, choices: [NO_SPECIES], tooltip: SPECIES_FIELD_HELP } }, cs);
+      }
+    }
+    // Every species the campaign has, in every box, templates included.
+    await refreshSpeciesChoices(store, cs);
+  });
+
+  // The two blocks level 59 added come off, and the identity chips are drawn
+  // again so the first one says Species and reads the new box.
+  for (const n of people) {
+    await editPage(n, (doc, frag) => {
+      for (const label of [SPECIES_FIELD, "species_traits"]) {
+        for (const el of findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === label)) {
+          const at = frag.toArray().indexOf(el);
+          if (at < 0) continue;
+          // The heading above it goes too, and the rule above that.
+          const before = at > 0 ? frag.get(at - 1) : null;
+          const isHeading = before instanceof Y.XmlElement && before.nodeName === "heading";
+          frag.delete(isHeading ? at - 1 : at, isHeading ? 2 : 1);
+        }
+      }
+      for (const el of findAll(frag, (e) => e.nodeName === "horizontalRule")) {
+        // A rule left stranded against another rule by the deletions above.
+        const at = frag.toArray().indexOf(el);
+        const next = at >= 0 ? frag.get(at + 1) : null;
+        if (next instanceof Y.XmlElement && next.nodeName === "horizontalRule") frag.delete(at, 1);
+      }
+      relayIdentityCanvas(doc);
+    });
+  }
+}
+
+/** Put the identity chips back the way the kit draws them — the first one is Species now. */
+function relayIdentityCanvas(doc: Y.Doc) {
+  const root = doc.getMap<Y.Map<any>>("canvases");
+  let m = root.get("cv_identity");
+  if (!(m instanceof Y.Map)) { m = new Y.Map<any>(); root.set("cv_identity", m); }
+  const items = identityChips();
+  const ids = new Set(items.map((c) => String(c.id)));
+  for (const k of Array.from(m.keys())) if (!ids.has(k)) m.delete(k);
+  for (const c of items) m.set(String(c.id), c);
+}
+
 async function upgrade59(store: ScopeStore) {
   await store.run(async (cs) => {
     if (!Array.from(store.notes.values()).some((n) => n.isTemplate && n.type === "species")) {
@@ -2657,28 +2734,9 @@ async function upgrade59(store: ScopeStore) {
       console.log("[agnostic] CA kit: added the blank Species template");
     }
   });
-
-  // Every character and beast, templates included, gets the two blocks: the
-  // species it is, and what being it gave it.
-  for (const n of Array.from(store.notes.values())) {
-    if (n.type !== "character" && n.type !== "npc" && n.type !== "beast") continue;
-    if (!store.fieldsByNote.get(n.id)?.get("race")) continue;   // not a CA sheet
-    await editPage(n, (_doc, frag) => {
-      const linksNamed = (label: string) =>
-        findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === label);
-      if (linksNamed(SPECIES_LABEL).length) return;             // already has it
-      // Above the character's own traits, which is where it reads: what you
-      // are, then what that gave you, then what you picked.
-      const own = linksNamed("traits")[0];
-      const at = own ? frag.toArray().indexOf(own) : -1;
-      const nodes = [...speciesNodes(), hr()];
-      // The Traits heading sits just before the block, so go above that too.
-      if (at > 0) insertNodes(frag, at - 1, nodes);
-      else if (at === 0) insertNodes(frag, 0, nodes);
-      else appendNodes(frag, nodes);
-      console.log(`[agnostic] CA kit: put the Species blocks on ${n.name}`);
-    });
-  }
+  // This level also put two blocks on every character sheet. They were the
+  // wrong shape and level 60 takes them off again, so there is no sense in
+  // putting them on first for anyone who has not had this level yet.
 }
 
 async function upgrade58(store: ScopeStore) {

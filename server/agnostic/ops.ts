@@ -20,7 +20,8 @@ import { carryPool, sameCreature, SHIFT_POOLS } from "@shared/agnostic/shapeshif
 import * as snap from "./snapshot";
 import * as docs from "./docs";
 import { copySheet, markAsCopy, syncCopyOwners, syncCopiesOn } from "./copies";
-import { afterLinkChange } from "./species";
+import { afterLinkChange, applySpecies, refreshSpeciesChoices, renameSpeciesOn, membersOf, revokeTrait, speciesGranting } from "./species";
+import { SPECIES_FIELD, NO_SPECIES } from "./kits/ca";
 import { applyCAKit } from "./kits/ca";
 import { runCraftOp, CraftError, syncScrolls } from "./crafting";
 import { systemOfScope } from "./systemSeed";
@@ -405,6 +406,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
             name, folder: normalizeFolder(body.folder) || null, portrait: body.portrait ?? null,
             ownerIds: viewer.isGM ? (body.ownerIds ?? []).slice(0, 50) : [viewer.userId],
           }, cs, { fromTemplateId: t.id });
+          if (n.type === "species") await refreshSpeciesChoices(store, cs);
           return { noteId: n.id };
         }
         const n = newNote(store, {
@@ -423,6 +425,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         for (const f of starterFields(type)) {
           await store.putField({ id: randomUUID(), noteId: n.id, ...f, options: {}, acl: { view: "inherit", edit: "inherit" }, sortOrder: order++, templateFieldId: null }, cs);
         }
+        if (n.type === "species") await refreshSpeciesChoices(store, cs);
         return { noteId: n.id };
       });
     }
@@ -436,6 +439,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
       return store.run(async (cs) => {
         const note = noteOf(store, body.id);
         let aclChanged = false;
+        const wasCalled = note.name;
         if (p.name !== undefined) note.name = cleanLabel(p.name) || note.name;
         if (p.portrait !== undefined) {
           const s = p.portrait ? await storedImage(ctx.host, String(p.portrait)) : null;
@@ -470,15 +474,39 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         for (const x of sizeFollowers) await store.putNote({ ...x, windowSize: note.windowSize ?? null }, cs);
         // Its own copies (items given to it…) are seen by whoever has it.
         if (p.ownerIds !== undefined) { await syncCopiesOn(store, note.id, cs); await syncCopyOwners(store, note.id, cs); }
+        // A renamed species: the Species box of everyone who is one says the
+        // new name, and the new name is what every box offers. Without this
+        // their boxes would hold a name nothing answers to.
+        if (note.type === "species" && note.name !== wasCalled) {
+          await renameSpeciesOn(store, note.id, note.name, cs);
+          await refreshSpeciesChoices(store, cs);
+        }
         return { ok: true as const };
       });
     }
     case "note.delete": {
       requireGM(viewer);
       return store.run(async (cs) => {
-        noteOf(store, body.id);
+        const going = noteOf(store, body.id);
+        // A species is deleted while its members still point at it, so they
+        // are turned back into nothing-in-particular here, where that can
+        // still be worked out. Afterwards there would be nothing left to say
+        // who had been one, and their traits would be stranded.
+        if (going.type === "trait") {
+          // Deleting the trait takes its connections with it, so the species
+          // would stop granting it with nobody left to say what to take off.
+          for (const sp of speciesGranting(store, body.id)) await revokeTrait(store, sp.id, body.id, cs);
+        }
+        if (going.type === "species") {
+          for (const m of membersOf(store, body.id)) {
+            const f = store.fieldsByNote.get(m.id)?.get(SPECIES_FIELD);
+            if (f) await store.putField({ ...f, value: NO_SPECIES }, cs);
+            await applySpecies(store, m.id, cs);
+          }
+        }
         const attached = store.linksOf(body.id).filter((l) => l.toNoteId === body.id).map((l) => l.fromNoteId);
         await store.removeNote(body.id, cs);
+        if (going.type === "species") await refreshSpeciesChoices(store, cs);
         for (const id of attached) await syncCopyOwners(store, id, cs);
         if (store.scope.kind === "campaign") void ctx.host.deleteTokensForNote(store.scope.id, body.id).catch(() => {}); // map tokens follow; nobody waits on it
         return { ok: true as const };
@@ -780,6 +808,8 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         await store.putField(f, cs);
         // A recipe's setup: the scrolls that teach it follow, live.
         if (f.key === "craft") await syncScrolls(store, f.noteId, cs);
+        // The Species box: its traits arrive, the old lot leave (see ./species).
+        if (f.key === SPECIES_FIELD) await applySpecies(store, f.noteId, cs);
         return { ok: true as const };
       });
     }
@@ -902,10 +932,10 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         await store.removeLink(body.id, cs);
         if (l) {
           await syncCopyOwners(store, l.fromNoteId, cs);
-          // Taking the connection away means the same work as making it: the
-          // traits that came with it go. The link is already gone, so this
-          // reads the state after, which is what sync wants.
-          await afterLinkChange(store, l, cs);
+          // Taking the connection away means the same work as making it,
+          // plus naming what left: once the species no longer says it
+          // granted that trait, nothing on the character could say so.
+          await afterLinkChange(store, l, cs, true);
         }
         return { ok: true as const };
       });
