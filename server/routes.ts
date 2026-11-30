@@ -29,6 +29,7 @@ import { deleteAgnosticCampaignData } from "./agnostic/repo";
 import { resolveScopeAccessCached as resolveAgnosticScopeAccess } from "./agnostic/access";
 import { getStore as getAgnosticStore } from "./agnostic/store";
 import { itemSmith, isSmithOwner, MODEL_FOR_SMITH } from "./itemSmith";
+import * as agSnap from "./agnostic/snapshot";
 import { canViewNote as canViewAgNote, canSeeAction as canSeeAgAction } from "@shared/agnostic/acl";
 import multer from "multer";
 import sharp from "sharp";
@@ -17995,6 +17996,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
    * It proposes; it does not create. The answer comes back for the GM to look
    * at and accept, so a bad suggestion is a shrug rather than a mess to tidy.
    */
+  /**
+   * Whether the person asking may use the smith.
+   *
+   * Says only yes or no, and only about the asker. It cannot be used to find
+   * out whether the feature exists for anyone else, what the owner's address
+   * is, or whether a key is set — every answer for everyone but the owner is
+   * the same flat no.
+   */
+  app.get("/api/ca/item-smith/status", requireAuth, async (req, res) => {
+    const smith = itemSmith();
+    if (!smith) return res.json({ available: false });
+    const me = await storage.getUser(req.session.userId!);
+    res.json({ available: isSmithOwner(smith, me?.email) });
+  });
+
   app.post("/api/ca/item-smith", requireAuth, async (req, res) => {
     const smith = itemSmith();
     if (!smith) return res.status(404).json({ error: "Not found" });
@@ -18053,6 +18069,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Never let a provider error carry anything of the credential back.
       console.error("Item smith failed:", e?.message || e);
       res.status(502).json({ error: "Couldn't reach the designer just now" });
+    }
+  });
+
+  /**
+   * Accept a proposal: make the sheet and put the values on it.
+   *
+   * Server side, and not because of the gate — the sheet's values only exist
+   * once it has been made, and they reach a browser a moment later over the
+   * socket. Doing it here means setting them straight after making it,
+   * rather than racing the client's own copy of the campaign.
+   *
+   * Only keys the new sheet actually has are written; anything the proposal
+   * invented is dropped rather than failing the whole item.
+   */
+  app.post("/api/ca/item-smith/create", requireAuth, async (req, res) => {
+    const smith = itemSmith();
+    if (!smith) return res.status(404).json({ error: "Not found" });
+    const me = await storage.getUser(req.session.userId!);
+    if (!isSmithOwner(smith, me?.email)) return res.status(404).json({ error: "Not found" });
+
+    const campaignId = String(req.body?.campaignId || "");
+    const templateName = String(req.body?.template || "");
+    const name = String(req.body?.name || "").slice(0, 200).trim();
+    const values = (req.body?.values && typeof req.body.values === "object" ? req.body.values : {}) as Record<string, unknown>;
+    if (!campaignId || !name) return res.status(400).json({ error: "It needs a campaign and a name" });
+
+    try {
+      const store = await getAgnosticStore({ kind: "campaign", id: campaignId });
+      const template = Array.from(store.notes.values())
+        .find((n) => n.isTemplate && n.type === "item" && n.name.toLowerCase() === templateName.toLowerCase());
+      if (!template) return res.status(400).json({ error: "No template of that name here" });
+
+      let noteId = "";
+      await store.run(async (cs) => {
+        const snapshot = await agSnap.takeSnapshot(store, template.id);
+        const made = await agSnap.createFromSnapshot(store, snapshot, { name, folder: template.folder ?? null, ownerIds: [] }, cs, { fromTemplateId: template.id });
+        noteId = made.id;
+        const fields = store.fieldsByNote.get(made.id);
+        for (const [key, value] of Object.entries(values)) {
+          const f = fields?.get(key);
+          if (!f || f.type === "formula") continue;
+          await store.putField({ ...f, value: value as any }, cs);
+        }
+      });
+      res.json({ noteId });
+    } catch (e: any) {
+      console.error("Item smith create failed:", e?.message || e);
+      res.status(500).json({ error: "Couldn't make it" });
     }
   });
 

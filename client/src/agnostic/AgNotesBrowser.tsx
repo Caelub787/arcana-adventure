@@ -8,6 +8,7 @@ import {
 import { createPortal } from "react-dom";
 import { AclEditor } from "./pickers";
 import { assignedNoteOf } from "@shared/agnostic/types";
+import { ItemSmithButton, ItemSmithDialog, useItemSmith } from "./ItemSmith";
 import type { AgAcl } from "@shared/agnostic/types";
 import type { AgNote, AgScope } from "@shared/agnostic/types";
 import { AG_BUILTIN_TYPES, agTypeLabel, agLibraryScope } from "@shared/agnostic/types";
@@ -97,6 +98,9 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   }, [all.length, opts.types]); // eslint-disable-line react-hooks/exhaustive-deps
   const typesOf = (t: Tab) => typeIds.filter((x) => agTabOfType(x) === t);
   // A tab that could never hold anything here isn't offered (My Library keeps no notes).
+  // Describing an item: only for the account the server names.
+  const smithOk = useItemSmith();
+  const [smith, setSmith] = useState(false);
   const tabs = CONTENT_TABS.filter(([t]) => (!allowed || allowed.includes(t)) && typesOf(t).length > 0);
   const tab: Tab = tabs.some(([t]) => t === tabState) ? tabState : tabs[0]?.[0] ?? "characters";
   const tabTypes = typesOf(tab);
@@ -191,12 +195,14 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
             <button key={t} type="button" onClick={() => setTab(t)} className={`h-8 px-1 rounded text-xs flex-1 min-w-0 truncate ${tab === t ? "bg-amber-600/90 text-white" : "bg-stone-800/80 text-stone-300"}`} data-testid={`ag-browser-tab-${t}`}>{label}</button>
           ))}
           {isGM && !play && <span className="shrink-0 flex items-center gap-1">
+            {smithOk && scope.kind === "campaign" && <ItemSmithButton onOpen={() => setSmith(true)} />}
             <GuideButton compact topic="start" />
             <button type="button" onClick={() => setParts(true)} className="h-8 w-8 grid place-items-center rounded bg-stone-800/80 text-stone-300" title="Components — the pieces sheets are built from" data-testid="ag-components"><Blocks className="h-3.5 w-3.5" /></button>
             <button type="button" onClick={() => setIo(true)} className="h-8 w-8 grid place-items-center rounded bg-stone-800/80 text-stone-300" title="Import / export templates" data-testid="ag-io"><Download className="h-3.5 w-3.5" /></button>
           </span>}
         </div>
       )}
+      {smith && scope.kind === "campaign" && <ItemSmithDialog campaignId={scope.id} onClose={() => setSmith(false)} />}
       <div className="p-2 space-y-1.5 shrink-0">
         <div className="flex gap-1.5">
           <div className="relative flex-1">
