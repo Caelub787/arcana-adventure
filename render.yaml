@@ -36,3 +36,11 @@ services:
         sync: false
       - key: GOOGLE_API_KEY
         sync: false
+      # Describing an item and having it designed (server/itemSmith.ts).
+      # Both values are set in the Render dashboard, never in this file:
+      # one is a credential and the other is a personal address.
+      # With either missing the feature is off and its route 404s.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ITEM_SMITH_OWNER_EMAIL
+        sync: false
