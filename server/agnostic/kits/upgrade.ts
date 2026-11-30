@@ -52,7 +52,7 @@ import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 56;
+export const CA_KIT_LEVEL = 58;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -128,6 +128,8 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 55) await upgrade55(store);
   // A blank token to start the next one from, beside the worked example.
   if (level < 56) await store.run(async (cs) => { await addBlankTableToken(store, cs); });
+  if (level < 57) await upgrade57(store);
+  if (level < 58) await upgrade58(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -2629,6 +2631,42 @@ function relayAttrCanvas(doc: Y.Doc) {
 //
 // The effects a GM has already written are hung on `!healed` rather than
 // retyped, so an old wound heals exactly like a new one.
+// An item whose Effects block has gone gets it back.
+//
+// Once, not every run: a GM who takes the block off on purpose should keep it
+// off. This is here because one went missing and undo would not bring it
+// back — an item with no Effects block has no way to change anything about
+// whoever carries it, which is most of what an item is for.
+async function upgrade58(store: ScopeStore) {
+  for (const n of Array.from(store.notes.values())) {
+    if (n.type !== "item") continue;
+    const fields = store.fieldsByNote.get(n.id);
+    if (!fields?.get("equipped")) continue;
+    await editPage(n, (_doc, frag) => {
+      if (hasType(frag, "agEffects")) return;
+      appendNodes(frag, effectsNodes("owner", "equipped", ITEM_EFFECTS_HELP));
+      console.log(`[agnostic] CA kit: put the Effects block back on ${n.name}`);
+    });
+  }
+}
+
+// Armor's DC bonus was written on the page as bold text rather than as a box,
+// so there was no way to change the number it adds. Every armor sheet and the
+// template get a box. Only that one value, and only where it is still the
+// kit's own plain display — a GM who has changed how it is shown keeps theirs.
+async function upgrade57(store: ScopeStore) {
+  for (const n of Array.from(store.notes.values())) {
+    if (n.type !== "item") continue;
+    if (!store.fieldsByNote.get(n.id)?.get("armor_dc")) continue;
+    await editPage(n, (_doc, frag) => {
+      for (const el of findAll(frag, (e) => e.nodeName === "agField" && e.getAttribute("ref") === "armor_dc")) {
+        if ((el.getAttribute("display") ?? "value") !== "value") continue;
+        el.setAttribute("display", "input");
+      }
+    });
+  }
+}
+
 // The Table becomes a sheet of its own: an ordinary page the GM writes on,
 // with the fate slots and the token rows as blocks in it. What was typed into
 // the old notes box comes across onto the page, since that is where notes

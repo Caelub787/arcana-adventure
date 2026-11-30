@@ -1090,7 +1090,9 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
   if (kind === "Armor") {
     s.num("armor_dc", "DC bonus", 1);
     s.modifier("owner", "dc", "armor_dc", "equipped", "Armor while equipped");
-    body.push(h(3, icon("Shield", GILT, 16), " Defense"), p(muted("Adds "), val("armor_dc", { look: { bold: true } }), muted(" to the owner's DC while equipped.")));
+    // An input, not bold text: this is the number the GM sets on the armor,
+    // and written as a plain value there was nothing to type in.
+    body.push(h(3, icon("Shield", GILT, 16), " Defense"), p(muted("Adds "), val("armor_dc", { display: "input" }), muted(" to the owner's DC while equipped.")));
   }
   if (kind === "Consumable") {
     s.dice("heal_dice", "Heals (HP)", "2d6").choice("heal_wounds", "Heals wounds up to", ["None", "Minor", "Moderate", "Severe"], "Minor", SEVERITY_COLORS)

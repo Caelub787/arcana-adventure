@@ -182,13 +182,15 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
 
   return (
     <div className="h-full flex flex-col text-stone-200" data-testid="ag-browser">
+      {/* The tabs share the row evenly rather than each being as wide as its
+          own word, so the strip reads as one control. The building tools keep
+          their own size at the end and the tabs take what is left. */}
       {tabs.length > 1 && (
-        <div className="flex flex-wrap items-center gap-1 px-2 pt-2 shrink-0" data-testid="ag-browser-tabs">
+        <div className="flex items-center gap-1 px-2 pt-2 shrink-0" data-testid="ag-browser-tabs">
           {tabs.map(([t, label]) => (
-            <button key={t} type="button" onClick={() => setTab(t)} className={`h-8 px-2.5 rounded text-xs ${tab === t ? "bg-amber-600/90 text-white" : "bg-stone-800/80 text-stone-300"}`} data-testid={`ag-browser-tab-${t}`}>{label}</button>
+            <button key={t} type="button" onClick={() => setTab(t)} className={`h-8 px-1 rounded text-xs flex-1 min-w-0 truncate ${tab === t ? "bg-amber-600/90 text-white" : "bg-stone-800/80 text-stone-300"}`} data-testid={`ag-browser-tab-${t}`}>{label}</button>
           ))}
-          {/* The building tools keep together, and wrap as one when the tabs fill the row. */}
-          {isGM && !play && <span className="ml-auto flex items-center gap-1">
+          {isGM && !play && <span className="shrink-0 flex items-center gap-1">
             <GuideButton compact topic="start" />
             <button type="button" onClick={() => setParts(true)} className="h-8 w-8 grid place-items-center rounded bg-stone-800/80 text-stone-300" title="Components — the pieces sheets are built from" data-testid="ag-components"><Blocks className="h-3.5 w-3.5" /></button>
             <button type="button" onClick={() => setIo(true)} className="h-8 w-8 grid place-items-center rounded bg-stone-800/80 text-stone-300" title="Import / export templates" data-testid="ag-io"><Download className="h-3.5 w-3.5" /></button>
