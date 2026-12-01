@@ -9,7 +9,16 @@
 // effects are modifiers on the character.
 import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
-import { CA_ATTRS, CA_ABBR, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, DC_SAVE_EFFECT_LABEL } from "@shared/agnostic/caSkills";
+import { CA_ATTRS, CA_ABBR, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL } from "@shared/agnostic/caSkills";
+// Which attribute initiative adds is a rule, so it lives with the rules.
+export {
+  INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_LABEL, INIT_ATTR_FORMULA,
+  INIT_ATTR_N_HELP, INIT_ATTR_PICK_HELP, INITIATIVE_ATTR_HELP,
+} from "@shared/agnostic/caSkills";
+import {
+  INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_LABEL, INIT_ATTR_FORMULA,
+  INIT_ATTR_N_HELP, INIT_ATTR_PICK_HELP, INITIATIVE_ATTR_HELP,
+} from "@shared/agnostic/caSkills";
 import { randomUUID } from "crypto";
 import type { AgAction, AgActionOptions, AgActionStep, AgField, AgFieldOptions, AgFieldType, AgModifier, AgNote, AgRegion, AgSnapshot, AgTrackerCard, AgValue, AgRollScale, AgRollUses } from "@shared/agnostic/types";
 import { defaultScaleStep } from "@shared/agnostic/types";
@@ -523,6 +532,9 @@ function characterTemplate(beast = false): AgSnapshot {
   // Armor and other effects still add on top of it.
   s.num("dc_save_n", DC_SAVE_LABEL, 0, { min: 0, max: ATTRS.length, tooltip: DC_SAVE_N_HELP })
     .calc("dc", "DC", DC_FORMULA); // the help sits on the heading above it, not on the number
+  // Initiative adds Finesse unless a trait moves it, the same way the DC moves.
+  s.num("init_attr_n", INIT_ATTR_LABEL, 0, { min: 0, max: ATTRS.length, tooltip: INIT_ATTR_N_HELP })
+    .calc("initiative_attr", "Initiative", INIT_ATTR_FORMULA).tip("initiative_attr", INITIATIVE_ATTR_HELP);
   // A skill holds the pick its owner spent on it; its bonus is that plus the
   // attribute it hangs off, and that is what the d20 is added to.
   for (const k of SKILLS) {
@@ -546,8 +558,10 @@ function characterTemplate(beast = false): AgSnapshot {
   // Skill roll buttons
   const roll = (k: typeof SKILLS[number]) => s.action(`a_${k.key}`, k.name, [{ type: "roll", name: "r", expr: `roll(1, 20) + ${k.key}_bonus`, label: k.name }], "#78350f");
   const skillRolls = Object.fromEntries(SKILLS.map((k) => [k.key, roll(k)]));
-  // Joins the campaign's initiative order with 1d20 + Finesse (the C.A. rule).
-  const initiative = s.action("a_initiative", "Initiative", [{ type: "initiative", expr: "1d20 + finesse", label: "Initiative" }], "#b45309", "owners", { icon: "fa-solid fa-bolt", showName: true, showIcon: true, listed: false });
+  // Joins the campaign's initiative order with 1d20 + Finesse (the C.A. rule) —
+  // or whatever attribute a trait has moved it to, which is what the value
+  // works out rather than the roll naming one.
+  const initiative = s.action("a_initiative", "Initiative", [{ type: "initiative", expr: "1d20 + initiative_attr", label: "Initiative" }], "#b45309", "owners", { icon: "fa-solid fa-bolt", showName: true, showIcon: true, listed: false });
 
   const overview: DocNode[] = [
     ...vitalsNodes(initiative),
@@ -1342,7 +1356,7 @@ export function traitRollsNodes(): DocNode[] {
 // --------------------------------------------------------------------------- species
 export const SPECIES_TRAITS_HELP = "Every character of this species gets these traits, and keeps them in step: add one here and it appears on all of them, take it away and it goes. Each character gets its own copy, so a GM can tweak one character's version without touching the others.";
 export const SPECIES_EFFECTS_HELP = "What being this species changes on its members, for as long as they are one. For a whole packaged ability, make it a trait above instead.";
-export const SPECIES_BODY_HELP = "What this species is like in the body. These are here to be read off while making a character — filling them in doesn't move a character's own numbers on its own; a trait or an effect does that.";
+export const SPECIES_BODY_HELP = "What every one of them is like in the body — only things that are true of the species itself. Lifespan comes off rank and languages off the character, so neither belongs here. These are to be read off while making a character: filling them in doesn't move a character's own numbers on its own; a trait or an effect does that.";
 export const SPECIES_MEMBERS_HELP = "Every character of this species. They arrive here by picking the species on their own sheet, not by being added here.";
 export const SPECIES_SUMMARY_HELP = "One line, shown wherever the species is listed.";
 
@@ -1369,12 +1383,13 @@ export function speciesTemplate(): AgSnapshot {
   s.text("summary", "Summary", "").tip("summary", SPECIES_SUMMARY_HELP);
   // The body of the thing, mirroring the chips at the top of a character so a
   // player can read one off the other while making a character.
+  // What a species fixes and nothing else. Lifespan comes off rank and
+  // languages off the character, so neither is a fact about the species and
+  // putting them here would only be a second place to contradict the sheet.
   s.choice("size", "Size", ["Tiny", "Small", "Medium", "Large", "Huge"], "Medium")
     .num("speed", "Speed", 30, { min: 0 })
     .num("fly_speed", "Fly speed", 0, { min: 0 })
-    .num("swim_speed", "Swim speed", 0, { min: 0 })
-    .num("lifespan", "Lifespan", 0, { min: 0 })
-    .text("languages", "Languages", "");
+    .num("swim_speed", "Swim speed", 0, { min: 0 });
   s.tip("speed", SPECIES_BODY_HELP);
 
   const page: DocNode[] = [
@@ -1388,7 +1403,6 @@ export function speciesTemplate(): AgSnapshot {
       muted("FLY "), val("fly_speed", { display: "input" }), muted(" ft"), "    ",
       muted("SWIM "), val("swim_speed", { display: "input" }), muted(" ft"),
     ),
-    p(muted("LIFESPAN "), val("lifespan", { display: "input" }), muted(" yrs"), "    ", muted("LANGUAGES "), val("languages", { display: "input" })),
     hr(),
     h(3, icon("Star", GILT, 18), " Traits every one of them has ", tip(SPECIES_TRAITS_HELP)),
     links(SPECIES_TRAITS_LABEL, SPECIES_TRAIT_COLUMNS, SPECIES_TRAIT_CONFIG),
@@ -1413,10 +1427,15 @@ function traitTemplate(): AgSnapshot {
     .tip("dc_save", DC_SAVE_HELP)
     .calc("dc_save_n", `${DC_SAVE_LABEL} (number)`, DC_SAVE_PICK);
   s.modifier("holder", "dc_save_n", "dc_save_n", "dc_save_n > 0", DC_SAVE_EFFECT_LABEL);
+  // And which attribute its holder rolls initiative with, the same way.
+  s.choice("init_attr", INIT_ATTR_LABEL, INIT_ATTR_CHOICES, INIT_ATTR_NONE)
+    .tip("init_attr", INIT_ATTR_PICK_HELP)
+    .calc("init_attr_n", `${INIT_ATTR_LABEL} (number)`, INIT_ATTR_PICK);
+  s.modifier("holder", "init_attr_n", "init_attr_n", "init_attr_n > 0", INIT_ATTR_EFFECT_LABEL);
   const page: DocNode[] = [
     block("summary", { display: "value", showLabel: false, look: { bold: true } }),
     p(i("Describe the trait here.")),
-    p(muted("Defends on "), val("dc_save", { display: "input" })),
+    p(muted("Defends on "), val("dc_save", { display: "input" }), "    ", muted("Initiative on "), val("init_attr", { display: "input" })),
     hr(),
     ...traitRollsNodes(),
     ...effectsNodes("holder", "", TRAIT_EFFECTS_HELP),

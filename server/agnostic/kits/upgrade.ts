@@ -16,7 +16,7 @@ import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
 import { ensureCraftGuide } from "./caGuide";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
-import { DC_SAVE_EFFECT_LABEL } from "@shared/agnostic/caSkills";
+import { DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL } from "@shared/agnostic/caSkills";
 import type { AgField } from "@shared/agnostic/types";
 import {
   CA_KIT_FOLDER, rankTooltip, itemRollsNodes,
@@ -34,6 +34,7 @@ import {
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
   itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP,
+  INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
   RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
   LEGACY_FOCUS_COSTS_NOTE,
   craftingSkillNodes, craftingTabContent, craftBenchNode, scrollNodes, runeSlotNodes, DURABILITY_HELP, SELL_HELP, ITEM_RANKS, ITEM_RANK_COLORS, RUNE_SOCKETS_HELP, RUNE_SPACE_HELP, LEGACY_RUNE_SPACE_HELP, RUNEABLE_KINDS, TOOL_HELP, TOOL_SKILL_HELP, TOOL_MIN_RUNE_HELP, LEGACY_CRAFTING_HELP, LEGACY_CRAFTING_HELP_2, itemRankOf, CRAFT_SKILL_HELP, HEAL_VALUE, POTENCY_HELP, ITEM_TYPES, ITEM_TYPE_COLORS,
@@ -53,7 +54,7 @@ import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 60;
+export const CA_KIT_LEVEL = 61;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -133,6 +134,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 58) await upgrade58(store);
   if (level < 59) await upgrade59(store);
   if (level < 60) await upgrade60(store);
+  if (level < 61) await upgrade61(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -2652,6 +2654,96 @@ function relayAttrCanvas(doc: Y.Doc) {
 // species sheets to match, is the sort of helpfulness that turns into an
 // afternoon of tidying up — so existing characters keep their word and pick
 // a species when their GM is ready.
+// A trait can move initiative, and a species stops claiming things that
+// aren't its to say.
+//
+// Initiative was 1d20 + Finesse with Finesse written into the roll, so no
+// trait could move it however it was worded. It now adds a value that works
+// out which attribute to use — Finesse unless something says otherwise —
+// and a trait moves it with a dropdown, exactly as one already moves which
+// saving throw the DC comes from.
+//
+// And the Species sheet loses Lifespan and Languages. Lifespan comes off
+// rank and languages off the character, so neither is a fact about the
+// species; leaving them there only gave a GM a second place to write
+// something the sheet would then contradict.
+async function upgrade61(store: ScopeStore) {
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      const fields = store.fieldsByNote.get(n.id);
+      if (!fields) continue;
+
+      // Characters (and beasts): the number a trait moves, and what it works out to.
+      if ((n.type === "character" || n.type === "npc" || n.type === "beast") && fields.get("dc_save_n")) {
+        if (!fields.get("init_attr_n")) {
+          await makeField(store, n, fields, "init_attr_n", INIT_ATTR_LABEL, "number", cs,
+            { value: 0, options: { min: 0, max: 6, tooltip: INIT_ATTR_N_HELP } });
+        }
+        await putCalc(store, n, fields, "initiative_attr", "Initiative", INIT_ATTR_FORMULA, cs);
+        const made = store.fieldsByNote.get(n.id)?.get("initiative_attr");
+        if (made && !made.options.tooltip) await store.putField({ ...made, options: { ...made.options, tooltip: INITIATIVE_ATTR_HELP } }, cs);
+        // The roll stops naming Finesse and reads the value instead. Only
+        // where it still says what the kit wrote: a GM who has changed the
+        // expression on purpose keeps theirs.
+        for (const a of store.actionsOf(n.id)) {
+          const steps = (a.steps ?? []).map((st) =>
+            st.type === "initiative" && /^\s*1d20\s*\+\s*finesse\s*$/i.test(String(st.expr ?? ""))
+              ? { ...st, expr: "1d20 + initiative_attr" } : st);
+          if (steps.some((st, i) => st !== (a.steps ?? [])[i])) await store.putAction({ ...a, steps }, cs);
+        }
+      }
+
+      // Traits: the dropdown, the number it works out to, and the effect that
+      // carries it across to whoever holds the trait.
+      if (n.type === "trait" && fields.get("dc_save")) {
+        if (!fields.get("init_attr")) {
+          await makeField(store, n, fields, "init_attr", INIT_ATTR_LABEL, "select", cs,
+            { value: INIT_ATTR_NONE, options: { choices: [...INIT_ATTR_CHOICES], tooltip: INIT_ATTR_PICK_HELP } });
+        }
+        await putCalc(store, n, fields, "init_attr_n", `${INIT_ATTR_LABEL} (number)`, INIT_ATTR_PICK, cs);
+        const has = Array.from(store.modifiers.values()).some((m) => m.noteId === n.id && m.targetKey === "init_attr_n");
+        if (!has) {
+          await store.putModifier({
+            id: randomUUID(), noteId: n.id, via: "holder", targetKey: "init_attr_n",
+            op: "add", amount: "init_attr_n", condition: "init_attr_n > 0", label: INIT_ATTR_EFFECT_LABEL,
+          }, cs);
+        }
+      }
+
+      // Species: those two values go, and anything written in them with them.
+      if (n.type === "species") {
+        for (const key of ["lifespan", "languages"]) {
+          const f = fields.get(key);
+          if (f) await store.removeField(f.id, cs);
+        }
+      }
+    }
+  });
+
+  // The trait's page gains the second dropdown beside "Defends on", and the
+  // species' page loses the line that showed the two values that have gone.
+  for (const n of Array.from(store.notes.values())) {
+    if (n.type === "trait" && store.fieldsByNote.get(n.id)?.get("init_attr")) {
+      await editPage(n, (_doc, frag) => {
+        if (findAll(frag, (e) => e.nodeName === "agField" && e.getAttribute("ref") === "init_attr").length) return;
+        const row = findAll(frag, (e) => e.nodeName === "paragraph" && findAll(e, (x) => x.getAttribute("ref") === "dc_save").length > 0)[0];
+        const at = row ? frag.toArray().indexOf(row) : -1;
+        if (at < 0) return;
+        frag.delete(at, 1);
+        insertNodes(frag, at, [p(muted("Defends on "), val("dc_save", { display: "input" }), "    ", muted("Initiative on "), val("init_attr", { display: "input" }))]);
+      });
+    }
+    if (n.type === "species") {
+      await editPage(n, (_doc, frag) => {
+        for (const el of findAll(frag, (e) => e.nodeName === "paragraph" && findAll(e, (x) => ["lifespan", "languages"].includes(String(x.getAttribute("ref") ?? ""))).length > 0)) {
+          const at = frag.toArray().indexOf(el);
+          if (at >= 0) frag.delete(at, 1);
+        }
+      });
+    }
+  }
+}
+
 // The Race box becomes the Species picker.
 //
 // Level 59 put a Species section and a "From your species" section on the
