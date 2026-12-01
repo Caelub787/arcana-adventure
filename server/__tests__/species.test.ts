@@ -23,6 +23,7 @@ vi.mock("../agnostic/snapshot", () => ({
       copyOf: opts.copyOf === undefined ? null : opts.copyOf,
     };
     store.notes.set(id, note);
+    store.fieldsByNote.set(id, new Map());
     return note;
   }),
 }));
@@ -48,7 +49,10 @@ function world() {
       for (const l of Array.from(links.values())) if (l.fromNoteId === id || l.toNoteId === id) links.delete(l.id);
     },
     putNote: async (n: any) => { notes.set(n.id, n); },
-    putField: async (f: any) => { fieldsByNote.get(f.noteId)!.set(f.key, f); },
+    putField: async (f: any) => {
+      if (!fieldsByNote.has(f.noteId)) fieldsByNote.set(f.noteId, new Map());
+      fieldsByNote.get(f.noteId)!.set(f.key, f);
+    },
     run: async (fn: any) => fn({}),
   };
   const note = (id: string, type: string, extra: any = {}) => {
@@ -373,6 +377,74 @@ describe("what it must never touch", () => {
     expect(w.traits("Dori")).toEqual(["Hand Picked", "Keen Eyes"]);
     await picks(w, "Dori", NO_SPECIES);
     expect(w.traits("Dori")).toEqual(["Hand Picked"]);
+  });
+
+  it("keeps a trait the character already had, even when the species grants the same one", async () => {
+    // The case that bites. The character was given Stonesense by hand; then
+    // it becomes a Dwarf, which also grants Stonesense; then it becomes an
+    // Elf. Its own Stonesense must still be there — it was never the
+    // species' to take, however much it looks like the species' own.
+    const w = world();
+    aSpecies(w, "Dwarf", ["Stonesense"]);
+    aSpecies(w, "Elf", ["Keen Eyes"]);
+    aCharacter(w, "Dori");
+    w.note("Mine", "trait", { name: "Stonesense", copyOf: "Stonesense" });
+    w.link("Mine", "Dori", "holder", "traits");
+
+    await picks(w, "Dori", "Dwarf");
+    await picks(w, "Dori", "Elf");
+
+    expect(w.traits("Dori")).toEqual(["Keen Eyes", "Stonesense"]);
+    expect(w.store.notes.has("Mine")).toBe(true);
+  });
+
+  it("keeps one the character had when the species stops granting it", async () => {
+    const w = world();
+    aSpecies(w, "Dwarf", ["Stonesense"]);
+    aCharacter(w, "Dori");
+    w.note("Mine", "trait", { name: "Stonesense", copyOf: "Stonesense" });
+    w.link("Mine", "Dori", "holder", "traits");
+    await picks(w, "Dori", "Dwarf");
+
+    const l = Array.from(w.store.links.values()).find((x: any) => x.fromNoteId === "Stonesense" && x.toNoteId === "Dwarf");
+    w.store.links.delete(l.id);
+    await afterLinkChange(w.store, l, {} as any, true);
+
+    expect(w.traits("Dori")).toEqual(["Stonesense"]);
+    expect(w.store.notes.has("Mine")).toBe(true);
+  });
+
+  it("marks what it handed over, and marks nothing else", async () => {
+    // The mark is the only thing telling the two apart once they sit in the
+    // same list, so it has to be exactly on the copies the species made.
+    const w = world();
+    aSpecies(w, "Dwarf", ["Stonesense"]);
+    aCharacter(w, "Dori");
+    w.note("Hand Picked", "trait", { name: "Hand Picked", copyOf: "other" });
+    w.link("Hand Picked", "Dori", "holder", "traits");
+    await picks(w, "Dori", "Dwarf");
+
+    const granted = Array.from(w.store.notes.values()).find((n: any) => n.copyOf === "Stonesense" && n.id.startsWith("copy-")) as any;
+    expect(w.store.fieldsByNote.get(granted.id)?.get("granted_by_species")?.value).toBe("Dwarf");
+    expect(w.store.fieldsByNote.get("Hand Picked")?.get("granted_by_species")).toBeUndefined();
+  });
+
+  it("hands a shared trait on to the new species rather than remaking it", async () => {
+    // Both grant Tough, so the copy stays put and only changes hands —
+    // keeping whatever the GM had changed on it — and it still leaves when
+    // the character stops being either.
+    const w = world();
+    w.note("Tough", "trait", { name: "Tough" });
+    aSpecies(w, "Dwarf", ["Tough"]);
+    aSpecies(w, "Orc", ["Tough"]);
+    aCharacter(w, "Dori");
+    await picks(w, "Dori", "Dwarf");
+    const copy = Array.from(w.store.notes.values()).find((n: any) => n.copyOf === "Tough") as any;
+
+    await picks(w, "Dori", "Orc");
+    expect(w.store.fieldsByNote.get(copy.id)?.get("granted_by_species")?.value).toBe("Orc");
+    await picks(w, "Dori", NO_SPECIES);
+    expect(w.traits("Dori")).toEqual([]);
   });
 
   it("does not hand over a second copy of a trait the character already has", async () => {

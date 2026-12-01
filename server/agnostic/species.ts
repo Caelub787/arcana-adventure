@@ -43,6 +43,21 @@ import { CA_COPIES_FOLDER, OF_SPECIES_LABEL, MEMBERS_LABEL, SPECIES_FIELD, NO_SP
 
 const HOLDER = "holder";
 const TRAITS = "traits";
+/**
+ * Written on a trait copy a species handed over: which species it came from.
+ *
+ * Granted and chosen traits share the character's one Traits list, so
+ * nothing about where a trait sits says how it got there. This is what says
+ * it. Without it the only way to guess would be "is this the same trait the
+ * species grants?", which quietly answers yes for a trait the GM added by
+ * hand that happens to be the same one — and takes it away on the next
+ * species change, which is somebody's work thrown out.
+ *
+ * A trait without this mark is the character's own, always, and nothing
+ * here will ever remove it.
+ */
+const GRANTED_BY = "granted_by_species";
+const GRANTED_BY_HELP = "Set by the app: this trait is here because of the character's species, and goes if the species does. A trait added by hand has no such mark and stays through any change of species.";
 const isPerson = (n?: AgNote) => !!n && (n.type === "character" || n.type === "npc" || n.type === "beast");
 /** A copy remembers what it came from, so one trait and its copies all answer to the same id. */
 const rootOf = (n: AgNote) => n.copyOf ?? n.id;
@@ -95,6 +110,29 @@ export function traitsOfSpecies(store: ScopeStore, speciesId: string): AgNote[] 
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Which species handed this trait over, or null for one the character was given by hand. */
+function grantedBy(store: ScopeStore, traitId: string): string | null {
+  const f = store.fieldsByNote.get(traitId)?.get(GRANTED_BY);
+  const v = f ? String(f.value ?? "").trim() : "";
+  return v || null;
+}
+
+/** Say (or re-say) which species a copy came from. */
+async function markGrantedBy(store: ScopeStore, traitId: string, speciesId: string, cs: ChangeSet): Promise<void> {
+  const had = store.fieldsByNote.get(traitId)?.get(GRANTED_BY);
+  if (had) {
+    if (String(had.value ?? "") !== speciesId) await store.putField({ ...had, value: speciesId }, cs);
+    return;
+  }
+  await store.putField({
+    id: randomUUID(), noteId: traitId, key: GRANTED_BY, label: "Granted by species",
+    type: "text", value: speciesId, formula: null,
+    options: { tooltip: GRANTED_BY_HELP },
+    // The GM may see where a trait came from; a player has no use for an id.
+    acl: { view: "gm", edit: "gm" }, sortOrder: 9999, templateFieldId: null,
+  }, cs);
+}
+
 /** Everything in a character's Traits list, with the connection that puts it there. */
 function traitsOn(store: ScopeStore, characterId: string): { note: AgNote; linkId: string }[] {
   return store.linksOf(characterId)
@@ -123,14 +161,21 @@ export async function applySpecies(store: ScopeStore, characterId: string, cs: C
   const had = speciesOf(store, characterId);
 
   if (had?.id !== want?.id) {
-    const leaving = new Set(had ? traitsOfSpecies(store, had.id).map(rootOf) : []);
     const arriving = new Set(want ? traitsOfSpecies(store, want.id).map(rootOf) : []);
-    // Off with the old — but not with anything the new species also grants,
-    // which stays exactly as it is rather than being deleted and remade.
-    // Remaking it would throw away whatever the GM had changed on it.
+    // Off with the old species' traits — and ONLY those. A trait the
+    // character was given by hand carries no mark, so it is passed over
+    // here whatever it is and whatever the species change is: it is the
+    // character's own and nobody asked for it to go.
     for (const t of traitsOn(store, characterId)) {
-      const root = rootOf(t.note);
-      if (!leaving.has(root) || arriving.has(root)) continue;
+      const from = grantedBy(store, t.note.id);
+      if (!from || (had && from !== had.id)) continue;
+      // One the new species grants too stays exactly as it is rather than
+      // being deleted and remade — remaking it would throw away whatever the
+      // GM had changed on it. It just changes hands.
+      if (arriving.has(rootOf(t.note))) {
+        if (want) await markGrantedBy(store, t.note.id, want.id, cs);
+        continue;
+      }
       await store.removeLink(t.linkId, cs);
       await store.removeNote(t.note.id, cs);
     }
@@ -151,12 +196,15 @@ export async function applySpecies(store: ScopeStore, characterId: string, cs: C
 
   // On with anything the species grants that this character hasn't got. A
   // trait it already has by hand counts: one copy of a trait is enough, and
-  // two of the same would both be doing their effects.
+  // two of the same would both be doing their effects. The one it already
+  // has stays unmarked, so it is still the character's own and still stays
+  // through the next species change.
   if (!want) return;
   const here = new Set(traitsOn(store, characterId).map((t) => rootOf(t.note)));
   for (const trait of traitsOfSpecies(store, want.id)) {
     if (here.has(rootOf(trait))) continue;
     const copy = await copySheet(store, trait.id, cs, { folder: CA_COPIES_FOLDER, ownerIds: [...(character!.ownerIds ?? [])] });
+    await markGrantedBy(store, copy.id, want.id, cs);
     await store.putLink({
       id: randomUUID(), fromNoteId: copy.id, toNoteId: characterId,
       label: HOLDER, reverseLabel: TRAITS,
@@ -220,6 +268,9 @@ export async function revokeTrait(store: ScopeStore, speciesId: string, traitId:
   for (const m of membersOf(store, speciesId)) {
     for (const t of traitsOn(store, m.id)) {
       if (rootOf(t.note) !== root) continue;
+      // Marked as this species' doing, or it is the character's own copy of
+      // the same trait and none of our business.
+      if (grantedBy(store, t.note.id) !== speciesId) continue;
       await store.removeLink(t.linkId, cs);
       await store.removeNote(t.note.id, cs);
     }
