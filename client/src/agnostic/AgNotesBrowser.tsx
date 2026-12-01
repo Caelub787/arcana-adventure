@@ -3,12 +3,12 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Plus, Search, Folder, FolderOpen, FolderPlus, Blocks, Pin, PinOff, MapPin, Download, Library, ChevronRight, ChevronDown,
-  Lock, Flame, Loader2, MoreVertical, ExternalLink, Share2, Pencil, Copy, Trash2, UserCheck,
+  Lock, Flame, Loader2, MoreVertical, ExternalLink, Share2, Pencil, Copy, Trash2, UserCheck, Wand2, HelpCircle,
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { AclEditor } from "./pickers";
 import { assignedNoteOf } from "@shared/agnostic/types";
-import { ItemSmithButton, ItemSmithDialog, useItemSmith } from "./ItemSmith";
+import { ItemSmithDialog, useItemSmith } from "./ItemSmith";
 import type { AgAcl } from "@shared/agnostic/types";
 import type { AgNote, AgScope } from "@shared/agnostic/types";
 import { AG_BUILTIN_TYPES, agTypeLabel, agLibraryScope } from "@shared/agnostic/types";
@@ -28,7 +28,7 @@ import { agClient } from "./client";
 import { ComponentsManager } from "./ComponentsManager";
 import { MenuAt, type MenuItem } from "./menu";
 import { ImportExportDialog } from "./ImportExport";
-import { GuideButton } from "./AgGuide";
+import { GuideButton, openGuide, AgGuideHost } from "./AgGuide";
 
 /**
  * The browser's tabs. A tab for each kind of thing a table keeps, and every
@@ -50,10 +50,22 @@ const TAB_TYPES: Record<string, string[]> = {
   notes: ["note", "location"],
 };
 const CONTENT_TABS: Array<[Tab, string]> = [
-  ["characters", "Characters"], ["species", "Species"], ["abilities", "Abilities"], ["items", "Items"], ["beasts", "Beasts"], ["notes", "Notes"],
+  ["characters", "Characters"], ["items", "Items"], ["abilities", "Abilities"], ["beasts", "Beasts"], ["species", "Species"], ["notes", "Notes"],
 ];
 /** Which tab a kind of sheet sits on. Anything unclaimed is a thing, so: Items. */
 export const agTabOfType = (type: string): Tab => (Object.keys(TAB_TYPES).find((k) => TAB_TYPES[k].includes(type)) as Tab) ?? "items";
+
+/** One of the GM's building tools: an icon and the word for it, sharing the row evenly. */
+function ToolButton({ onClick, icon, label, title, testId }: {
+  onClick: () => void; icon: React.ReactNode; label: string; title: string; testId: string;
+}) {
+  return (
+    <button type="button" onClick={onClick} title={title} data-testid={testId}
+      className="h-7 flex-1 min-w-0 rounded bg-stone-800/80 text-stone-300 hover:text-amber-200 hover:bg-stone-800 inline-flex items-center justify-center gap-1 px-1.5 text-[11px]">
+      {icon}<span className="truncate">{label}</span>
+    </button>
+  );
+}
 
 export interface BrowserOptions {
   /** Only these note types are offered (libraries: character/item/species). */
@@ -191,19 +203,37 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   return (
     <div className="h-full flex flex-col text-stone-200" data-testid="ag-browser">
       {/* The tabs share the row evenly rather than each being as wide as its
-          own word, so the strip reads as one control. The building tools keep
-          their own size at the end and the tabs take what is left. */}
+          own word, so the strip reads as one control — and they have the row
+          to themselves, so every one of them can be read. */}
       {tabs.length > 1 && (
         <div className="flex items-center gap-1 px-2 pt-2 shrink-0" data-testid="ag-browser-tabs">
           {tabs.map(([t, label]) => (
             <button key={t} type="button" onClick={() => setTab(t)} className={`h-8 px-1 rounded text-xs flex-1 min-w-0 truncate ${tab === t ? "bg-amber-600/90 text-white" : "bg-stone-800/80 text-stone-300"}`} data-testid={`ag-browser-tab-${t}`}>{label}</button>
           ))}
-          {isGM && !play && <span className="shrink-0 flex items-center gap-1">
-            {smithOk && scope.kind === "campaign" && <ItemSmithButton onOpen={() => setSmith(true)} />}
-            <GuideButton compact topic="start" />
-            <button type="button" onClick={() => setParts(true)} className="h-8 w-8 grid place-items-center rounded bg-stone-800/80 text-stone-300" title="Components — the pieces sheets are built from" data-testid="ag-components"><Blocks className="h-3.5 w-3.5" /></button>
-            <button type="button" onClick={() => setIo(true)} className="h-8 w-8 grid place-items-center rounded bg-stone-800/80 text-stone-300" title="Import / export templates" data-testid="ag-io"><Download className="h-3.5 w-3.5" /></button>
-          </span>}
+        </div>
+      )}
+      {/* The GM's building tools, on a row of their own.
+          They used to share the tabs' row, which meant five tabs and four
+          buttons fighting over a panel barely wide enough for the tabs
+          alone — so the tabs read "Ch…", "Sp…", "Abi…" and the buttons were
+          four unlabelled squares. A row each: the tabs get the width they
+          need, and the tools say what they are.
+          Shown to the GM in Player view too. They are ways into the panel,
+          not ways to change a sheet, and a GM looking at the table as a
+          player still wants to be able to reach the guide. */}
+      {isGM && (
+        <div className="flex items-center gap-1 px-2 pt-1.5 shrink-0" data-testid="ag-browser-tools">
+          {smithOk && scope.kind === "campaign" && (
+            <ToolButton onClick={() => setSmith(true)} icon={<Wand2 className="h-3.5 w-3.5" />} label="Smith"
+              title="Item smith — describe what you want and have it made" testId="ag-item-smith-open" />
+          )}
+          <ToolButton onClick={() => openGuide("start")} icon={<HelpCircle className="h-3.5 w-3.5" />} label="Guide"
+            title="How Agnostic works" testId="ag-guide-open-start" />
+          <ToolButton onClick={() => setParts(true)} icon={<Blocks className="h-3.5 w-3.5" />} label="Parts"
+            title="Components — the pieces sheets are built from" testId="ag-components" />
+          <ToolButton onClick={() => setIo(true)} icon={<Download className="h-3.5 w-3.5" />} label="Import"
+            title="Import / export templates" testId="ag-io" />
+          <AgGuideHost primary={false} />
         </div>
       )}
       {smith && scope.kind === "campaign" && <ItemSmithDialog campaignId={scope.id} onClose={() => setSmith(false)} />}

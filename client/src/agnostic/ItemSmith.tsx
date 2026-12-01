@@ -40,16 +40,6 @@ export function useItemSmith(): Status {
   return status;
 }
 
-export function ItemSmithButton({ onOpen }: { onOpen: () => void }) {
-  return (
-    <button type="button" onClick={onOpen}
-      className="h-8 w-8 grid place-items-center rounded bg-stone-800/80 text-stone-300 hover:text-amber-300"
-      title="Describe what you want and have it made" data-testid="ag-item-smith-open">
-      <Wand2 className="h-3.5 w-3.5" />
-    </button>
-  );
-}
-
 /** How much of the month's budget has gone, as a thin bar nobody has to read. */
 function SpendBar({ spend }: { spend: Spend }) {
   const pct = spend.cap > 0 ? Math.min(100, (spend.used / spend.cap) * 100) : 0;
