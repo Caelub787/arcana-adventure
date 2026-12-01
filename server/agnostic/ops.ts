@@ -20,6 +20,8 @@ import { carryPool, sameCreature, SHIFT_POOLS } from "@shared/agnostic/shapeshif
 import * as snap from "./snapshot";
 import * as docs from "./docs";
 import { copySheet, markAsCopy, syncCopyOwners, syncCopiesOn } from "./copies";
+import { withRollRules } from "./rollRules";
+import { isRollRule } from "@shared/agnostic/rollTags";
 import { afterLinkChange, applySpecies, refreshSpeciesChoices, renameSpeciesOn, membersOf, revokeTrait, speciesGranting } from "./species";
 import { SPECIES_FIELD, NO_SPECIES } from "./kits/ca";
 import { applyCAKit } from "./kits/ca";
@@ -950,11 +952,15 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         noteOf(store, m.noteId);
         const mod: AgModifier = {
           id: m.id && store.modifiers.has(m.id) ? m.id : randomUUID(), noteId: m.noteId,
-          via: pathKey(m.via) || "self", targetKey: labelKey(m.targetKey), op: m.op === "multiply" ? "multiply" : "add",
+          via: pathKey(m.via) || "self",
+          // A rule about rolls names a kind of roll ("weapon:melee"), not a
+          // value, so it must not be put through a field key's tidying.
+          targetKey: isRollRule(m.op) ? String(m.targetKey ?? "").trim().slice(0, 80) : labelKey(m.targetKey),
+          op: m.op === "multiply" ? "multiply" : isRollRule(m.op) ? (m.op as "adv" | "dis") : "add",
           amount: String(m.amount ?? "0").slice(0, 500), condition: m.condition ? String(m.condition).slice(0, 500) : null,
           label: m.label ? cleanLabel(m.label, 80) : null,
         };
-        if (!mod.targetKey) fail("Pick the value to change");
+        if (!mod.targetKey) fail(isRollRule(mod.op) ? "Pick which rolls it affects" : "Pick the value to change");
         await store.putModifier(mod, cs);
         return { modifierId: mod.id };
       });
@@ -1022,7 +1028,9 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
       const note = noteOf(store, action.noteId);
       if (!canRunAction(action, playable(store, note), viewer)) fail("You can't use that");
       const targets = (body.targetNoteIds ?? []).filter((id) => store.notes.has(id)).slice(0, 20);
-      const mods = cleanMods(body.mods);
+      // What the person pressing it asked for, plus whatever their traits say
+      // about a roll of this kind (see ./rollRules).
+      const mods = withRollRules(store, action, cleanMods(body.mods));
       return store.run(async (cs) => {
         const result = await executeAction(store, action, targets, cs, { viewer, choices: body.choices ?? {}, host: ctx.host, mods });
         // Who the roll belongs to: the sheet itself if it's a character/NPC, else the
@@ -1355,6 +1363,8 @@ function cleanMods(raw: unknown): AgRollMods {
   return {
     mode: m.mode === "adv" || m.mode === "dis" ? m.mode : null, bonus: Number.isFinite(bonus) ? Math.max(-1000, Math.min(1000, Math.round(bonus))) : 0,
     extra: Number.isFinite(extra) ? Math.max(0, Math.min(99, Math.floor(extra))) : 0,
+    // Never taken from the client: the server works out where an advantage
+    // came from, so nobody can write their own reason into the working.
   };
 }
 const round2 = (x: number) => Math.round(x * 100) / 100;
@@ -1370,8 +1380,12 @@ function rollWithMods(once: () => { total: number; breakdown: string }, mods: Ag
     const r2 = once();
     const keepSecond = mods.mode === "adv" ? r2.total > r.total : r2.total < r.total;
     const kept = keepSecond ? r2 : r, dropped = keepSecond ? r : r2;
-    r = { total: kept.total, breakdown: `${kept.breakdown}  (${mods.mode === "adv" ? "advantage" : "disadvantage"}: kept ${round2(kept.total)}, dropped ${round2(dropped.total)})` };
+    const from = mods.why?.length ? ` — ${mods.why.join(", ")}` : "";
+    r = { total: kept.total, breakdown: `${kept.breakdown}  (${mods.mode === "adv" ? "advantage" : "disadvantage"}: kept ${round2(kept.total)}, dropped ${round2(dropped.total)}${from})` };
   }
+  // Rules that cancelled out changed nothing, but saying so is better than a
+  // roll that quietly ignores a trait the character has.
+  else if (mods.why?.length) r = { ...r, breakdown: `${r.breakdown}  (${mods.why.join(", ")})` };
   if (mods.bonus) r = { total: r.total + mods.bonus, breakdown: `${r.breakdown} ${signed(mods.bonus)} temp` };
   return r;
 }

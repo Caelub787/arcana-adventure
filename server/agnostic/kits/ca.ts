@@ -12,10 +12,12 @@ import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
 import { CA_ATTRS, CA_ABBR, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL } from "@shared/agnostic/caSkills";
 // Which attribute initiative adds is a rule, so it lives with the rules.
 export {
+  WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPES, WEAPON_TYPE_HELP,
   INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_LABEL, INIT_ATTR_FORMULA,
   INIT_ATTR_N_HELP, INIT_ATTR_PICK_HELP, INITIATIVE_ATTR_HELP,
 } from "@shared/agnostic/caSkills";
 import {
+  WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPES, WEAPON_TYPE_HELP,
   INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_LABEL, INIT_ATTR_FORMULA,
   INIT_ATTR_N_HELP, INIT_ATTR_PICK_HELP, INITIATIVE_ATTR_HELP,
 } from "@shared/agnostic/caSkills";
@@ -1071,16 +1073,16 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
   );
 
   if (kind === "Weapon") {
-    s.choice("handedness", "Handedness", ["Melee (one-handed)", "Melee (two-handed)", "Ranged"], "Melee (one-handed)");
+    s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [...WEAPON_TYPES], "Melee (one-handed)").tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP);
     // Crafted weapons (and runes) raise these; the rolls add them.
     s.num("damage_bonus", "Damage bonus", 0, { tooltip: "Added to the Damage roll. Forging and runes raise it." }).num("accuracy", "Accuracy", 0, { tooltip: "Added to the Attack roll. A well-forged handle raises it." });
     s.roll("a_attack", "Attack", { via: "owner", die: "20", bonus: "accuracy" }, "die:d20", "#b45309", 1);
     // Damage Die: the wielder can spend Energy to roll more of the weapon's die.
     s.roll("a_damage", "Damage", { via: "owner", die: "8", bonus: "damage_bonus", scale: { step: String(defaultScaleStep(8)), pay: "energy" } }, "die:d8", "#b91c1c", 2);
-    body.push(p(muted("HANDEDNESS "), val("handedness", { look: { bold: true } }), "    ", muted("DAMAGE "), val("damage_bonus", { look: { bold: true } }), "    ", muted("ACCURACY "), val("accuracy", { look: { bold: true } })));
+    body.push(p(muted("WEAPON TYPE "), val(WEAPON_TYPE_FIELD, { look: { bold: true } }), "    ", muted("DAMAGE "), val("damage_bonus", { look: { bold: true } }), "    ", muted("ACCURACY "), val("accuracy", { look: { bold: true } })));
   }
   if (kind === "Ranged Weapon") {
-    s.choice("handedness", "Handedness", ["Ranged (one-handed)", "Ranged (two-handed)"], "Ranged (two-handed)")
+    s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [...WEAPON_TYPES], "Ranged (two-handed)").tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP)
       .choice("ammo_type", "Ammo", AMMO_TYPES, "Arrow").tip("ammo_type", "Each Attack uses up one equipped ammunition of this category from its owner's inventory.")
       .text("range", "Range", "150 ft");
     s.num("damage_bonus", "Damage bonus", 0, { tooltip: "Added to the Damage roll. Crafting and runes raise it." }).num("accuracy", "Accuracy", 0, { tooltip: "Added to the Attack roll." });
@@ -1088,7 +1090,7 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
     s.roll("a_attack", "Attack", { via: "owner", die: "20", bonus: "accuracy", uses: { list: "items", match: "ammo_type", qty: "1", only: "equipped" } }, "die:d20", "#b45309", 1);
     s.roll("a_damage", "Damage", { via: "owner", die: "8", bonus: "damage_bonus", scale: { step: String(defaultScaleStep(8)), pay: "energy" } }, "die:d8", "#b91c1c", 2);
     body.push(h(3, icon("Target", "#fb7185", 16), " Ranged ", tip(RANGED_HELP)),
-      p(muted("HANDEDNESS "), val("handedness", { look: { bold: true } }), "    ", muted("AMMO "), val("ammo_type", { display: "badge" }), "    ", muted("RANGE "), val("range", { look: { bold: true } })),
+      p(muted("WEAPON TYPE "), val(WEAPON_TYPE_FIELD, { look: { bold: true } }), "    ", muted("AMMO "), val("ammo_type", { display: "badge" }), "    ", muted("RANGE "), val("range", { look: { bold: true } })),
       p(muted("DAMAGE "), val("damage_bonus", { look: { bold: true } }), "    ", muted("ACCURACY "), val("accuracy", { look: { bold: true } })));
   }
   if (kind === "Ammunition") {

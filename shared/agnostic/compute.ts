@@ -206,7 +206,10 @@ export class AgComputer {
         base = f.value;
       }
       // Incoming modifiers only touch numbers.
-      const mods = (this.incomingMods.get(f.noteId) ?? []).filter((m) => m.targetKey === f.key);
+      // Rules about rolls (advantage, disadvantage) name a kind of roll
+      // rather than a value, and change no number. They are read when a roll
+      // is made, not here.
+      const mods = (this.incomingMods.get(f.noteId) ?? []).filter((m) => m.targetKey === f.key && (m.op === "add" || m.op === "multiply"));
       if (mods.length && (f.type === "number" || f.type === "formula")) {
         let v = asNumber(base as FValue);
         const active = mods.filter((m) => {

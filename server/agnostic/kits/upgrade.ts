@@ -16,7 +16,7 @@ import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
 import { ensureCraftGuide } from "./caGuide";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
-import { DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL } from "@shared/agnostic/caSkills";
+import { DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPES, WEAPON_TYPE_HELP, LEGACY_WEAPON_TYPES } from "@shared/agnostic/caSkills";
 import type { AgField } from "@shared/agnostic/types";
 import {
   CA_KIT_FOLDER, rankTooltip, itemRollsNodes,
@@ -54,7 +54,7 @@ import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 61;
+export const CA_KIT_LEVEL = 62;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -135,6 +135,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 59) await upgrade59(store);
   if (level < 60) await upgrade60(store);
   if (level < 61) await upgrade61(store);
+  if (level < 62) await upgrade62(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -2654,6 +2655,48 @@ function relayAttrCanvas(doc: Y.Doc) {
 // species sheets to match, is the sort of helpfulness that turns into an
 // afternoon of tidying up — so existing characters keep their word and pick
 // a species when their GM is ready.
+// Handedness becomes Weapon Type, with ranged split into one- and two-handed.
+//
+// The box only ever said how a weapon was held, and the ranged templates said
+// it twice in two different vocabularies — a plain "Ranged" on one and
+// "Ranged (one-handed)" on the other. One list for every weapon, because this
+// is what a trait reads when it helps or hinders rolls made with a weapon,
+// and "advantage with a one-handed weapon" has to mean the same thing
+// whichever template the weapon came from.
+//
+// A weapon that said "Ranged" becomes "Ranged (two-handed)": that is what it
+// meant, since the one-handed option only existed on the other template.
+async function upgrade62(store: ScopeStore) {
+  const touched: AgNote[] = [];
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      if (n.type !== "item") continue;
+      const fields = store.fieldsByNote.get(n.id);
+      const old = fields?.get("handedness");
+      if (!old || fields?.get(WEAPON_TYPE_FIELD)) continue;
+      const was = String(old.value ?? "").trim();
+      await store.putField({
+        ...old, key: WEAPON_TYPE_FIELD, label: WEAPON_TYPE_LABEL, type: "select",
+        value: LEGACY_WEAPON_TYPES[was] ?? WEAPON_TYPES[0],
+        options: { ...old.options, choices: [...WEAPON_TYPES], tooltip: WEAPON_TYPE_HELP },
+      }, cs);
+      touched.push(n);
+    }
+  });
+
+  // Anything that named the old box by name: the page's label, and any
+  // formula or roll that read it.
+  for (const n of touched) {
+    await editPage(n, (_doc, frag) => {
+      for (const el of findAll(frag, (e) => e.nodeName === "agField" && e.getAttribute("ref") === "handedness")) {
+        el.setAttribute("ref", WEAPON_TYPE_FIELD as any);
+      }
+      retext(frag, [["HANDEDNESS", "WEAPON TYPE"], ["Handedness", "Weapon Type"]]);
+    });
+  }
+  if (touched.length) console.log(`[agnostic] CA kit: ${touched.length} weapons now say Weapon Type`);
+}
+
 // A trait can move initiative, and a species stops claiming things that
 // aren't its to say.
 //

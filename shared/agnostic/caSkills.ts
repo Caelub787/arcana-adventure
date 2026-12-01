@@ -70,3 +70,30 @@ export const INIT_ATTR_FORMULA =
 export const INIT_ATTR_N_HELP = "Which attribute initiative adds: 0 for Finesse (the rule), 1 Might, 2 Finesse, 3 Constitution, 4 Will, 5 Anemos, 6 Intelligence. A trait that moves initiative sets this by itself \u2014 leave it at 0 otherwise.";
 export const INIT_ATTR_PICK_HELP = "Leave this alone unless the trait is what decides how its holder rolls initiative. Pick an attribute and their initiative adds that one instead of Finesse, for as long as they have the trait. Only give this to one of a character's traits.";
 export const INITIATIVE_ATTR_HELP = "The attribute initiative adds \u2014 Finesse, unless a trait moves it.";
+
+// --------------------------------------------------------------------------- weapons
+/**
+ * What kind of weapon it is: how it reaches, and how many hands it takes.
+ *
+ * One list for every weapon rather than one per template, because this is
+ * what a trait keys off when it helps or hinders rolls made with a weapon —
+ * "advantage with a one-handed melee weapon" has to mean the same thing
+ * whichever template the weapon was made from.
+ */
+export const WEAPON_TYPE_FIELD = "weapon_type";
+export const WEAPON_TYPE_LABEL = "Weapon Type";
+export const WEAPON_TYPES = [
+  "Melee (one-handed)",
+  "Melee (two-handed)",
+  "Ranged (one-handed)",
+  "Ranged (two-handed)",
+] as const;
+export const WEAPON_TYPE_HELP = "How this weapon reaches and how many hands it takes. Traits can help or hinder rolls made with a weapon of a given kind, so this is what they read.";
+/** What the old Handedness box said, and what it means now. */
+export const LEGACY_WEAPON_TYPES: Record<string, string> = {
+  "Melee (one-handed)": "Melee (one-handed)",
+  "Melee (two-handed)": "Melee (two-handed)",
+  "Ranged": "Ranged (two-handed)",
+  "Ranged (one-handed)": "Ranged (one-handed)",
+  "Ranged (two-handed)": "Ranged (two-handed)",
+};

@@ -13,10 +13,11 @@
 // effect says what the value is now and what it becomes.
 import React, { useMemo, useState } from "react";
 import { useRemovingShown } from "./safety";
-import { Trash2, Activity, ArrowRight } from "lucide-react";
+import { Trash2, Activity, ArrowRight, Dices } from "lucide-react";
 import type { AgField, AgModifier } from "@shared/agnostic/types";
 import { asNumber, formatValue } from "@shared/agnostic/formula";
-import { isDcSaveEffect } from "@shared/agnostic/caSkills";
+import { isDcSaveEffect, WEAPON_TYPES } from "@shared/agnostic/caSkills";
+import { isRollRule, ruleChoices, ruleName, type RuleChoice } from "@shared/agnostic/rollTags";
 import { useAg, follow, fieldsOf, resolveRef, effOf } from "./hooks";
 import { PickField, type SelItem } from "./float";
 import { useToast } from "@/hooks/use-toast";
@@ -83,6 +84,23 @@ export function targetItems(fields: AgField[], targetId: string | null): SelItem
     }));
 }
 
+/**
+ * What a rule about rolls can be written about, read off the sheet it lands
+ * on: its skills, its saving throws, and the weapon types the game has.
+ */
+function rollChoicesFor(fields: AgField[]): RuleChoice[] {
+  const attrs = new Set(fields.map((f) => String(f.options?.skillOf ?? "")).filter(Boolean));
+  const skills = fields
+    .filter((f) => /_bonus$/.test(f.key) && typeof f.options?.skillOf === "string")
+    .map((f) => ({ key: f.key.replace(/_bonus$/, ""), name: f.label }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const saves = fields
+    .filter((f) => /_save$/.test(f.key) && attrs.has(f.key.replace(/_save$/, "")))
+    .map((f) => ({ key: f.key.replace(/_save$/, ""), name: f.label }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return ruleChoices({ weaponTypes: [...WEAPON_TYPES], skills, saves });
+}
+
 // --------------------------------------------------------------------------- reading an effect
 /** "−2", "+1", "×2", or the amount's formula when it isn't a plain number. */
 function amountText(state: State, m: AgModifier): { text: string; n: number | null } {
@@ -99,7 +117,7 @@ export function EffectsList({ noteId, empty }: { noteId: string; empty?: React.R
   const { state } = useAg();
   // A trait's "defends on" and "initiative on" plumbing is driven by its own
   // dropdowns, not by hand.
-  const mods = Array.from(state.modifiers.values()).filter((m) => m.noteId === noteId && !isDcSaveEffect(m));
+  const mods = Array.from(state.modifiers.values()).filter((m) => m.noteId === noteId && !isDcSaveEffect(m) && !isRollRule(m.op));
   if (!mods.length) return <>{empty ?? null}</>;
   const tgt = (m: AgModifier) => targetFields(state, noteId, m.via).fields.find((f) => f.key === m.targetKey);
   return (
@@ -130,9 +148,12 @@ export function EffectsBlock({ noteId, attrs }: { noteId: string; attrs: Effects
   const { state, request, realViewer } = useAg();
   const { toast } = useToast();
   const gm = realViewer.isGM;
-  const mods = Array.from(state.modifiers.values()).filter((m) => m.noteId === noteId && !isDcSaveEffect(m));
+  const all = Array.from(state.modifiers.values()).filter((m) => m.noteId === noteId && !isDcSaveEffect(m));
+  const mods = all.filter((m) => !isRollRule(m.op));
+  const rules = all.filter((m) => isRollRule(m.op));
   const target = useMemo(() => targetFields(state, noteId, attrs.via), [state, noteId, attrs.via]);
   const items = useMemo(() => targetItems(target.fields, target.id), [target]);
+  const rollChoices = useMemo(() => rollChoicesFor(target.fields), [target]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
 
   const save = (m: Partial<AgModifier> & { id?: string }) => {
@@ -163,6 +184,7 @@ export function EffectsBlock({ noteId, attrs }: { noteId: string; attrs: Effects
           Nothing yet. Press <b className="text-stone-400">Change a value</b> to make this sheet move one of {who}'s numbers.
         </div>
       )}
+      {!!mods.length && <div className="text-[10px] uppercase tracking-wide text-amber-500/80">Values it changes</div>}
       {grouped.map(([group, rows]) => (
         <div key={group} className="space-y-1" data-testid={`ag-effects-group-${group}`}>
           <div className="text-[10px] uppercase tracking-wide text-stone-500">{group}</div>
@@ -172,6 +194,9 @@ export function EffectsBlock({ noteId, attrs }: { noteId: string; attrs: Effects
           ))}
         </div>
       ))}
+      <RollRules rules={rules} choices={rollChoices} who={who}
+        onAdd={(targetKey) => save({ targetKey, op: "adv", amount: "0" })}
+        onSave={(id, p) => save({ ...p, id })} onRemove={remove} />
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <div className="w-56">
           <PickField value="" items={items} placeholder="+ Change a value…" testId="ag-effects-add"
@@ -244,6 +269,63 @@ function EffectRow({ m, items, item, state, onSave, onRemove }: {
         onBlur={(e) => { const v = e.target.value.trim(); if (v !== (m.condition ?? "")) onSave({ condition: v || null }); }}
         className="h-7 w-24 bg-stone-900 border border-stone-700 rounded px-1.5 text-[11px] font-mono" />
       {removingShown && <button type="button" onClick={onRemove} className="ml-auto h-7 w-7 grid place-items-center text-stone-500 hover:text-red-400" title="Remove this effect"><Trash2 className="h-3.5 w-3.5" /></button>}
+    </div>
+  );
+}
+
+/**
+ * Rolls this sheet helps or hinders.
+ *
+ * Separate from the values above because it is a different kind of thing: an
+ * effect changes a number, a rule here changes how a roll is made. Mixing
+ * them in one list was the quickest way to write it and the slowest to read.
+ *
+ * A rule names a kind of roll rather than one button — "any melee weapon",
+ * "Athletics", "any saving throw" — so it applies to rolls that don't exist
+ * yet, which is what a trait wants. Several rules stack and cancel: two
+ * advantages and one disadvantage is still advantage.
+ */
+function RollRules({ rules, choices, who, onAdd, onSave, onRemove }: {
+  rules: AgModifier[]; choices: RuleChoice[]; who: string;
+  onAdd: (selector: string) => void;
+  onSave: (id: string, patch: Partial<AgModifier>) => void;
+  onRemove: (id: string) => void;
+}) {
+  const removingShown = useRemovingShown();
+  const items: SelItem[] = choices.map((c) => ({ id: c.id, name: c.name, group: c.group, words: c.id }));
+  return (
+    <div className="space-y-1 border-t border-stone-800 pt-2" data-testid="ag-roll-rules">
+      <div className="text-[10px] uppercase tracking-wide text-amber-500/80">Rolls it helps or hinders</div>
+      {rules.map((m) => (
+        <div key={m.id} className="flex flex-wrap items-center gap-1.5 rounded border border-stone-800 bg-stone-950/50 px-2 py-1.5" data-testid={`ag-roll-rule-${m.targetKey}`}>
+          <select value={m.op} onChange={(e) => onSave(m.id, { op: e.target.value as AgModifier["op"] })}
+            className={`h-7 bg-stone-900 border rounded px-1 text-xs ${m.op === "adv" ? "border-emerald-800/60 text-emerald-300" : "border-red-800/60 text-red-300"}`}>
+            <option value="adv">Advantage</option>
+            <option value="dis">Disadvantage</option>
+          </select>
+          <span className="text-[11px] text-stone-500">on</span>
+          <div className="w-52">
+            <PickField value={m.targetKey} items={items} display={ruleName(m.targetKey, choices)}
+              title="Which rolls?" hint="A kind of roll, not one button — so it covers rolls that don't exist yet."
+              onChange={(id) => id && onSave(m.id, { targetKey: id })} />
+          </div>
+          <input defaultValue={m.condition ?? ""} placeholder="always"
+            title="Only while this is true on this sheet, e.g. equipped. Leave it empty for always."
+            onBlur={(e) => { const v = e.target.value.trim(); if (v !== (m.condition ?? "")) onSave(m.id, { condition: v || null }); }}
+            className="h-7 w-24 bg-stone-900 border border-stone-700 rounded px-1.5 text-[11px] font-mono" />
+          {removingShown && <button type="button" onClick={() => onRemove(m.id)} className="ml-auto h-7 w-7 grid place-items-center text-stone-500 hover:text-red-400" title="Remove this rule"><Trash2 className="h-3.5 w-3.5" /></button>}
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="w-56">
+          <PickField value="" items={items} placeholder="+ Help or hinder a roll…" testId="ag-roll-rules-add"
+            title={`Which of ${who}'s rolls?`} hint="A kind of roll, not one button. Pick a kind along the top, or search."
+            onChange={(id) => id && onAdd(id)} />
+        </div>
+        <span className="text-[10px] text-stone-500 inline-flex items-center gap-1">
+          <Dices className="h-3 w-3" /> Applies on its own when {who} rolls. Several stack, and advantage and disadvantage cancel.
+        </span>
+      </div>
     </div>
   );
 }

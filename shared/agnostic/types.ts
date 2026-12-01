@@ -356,9 +356,16 @@ export interface AgModifier {
   noteId: string;
   /** Connection label from noteId to the target(s), e.g. "owner". "self" targets this note. */
   via: string;
-  /** Field key on the target, e.g. "str". */
+  /**
+   * What this changes on the target.
+   *
+   * For "add" and "multiply": a value's key, e.g. "str".
+   * For "adv" and "dis": which rolls it helps or hinders, as a selector —
+   * "weapon:melee", "skill:athletics", "save:*" (see ./rollTags). Nothing
+   * numeric is touched, so these never reach the value engine.
+   */
   targetKey: string;
-  op: "add" | "multiply";
+  op: "add" | "multiply" | "adv" | "dis";
   /** Formula evaluated on the modifying note (may reference its own fields). */
   amount: string;
   /** Optional formula; modifier applies only when truthy (e.g. "equipped"). */
@@ -510,6 +517,12 @@ export interface AgRollMods {
   bonus?: number;
   /** Damage Die: extra dice bought for this roll (paid for as its roll's scale says). */
   extra?: number;
+  /**
+   * Where the advantage or disadvantage came from, worked out by the server:
+   * "advantage: Keen Eyes". Shown in the working, so a roll that was helped
+   * or hindered by a trait says which one rather than changing silently.
+   */
+  why?: string[];
 }
 
 /** What a "choose" step offers before the button runs. */
