@@ -104,6 +104,11 @@ function SpeechBubble({ note, tokenSize }: { note: AgNote; tokenSize: number }) 
 export function useAgTokenSizes(): Map<string, string> {
   const ag = useAgMaybe();
   const fields = ag?.state.fields;
+  // Keyed on the state's version, not on the Map. An update writes into the
+  // same Map and makes a new state object around it, so the Map's identity
+  // never changes — depending on it meant the sizes were worked out once and
+  // never again, and a Size changed on a sheet did nothing until a refresh.
+  const version = ag?.state.version;
   return React.useMemo(() => {
     const out = new Map<string, string>();
     if (!fields) return out;
@@ -113,5 +118,5 @@ export function useAgTokenSizes(): Map<string, string> {
       if (v) out.set(f.noteId, v);
     });
     return out;
-  }, [fields]);
+  }, [fields, version]);
 }

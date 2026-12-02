@@ -8,7 +8,7 @@
  * nothing contradicted anything. It was only wrong against the rules.
  */
 import { describe, it, expect } from "vitest";
-import { tokenGridSpan, tokenGridArea, TOKEN_SPANS } from "../tokenSize";
+import { tokenGridSpan, tokenGridArea, TOKEN_SPANS, footprintAt, nearestCellOf } from "../tokenSize";
 
 describe("the sizes", () => {
   it("is one square up to Medium", () => {
@@ -83,5 +83,59 @@ describe("what it means on the map", () => {
     for (const size of ["Tiny", "Small", "Medium", "Large", "Huge"]) {
       expect(TOKEN_SPANS[size.toLowerCase()]).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("measuring from the nearest part of a big creature", () => {
+  it("is the creature's own square when it is one square", () => {
+    // Most tokens. Nothing about them changes.
+    const one = footprintAt(3, 3, "Medium");
+    expect(nearestCellOf(one, 9, 9)).toEqual({ col: 3, row: 3 });
+    expect(nearestCellOf(one, 0, 0)).toEqual({ col: 3, row: 3 });
+  });
+
+  it("is the edge facing the way it is going", () => {
+    // A 3x3 at columns 0-2. Going right, it is measured from column 2, not
+    // from the far corner at column 0.
+    const huge = footprintAt(0, 0, "Huge");
+    expect(nearestCellOf(huge, 9, 1)).toEqual({ col: 2, row: 1 });
+    expect(nearestCellOf(huge, -9, 1)).toEqual({ col: 0, row: 1 });
+    expect(nearestCellOf(huge, 1, 9)).toEqual({ col: 1, row: 2 });
+    expect(nearestCellOf(huge, 1, -9)).toEqual({ col: 1, row: 0 });
+  });
+
+  it("is the corner facing the way it is going, diagonally", () => {
+    const huge = footprintAt(0, 0, "Huge");
+    expect(nearestCellOf(huge, 9, 9)).toEqual({ col: 2, row: 2 });
+    expect(nearestCellOf(huge, -9, -9)).toEqual({ col: 0, row: 0 });
+  });
+
+  it("is level on an axis the creature already spans", () => {
+    // Going straight right from a creature three rows tall: the row it is
+    // measured from is the row it is going to, because it is already there.
+    const huge = footprintAt(0, 0, "Huge");
+    for (const row of [0, 1, 2]) expect(nearestCellOf(huge, 9, row).row).toBe(row);
+  });
+
+  it("is the square itself when the target is inside the creature", () => {
+    const huge = footprintAt(0, 0, "Huge");
+    expect(nearestCellOf(huge, 1, 1)).toEqual({ col: 1, row: 1 });
+  });
+
+  it("shortens the count for a big creature, and not for a small one", () => {
+    // The point of it: a 3x3 going five squares right is counted from its
+    // right-hand edge, and a 1x1 making the same move is unchanged.
+    const steps = (f: ReturnType<typeof footprintAt>, col: number, row: number) => {
+      const from = nearestCellOf(f, col, row);
+      return Math.max(Math.abs(col - from.col), Math.abs(row - from.row));
+    };
+    expect(steps(footprintAt(0, 0, "Medium"), 5, 0)).toBe(5);
+    expect(steps(footprintAt(0, 0, "Large"), 5, 0)).toBe(4);
+    expect(steps(footprintAt(0, 0, "Huge"), 5, 0)).toBe(3);
+  });
+
+  it("works below and left of the origin", () => {
+    const huge = footprintAt(-4, -4, "Huge");
+    expect(nearestCellOf(huge, 0, 0)).toEqual({ col: -2, row: -2 });
   });
 });

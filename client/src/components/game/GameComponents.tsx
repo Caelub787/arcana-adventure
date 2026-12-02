@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, memo, useId } from "react";
 import { screenToCell } from "@/lib/mapGrid";
+import { footprintAt, nearestCellOf } from "@shared/tokenSize";
 import { useAgTokenSizes } from "@/agnostic/AgToken";
 import { LoadingLogo } from "@/components/LoadingLogo";
 import ReactDOM from 'react-dom';
@@ -4661,14 +4662,22 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
           if (tokenMovementMode === 'path' && tokenDragPath && tokenDragPath.length > 0) {
             pathPoints = tokenDragPath;
           } else {
-            // Calculate start and end grid positions
-            const startGridX = Math.round(draggingToken.startX / effectiveGridSize);
-            const startGridY = Math.round(draggingToken.startY / effectiveGridSize);
             const endGridX = Math.round(draggingToken.visualX / effectiveGridSize);
             const endGridY = Math.round(draggingToken.visualY / effectiveGridSize);
+            // A big creature is measured from the part of it closest to
+            // where it is going, not from its top-left corner. For a 1x1
+            // that is the same square and nothing changes; for a 3x3 it is
+            // the difference between counting from the far corner and
+            // counting from the edge facing the move.
+            const here = footprintAt(
+              Math.round(draggingToken.startX / effectiveGridSize),
+              Math.round(draggingToken.startY / effectiveGridSize),
+              sizeOf(tokens.find((t: any) => t.id === draggingToken.id)),
+            );
+            const from = nearestCellOf(here, endGridX, endGridY);
 
             // Build grid-aligned path (Manhattan distance with diagonal support)
-            pathPoints = [{ x: startGridX, y: startGridY }, ...stepGridPath(startGridX, startGridY, endGridX, endGridY)];
+            pathPoints = [{ x: from.col, y: from.row }, ...stepGridPath(from.col, from.row, endGridX, endGridY)];
           }
 
           // Calculate total distance (diagonal = 1.5 grid cells in D&D, but we'll use 5ft per cell for simplicity)

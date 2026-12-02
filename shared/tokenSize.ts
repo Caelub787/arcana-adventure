@@ -36,3 +36,30 @@ export function tokenGridSpan(size: string | null | undefined): number {
 
 /** How many squares it covers altogether — 4 for Large, 9 for Huge. */
 export const tokenGridArea = (size: string | null | undefined) => tokenGridSpan(size) ** 2;
+
+/** A creature's footprint on the grid, in whole cells. */
+export interface Footprint { minCol: number; minRow: number; maxCol: number; maxRow: number }
+
+export function footprintAt(col: number, row: number, size: string | null | undefined): Footprint {
+  const span = tokenGridSpan(size);
+  return { minCol: col, minRow: row, maxCol: col + span - 1, maxRow: row + span - 1 };
+}
+
+/**
+ * The square of a creature's footprint nearest some other square.
+ *
+ * A big creature is measured from the part of it closest to where it is
+ * going, not from its top-left corner. For a 1x1 that is the same square, so
+ * nothing changes for most tokens; for a 3x3 it is the difference between
+ * counting from the far corner and counting from the edge facing the move.
+ *
+ * Clamping each axis into the footprint's range gives that square directly:
+ * inside the range means the creature is already level with the target on
+ * that axis and the gap is zero there.
+ */
+export function nearestCellOf(f: Footprint, col: number, row: number): { col: number; row: number } {
+  return {
+    col: Math.min(Math.max(col, f.minCol), f.maxCol),
+    row: Math.min(Math.max(row, f.minRow), f.maxRow),
+  };
+}
