@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, memo, useId } from "react";
+import { screenToCell } from "@/lib/mapGrid";
 import { LoadingLogo } from "@/components/LoadingLogo";
 import ReactDOM from 'react-dom';
 import { useLocation } from "wouter";
@@ -2923,21 +2924,17 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
         if (characterId && onDropCharacterOnMap) {
           e.preventDefault();
           const rect = e.currentTarget.getBoundingClientRect();
-          const screenX = e.clientX - rect.left;
-          const screenY = e.clientY - rect.top;
-          const currentZoom = zoomRef.current;
-          const currentPan = panRef.current;
-          // Account for the 9000px world offset — same formula used by every
-          // other screen->world conversion in this file (pins, rulers,
-          // click-to-place, zoom-to-cursor). Without it this only happened to
-          // be correct at exactly 100% zoom.
-          const worldX = ((screenX + 9000 - currentPan.x) / currentZoom) - 9000;
-          const worldY = ((screenY + 9000 - currentPan.y) / currentZoom) - 9000;
-          const effectiveGridSize = gridSize;
-          const gridEnabled = scene?.gridEnabled !== undefined ? scene.gridEnabled : true;
-          const snappedX = gridEnabled ? Math.round(worldX / effectiveGridSize) * effectiveGridSize : worldX;
-          const snappedY = gridEnabled ? Math.round(worldY / effectiveGridSize) * effectiveGridSize : worldY;
-          onDropCharacterOnMap(characterId, snappedX, snappedY);
+          // The same rule click-to-place uses, from the one place it lives
+          // (see lib/mapGrid). This used to round to the nearest grid line,
+          // which put the token a square over from the drop for any point
+          // past a square's own midpoint — wrong on each axis about half the
+          // time, so right about a quarter of the time.
+          const at = screenToCell(
+            e.clientX - rect.left, e.clientY - rect.top,
+            { pan: panRef.current, zoom: zoomRef.current },
+            gridSize, scene?.gridEnabled !== undefined ? scene.gridEnabled : true,
+          );
+          onDropCharacterOnMap(characterId, at.x, at.y);
         }
       }}
     >
@@ -3272,27 +3269,12 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
             const container = containerRef.current;
             if (container) {
               const rect = container.getBoundingClientRect();
-              const screenX = e.clientX - rect.left;
-              const screenY = e.clientY - rect.top;
-              const currentZoom = zoomRef.current;
-              const currentPan = panRef.current;
-              const worldX = ((screenX + 9000 - currentPan.x) / currentZoom) - 9000;
-              const worldY = ((screenY + 9000 - currentPan.y) / currentZoom) - 9000;
-              const effectiveGridSize = gridSize;
-              const gridEnabled = scene?.gridEnabled !== undefined ? scene.gridEnabled : true;
-              // Tokens render as a gridSize x gridSize box anchored at its
-              // top-left corner (token.x/token.y). With the grid on, that
-              // corner has to be the TOP-LEFT of the cell the click actually
-              // landed in - flooring does that for any point in the cell.
-              // Rounding to the nearest grid LINE (the old behavior) put the
-              // corner one cell over from the click for anything past the
-              // cell's own midpoint, which is why placement felt random.
-              // With the grid off there's no cell to land in, so the token
-              // is centered on the press point instead of anchored by its
-              // corner there.
-              const snappedX = gridEnabled ? Math.floor(worldX / effectiveGridSize) * effectiveGridSize : worldX - effectiveGridSize / 2;
-              const snappedY = gridEnabled ? Math.floor(worldY / effectiveGridSize) * effectiveGridSize : worldY - effectiveGridSize / 2;
-              onMapClickToPlace(snappedX, snappedY);
+              const at = screenToCell(
+                e.clientX - rect.left, e.clientY - rect.top,
+                { pan: panRef.current, zoom: zoomRef.current },
+                gridSize, scene?.gridEnabled !== undefined ? scene.gridEnabled : true,
+              );
+              onMapClickToPlace(at.x, at.y);
             }
           }
         }}
