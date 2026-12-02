@@ -14,11 +14,11 @@ import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink } from
 import { AgPanel } from "./float";
 import { useAg } from "./hooks";
 import { useToast } from "@/hooks/use-toast";
-import { inFolder } from "@shared/agnostic/folders";
+import { SMITH_ROOT, isPending } from "@shared/agnostic/smithFolders";
 import { agTypeLabel, type AgNote } from "@shared/agnostic/types";
 
 const GILT = "#d4a24c";
-const PENDING_ROOT = "Pending Review";
+
 /**
  * The box starts at two lines and grows to about twelve before it scrolls.
  *
@@ -35,6 +35,8 @@ interface Drafted { id: string; name: string; type: string; template: string; no
 interface Turn { role: "user" | "assistant"; text: string; drafted?: Drafted[]; cost?: number }
 
 interface Status { available: boolean; model?: string; spend?: Spend }
+/** A Status plus whether it is an answer yet, or still the default. */
+export interface SmithStatus extends Status { settled: boolean }
 
 /**
  * Whether this account may use the smith, and what it has spent.
@@ -89,17 +91,23 @@ function askSmithStatus(userId: string): Promise<Status> {
   return smithAsking;
 }
 
-export function useItemSmith(userId: string): Status {
-  const [status, setStatus] = useState<Status>(() => smithStatus ?? remembered(userId) ?? { available: false });
+export function useItemSmith(userId: string): SmithStatus {
+  const [status, setStatus] = useState<SmithStatus | null>(() => {
+    const known = smithStatus ?? remembered(userId);
+    return known ? { ...known, settled: true } : null;
+  });
   useEffect(() => {
     let live = true;
     // Still asked, even when last time's answer is already on screen: the
     // deployment's environment can change between loads, and a remembered
     // yes that is no longer true has to stop being shown.
-    askSmithStatus(userId).then((d) => { if (live) setStatus(d); });
+    askSmithStatus(userId).then((d) => { if (live) setStatus({ ...d, settled: true }); });
     return () => { live = false; };
   }, [userId]);
-  return status;
+  // `settled` is the point of this: whoever draws a row of buttons can wait
+  // for the answer and draw the row once, rather than drawing it without
+  // the smith and then again with it a moment later.
+  return status ?? { available: false, settled: false };
 }
 
 /** Testing only: forget what the server last said. */
@@ -136,7 +144,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
   // else, so this list is live and stays right when a sheet is approved,
   // renamed or deleted from somewhere else entirely.
   const pending = (Array.from(state.notes.values()) as AgNote[])
-    .filter((n) => !n.isTemplate && inFolder(n.folder ?? "", PENDING_ROOT))
+    .filter((n) => !n.isTemplate && isPending(n))
     .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns, busy]);
@@ -190,7 +198,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "Couldn't approve those");
-      toast({ title: ids.length === 1 ? "Approved" : `${body.approved?.length ?? ids.length} approved`, description: "Filed where its template lives." });
+      toast({ title: ids.length === 1 ? "Approved" : `${body.approved?.length ?? ids.length} approved`, description: `Moved to ${SMITH_ROOT}/Approved — drag it wherever you want it.` });
     } catch (e: any) {
       toast({ title: "Couldn't approve that", description: e.message, variant: "destructive" });
     }
@@ -215,7 +223,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
               <p className="text-stone-400">Say what you want and it gets made.</p>
               <p>“A cursed iron sword, d6 damage, hurts the wielder a bit when it hits.”</p>
               <p>“Three healing potions at low, middling and high strength, and a brewing recipe for each.”</p>
-              <p>It'll ask if something's missing. Everything it makes waits in <b className="text-stone-400">{PENDING_ROOT}</b> until you approve it.</p>
+              <p>It'll ask if something's missing. Everything it makes waits in <b className="text-stone-400">{SMITH_ROOT}</b> until you approve it, and stays there until you file it yourself.</p>
             </div>
           )}
           {turns.map((t, i) => (

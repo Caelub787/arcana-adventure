@@ -42,8 +42,6 @@
  * conversation forces it down either path, which is why it can do both.
  */
 import Anthropic from "@anthropic-ai/sdk";
-import { agTypeLabel } from "@shared/agnostic/types";
-import { childFolder, inFolder } from "@shared/agnostic/folders";
 
 /** Sonnet: sharp enough to fill a template correctly, a fifth the price of Opus. */
 export const MODEL_FOR_SMITH = process.env.ITEM_SMITH_MODEL || "claude-sonnet-5-5";
@@ -85,20 +83,12 @@ export function isSmithOwner(smith: Smith, email: string | null | undefined): bo
   return !!email && email.trim().toLowerCase() === smith.ownerEmail;
 }
 
-/**
- * Where everything the smith makes lands, until it is approved.
- *
- * One folder per kind underneath, so "a folder for each category" is what
- * the browser shows without anybody arranging it: the folder is only a path
- * written on the sheet, so filing it here IS the pending state.
- */
-export const PENDING_ROOT = "Pending Review";
-
-/** Where a drafted sheet of this type waits: "Pending Review/Items". */
-export const pendingFolderFor = (type: string) => childFolder(PENDING_ROOT, agTypeLabel(type) + "s");
-
-/** Is this sheet waiting for review rather than part of the campaign proper? */
-export const isPending = (n: { folder?: string | null }) => inFolder(n.folder ?? "", PENDING_ROOT);
+// Where it all lands. Shared with the browser, which reads the same folders
+// back off a sheet to decide what is waiting — see shared/agnostic/smithFolders.
+export {
+  SMITH_ROOT, SMITH_WAITING, SMITH_APPROVED,
+  pendingFolderFor, approvedFolderFor, isPending, isSmithMade,
+} from "@shared/agnostic/smithFolders";
 
 /**
  * The two things the smith can do.

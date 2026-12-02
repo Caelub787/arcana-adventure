@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
+import { coalesce, isApiChanged } from "./lib/liveRefresh";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { setKeybindOverrides } from "@/lib/keybinds";
 import { Toaster } from "@/components/ui/toaster";
@@ -50,6 +51,13 @@ function KeybindsLoader() {
   return null;
 }
 
+/**
+ * One sweeper for the whole app, so changes landing together cost one refetch
+ * rather than one each. Queries that aren't on screen are only marked stale;
+ * the ones that are get asked again.
+ */
+const sweepStale = coalesce(() => queryClient.invalidateQueries());
+
 function SiteUpdateBanner() {
   const { user } = useAuth();
   const [showBanner, setShowBanner] = useState(false);
@@ -83,6 +91,13 @@ function SiteUpdateBanner() {
             // Shortcuts changed on another tab/device - use them here too.
             setKeybindOverrides(data.keybinds);
             queryClient.setQueryData(['/api/me/keybinds'], { keybinds: data.keybinds });
+          }
+          if (isApiChanged(data)) {
+            // A route changed something and sent nothing precise about it.
+            // Drop the cached answers and ask again for whatever is on
+            // screen, so this tab is right without anybody reloading it.
+            // See client/src/lib/liveRefresh.ts.
+            sweepStale();
           }
           if (data.type === 'site_update') {
             setMessage(data.message || "App updated, please refresh to continue using. Failure to do so may cause issues with syncing or other.");

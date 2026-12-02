@@ -15,7 +15,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { microUsdOf, capMicroUsd, monthKey, ratesFor, knownModel, usd } from "../itemSmithBudget";
-import { coerce, SMITH_TOOLS, PENDING_ROOT, MAX_STEPS } from "../itemSmith";
+import { coerce, SMITH_TOOLS, SMITH_ROOT, SMITH_WAITING, SMITH_APPROVED, MAX_STEPS } from "../itemSmith";
 import { APP_KNOWLEDGE, campaignKnowledge, SMITH_TYPES } from "../itemSmithKnowledge";
 import { defaultScaleStep } from "@shared/agnostic/types";
 
@@ -294,7 +294,7 @@ describe("the cached half of the prompt", () => {
     // more from the moment it started working.
     const before = campaignKnowledge(fakeStore(notes, fields));
     const withDraft = campaignKnowledge(fakeStore(
-      [...notes, { id: "d1", name: "Freshly Drafted", type: "item", isTemplate: false, folder: "Pending Review/Items" }],
+      [...notes, { id: "d1", name: "Freshly Drafted", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items" }],
       { ...fields, d1: [field("weight")] },
     ));
     expect(withDraft).toBe(before);
@@ -303,7 +303,7 @@ describe("the cached half of the prompt", () => {
 
   it("counts a sheet once it has been approved out of the review folder", () => {
     const pending = campaignKnowledge(fakeStore(
-      [...notes, { id: "d1", name: "Now Real", type: "item", isTemplate: false, folder: "Pending Review/Items" }],
+      [...notes, { id: "d1", name: "Now Real", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items" }],
       { ...fields, d1: [field("weight")] },
     ));
     const approved = campaignKnowledge(fakeStore(
@@ -367,6 +367,14 @@ describe("what the campaign's half says", () => {
 
 describe("the review folder", () => {
   it("is one place, named plainly", () => {
-    expect(PENDING_ROOT).toBe("Pending Review");
+    expect(SMITH_ROOT).toBe("Item Smith");
+  });
+
+  it("keeps waiting and approved under that one place", () => {
+    // So the whole feature is one folder in the sheets browser: easy to find
+    // what it made, easy to ignore until you want it.
+    expect(SMITH_WAITING.startsWith(SMITH_ROOT + "/")).toBe(true);
+    expect(SMITH_APPROVED.startsWith(SMITH_ROOT + "/")).toBe(true);
+    expect(SMITH_WAITING).not.toBe(SMITH_APPROVED);
   });
 });

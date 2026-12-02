@@ -38,6 +38,7 @@ import multer from "multer";
 import sharp from "sharp";
 import { registerAgImageRoutes, saveAgImageDataUrl } from "./agnostic/images";
 import fs from "fs";
+import { liveness, markTold } from "./liveness";
 import path from "path";
 
 const UPLOADS_DIR = path.resolve(import.meta.dirname, '..', 'uploads', 'scene-backgrounds');
@@ -453,6 +454,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
     next();
   });
+
+  // Nothing in this app should need a refresh. Routes that announce their own
+  // changes are left exactly as they are; one that changes something and tells
+  // nobody says so here on the way out, so a route is live whether or not
+  // anybody remembered to make it so. See ./liveness.
+  const live = liveness((path, method) => {
+    broadcastToAllClients({ type: 'api_changed', path, method });
+  });
+  app.use('/api', live.middleware);
 
   // NOTE: Canvas Realms HTTP routers are mounted at the very END of
   // registerRoutes (just before `return httpServer`) so that host routes —
@@ -1031,6 +1041,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     characterId: string,
     message: any
   ): Promise<void> {
+    markTold();
     const room = campaignRooms.get(campaignId);
     if (!room || room.size === 0) return;
 
@@ -1099,6 +1110,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
    * and other updates that all campaign members need to see.
    */
   function broadcastToCampaign(campaignId: string, message: any): void {
+    markTold();
     const room = campaignRooms.get(campaignId);
     if (!room || room.size === 0) return;
 
@@ -1162,6 +1174,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
    * in /worldbuilder (no linked campaign) get live updates.
    */
   function broadcastToWorld(worldId: string, message: any): void {
+    markTold();
     const room = worldRooms.get(worldId);
     if (!room || room.size === 0) return;
 
@@ -1180,6 +1193,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
    * doesn't echo their own movements back to themselves.
    */
   function broadcastToWorldExcept(worldId: string, exclude: any, message: any): void {
+    markTold();
     const room = worldRooms.get(worldId);
     if (!room || room.size === 0) return;
 
@@ -1210,6 +1224,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
    * Used for admin notifications that should reach all users.
    */
   function broadcastToAllClients(message: any): void {
+    markTold();
     const messageString = JSON.stringify(message);
     
     allConnectedClients.forEach((client) => {
@@ -1220,6 +1235,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }
 
   function sendToUser(userId: string, message: any): void {
+    markTold();
     const messageString = JSON.stringify(message);
     allConnectedClients.forEach((client) => {
       if (client.readyState === 1 && (client as any).userId === userId) {

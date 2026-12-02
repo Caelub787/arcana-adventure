@@ -12,6 +12,7 @@ import { scopeKey } from "@shared/agnostic/types";
 import { AgComputer, type Computed } from "@shared/agnostic/compute";
 import * as repo from "./repo";
 import { seedBuiltins } from "./builtins";
+import { markTold } from "../liveness";
 
 export interface ChangeSet {
   notes: Set<string>;
@@ -95,6 +96,10 @@ export class ScopeStore {
       for (const id of this.recompute()) cs.fields.add(id);
       // Values that go up with their maximum (HP with Max HP on a rank up).
       if (await this.followMaxima(before, touched, cs)) for (const id of this.recompute()) cs.fields.add(id);
+      // Telling the browsers is this layer's own job, and it always does it,
+      // so a request that came in over HTTP and changed a sheet counts as
+      // having announced itself. See server/liveness.
+      if (this.listeners.size) markTold();
       for (const l of Array.from(this.listeners)) {
         try { l(cs); } catch (e) { console.error("[agnostic] listener failed", e); }
       }

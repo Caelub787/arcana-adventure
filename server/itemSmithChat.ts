@@ -24,7 +24,8 @@ import { normalizeFolder } from "@shared/agnostic/folders";
 import * as agSnap from "./agnostic/snapshot";
 import {
   type Smith, MODEL_FOR_SMITH, EFFORT_FOR_SMITH, MAX_TOKENS, MAX_STEPS,
-  PENDING_ROOT, SMITH_TOOLS, coerce, textOf, toolUsesOf, pendingFolderFor, isPending,
+  SMITH_ROOT, SMITH_WAITING, SMITH_APPROVED, SMITH_TOOLS, coerce, textOf, toolUsesOf,
+  pendingFolderFor, approvedFolderFor, isPending, isSmithMade,
 } from "./itemSmith";
 import { APP_KNOWLEDGE, campaignKnowledge, SMITH_TYPES } from "./itemSmithKnowledge";
 import * as ledger from "./itemSmithBudget";
@@ -32,7 +33,7 @@ import * as ledger from "./itemSmithBudget";
 /** Everything currently waiting, oldest first. */
 // Filing is defined next to the folder itself; re-exported so callers have
 // one place to reach for everything about what is waiting.
-export { pendingFolderFor, isPending };
+export { pendingFolderFor, approvedFolderFor, isPending, isSmithMade };
 
 export function pendingOf(store: ScopeStore): AgNote[] {
   return Array.from(store.notes.values())
@@ -264,11 +265,7 @@ export async function runTurn({ smith, store, history, message }: TurnInput): Pr
 }
 
 /**
- * Approve sheets: move them out of the review folder and into the campaign.
- *
- * A sheet goes where its template is filed, which is where a GM making the
- * same thing by hand would have put it. The template having no folder means
- * the top level, which is also right.
+ * Approve sheets: out of Waiting, into Approved, and no further.
  */
 export async function approve(store: ScopeStore, ids: string[]): Promise<{ approved: string[]; missed: string[] }> {
   const approved: string[] = [];
@@ -276,10 +273,13 @@ export async function approve(store: ScopeStore, ids: string[]): Promise<{ appro
   for (const id of ids) {
     const note = store.notes.get(id);
     if (!note || !isPending(note)) { missed.push(id); continue; }
-    const template = note.templateId ? store.notes.get(note.templateId) : undefined;
-    const home = normalizeFolder(template?.folder ?? "");
     try {
-      await store.run(async (cs) => { await store.putNote({ ...note, folder: home || null }, cs); });
+      // Out of Waiting and into Approved, and no further. Where a thing
+      // belongs in the campaign is a decision, and making it quietly on
+      // somebody's behalf is how a sheet ends up somewhere nobody meant to
+      // put it. Approving says "this is good"; moving it says "this is
+      // where it goes". Drag it wherever you like from here.
+      await store.run(async (cs) => { await store.putNote({ ...note, folder: approvedFolderFor(note.type) }, cs); });
       approved.push(id);
     } catch (e: any) {
       console.error("Item smith: couldn't approve a sheet:", e?.message || e);

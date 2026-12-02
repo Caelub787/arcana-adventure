@@ -171,7 +171,8 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   const typesOf = (t: Tab) => typeIds.filter((x) => agTabOfType(x) === t);
   // A tab that could never hold anything here isn't offered (My Library keeps no notes).
   // Describing an item: only for the account the server names.
-  const smithOk = useItemSmith(viewer.userId).available;
+  const smith0 = useItemSmith(viewer.userId);
+  const smithOk = smith0.available;
   const [smith, setSmith] = useState(false);
   const tabs = CONTENT_TABS.filter(([t]) => (!allowed || allowed.includes(t)) && typesOf(t).length > 0);
   const tab: Tab = tabs.some(([t]) => t === tabState) ? tabState : tabs[0]?.[0] ?? "characters";
@@ -280,7 +281,11 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
           Shown to the GM in Player view too. They are ways into the panel,
           not ways to change a sheet, and a GM looking at the table as a
           player still wants to be able to reach the guide. */}
-      {isGM && opts.tools && (
+      {/* Drawn once the smith's answer is in, never before. Drawing three
+          buttons and then four a moment later is a shuffle you can see, and
+          the answer is remembered between loads so the wait is only ever on
+          a browser that has not asked before. */}
+      {isGM && opts.tools && smith0.settled && (
         <div className="flex items-center gap-1 px-2 pt-1.5 shrink-0" data-testid="ag-browser-tools">
           {smithOk && scope.kind === "campaign" && (
             <ToolButton onClick={() => setSmith(true)} icon={<Wand2 className="h-3.5 w-3.5" />} label="Smith"

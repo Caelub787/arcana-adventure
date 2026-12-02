@@ -47,7 +47,7 @@ describe("the GM's tools", () => {
     // They were hidden in Notes by accident: the tools lived inside the
     // tabs' row, which a one-tab browser hides. Moving them to a row of
     // their own let them out, so each panel now says whether it wants them.
-    expect(source).toMatch(/\{isGM && opts\.tools && \(/);
+    expect(source).toMatch(/\{isGM && opts\.tools &&/);
     const campaign = readFileSync(new URL("./AgCampaignPanel.tsx", import.meta.url), "utf8");
     const notes = readFileSync(new URL("./AgNotesPanel.tsx", import.meta.url), "utf8");
     const library = readFileSync(new URL("./AgLibrary.tsx", import.meta.url), "utf8");
@@ -74,5 +74,15 @@ describe("the GM's tools", () => {
 
   it("keep the item smith to the account the server allows", () => {
     expect(row).toContain("smithOk &&");
+  });
+
+  it("are drawn once, with the right number of buttons", () => {
+    // Whether the smith button belongs here is an answer from the server, so
+    // on a browser that has never asked there is a moment where it isn't
+    // known yet. Drawing the row anyway and adding a button to it a beat
+    // later shoves the others sideways, which is the jump the GM saw. So the
+    // row waits for the answer instead of guessing at it.
+    const guard = /\{isGM && opts\.tools &&[^(]*\(/.exec(source)![0];
+    expect(guard).toContain("settled");
   });
 });

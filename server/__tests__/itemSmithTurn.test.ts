@@ -36,7 +36,7 @@ vi.mock("../itemSmithBudget", async (orig) => {
   };
 });
 
-import { runTurn, pendingOf, pendingFolderFor, isPending, approve } from "../itemSmithChat";
+import { runTurn, pendingOf, pendingFolderFor, approvedFolderFor, isPending, isSmithMade, approve } from "../itemSmithChat";
 import * as ledger from "../itemSmithBudget";
 
 function store() {
@@ -110,7 +110,7 @@ describe("the request that goes up", () => {
     // What is waiting for review changes every turn, so it belongs in the
     // messages, after the last cached block — never in the system prompt.
     const s = store();
-    s.notes.set("p1", { id: "p1", name: "Waiting Sword", type: "item", isTemplate: false, folder: "Pending Review/Items" });
+    s.notes.set("p1", { id: "p1", name: "Waiting Sword", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items" });
     s.fieldsByNote.set("p1", new Map());
     const { smith, sent } = smithThatSays(text("ok"));
     await runTurn({ smith, store: s, history: [], message: "hello" });
@@ -186,7 +186,7 @@ describe("when it makes something", () => {
 
     expect(out.drafted.map((d) => d.name)).toEqual(["Iron Sword"]);
     const made = s.notes.get(out.drafted[0].id);
-    expect(made.folder).toBe("Pending Review/Items");
+    expect(made.folder).toBe("Item Smith/Waiting/Items");
     expect(isPending(made)).toBe(true);
     expect(pendingOf(s).map((n) => n.name)).toEqual(["Iron Sword"]);
   });
@@ -270,7 +270,7 @@ describe("changing something already waiting", () => {
 
   it("changes a sheet that is waiting", async () => {
     const s = store();
-    s.notes.set("p1", { id: "p1", name: "Old", type: "item", isTemplate: false, folder: "Pending Review/Items" });
+    s.notes.set("p1", { id: "p1", name: "Old", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items" });
     s.fieldsByNote.set("p1", new Map([["damage_bonus", { key: "damage_bonus", type: "number", value: 1 }]]));
 
     const { smith } = smithThatSays(revise("p1"), text("Changed it."));
@@ -337,21 +337,37 @@ describe("the budget", () => {
 });
 
 describe("approving", () => {
-  it("files it where its template lives", async () => {
+  it("moves it out of Waiting and into Approved, and no further", async () => {
+    // It deliberately does NOT get filed into the campaign proper. Where a
+    // thing belongs is a decision, and making it quietly on somebody's
+    // behalf is how a sheet ends up somewhere nobody meant to put it.
     const s = store();
-    s.notes.set("p1", { id: "p1", name: "Sword", type: "item", isTemplate: false, folder: "Pending Review/Items", templateId: "t1" });
+    s.notes.set("p1", { id: "p1", name: "Sword", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items", templateId: "t1" });
     const out = await approve(s, ["p1"]);
     expect(out.approved).toEqual(["p1"]);
-    expect(s.notes.get("p1").folder).toBe("Gear/Weapons");
+    expect(s.notes.get("p1").folder).toBe("Item Smith/Approved/Items");
     expect(pendingOf(s)).toEqual([]);
   });
 
-  it("puts one whose template sits at the top level at the top level", async () => {
+  it("leaves it in the smith's folder, not the template's", async () => {
+    // The template lives in Gear/Weapons. Approving must not put the sheet
+    // there: the GM moves it when they decide that is where it goes.
     const s = store();
-    s.notes.set("t2", { id: "t2", name: "Trinket", type: "item", isTemplate: true, folder: null });
-    s.notes.set("p1", { id: "p1", name: "Bead", type: "item", isTemplate: false, folder: "Pending Review/Items", templateId: "t2" });
+    s.notes.set("p1", { id: "p1", name: "Sword", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items", templateId: "t1" });
     await approve(s, ["p1"]);
-    expect(s.notes.get("p1").folder).toBe(null);
+    expect(s.notes.get("p1").folder).not.toBe("Gear/Weapons");
+    expect(isSmithMade(s.notes.get("p1"))).toBe(true);
+  });
+
+  it("stops it showing up as waiting a second time", async () => {
+    const s = store();
+    s.notes.set("p1", { id: "p1", name: "Sword", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items", templateId: "t1" });
+    await approve(s, ["p1"]);
+    // Approved, so a later approve finds nothing to do rather than moving it
+    // again.
+    const again = await approve(s, ["p1"]);
+    expect(again.approved).toEqual([]);
+    expect(again.missed).toEqual(["p1"]);
   });
 
   it("refuses anything that is not waiting, so it cannot be used to move sheets about", async () => {
@@ -364,17 +380,41 @@ describe("approving", () => {
 });
 
 describe("where drafts are filed", () => {
-  it("gives each kind its own folder under the one root", () => {
-    expect(pendingFolderFor("item")).toBe("Pending Review/Items");
-    expect(pendingFolderFor("recipe")).toBe("Pending Review/Recipes");
-    expect(pendingFolderFor("rune_recipe")).toBe("Pending Review/Rune Recipes");
-    expect(pendingFolderFor("blueprint")).toBe("Pending Review/Blueprints");
+  it("gives each kind its own folder under Waiting", () => {
+    expect(pendingFolderFor("item")).toBe("Item Smith/Waiting/Items");
+    expect(pendingFolderFor("recipe")).toBe("Item Smith/Waiting/Recipes");
+    expect(pendingFolderFor("rune_recipe")).toBe("Item Smith/Waiting/Rune Recipes");
+    expect(pendingFolderFor("blueprint")).toBe("Item Smith/Waiting/Blueprints");
   });
 
-  it("counts anything under the root as waiting", () => {
-    expect(isPending({ folder: "Pending Review/Items" } as any)).toBe(true);
-    expect(isPending({ folder: "Pending Review" } as any)).toBe(true);
+  it("gives each kind its own folder under Approved too", () => {
+    expect(approvedFolderFor("item")).toBe("Item Smith/Approved/Items");
+    expect(approvedFolderFor("recipe")).toBe("Item Smith/Approved/Recipes");
+  });
+
+  it("keeps waiting and approved apart, both under the one root", () => {
+    // One folder in the browser holds the whole feature, so it is easy to
+    // find and easy to ignore.
+    for (const type of ["item", "recipe", "blueprint"]) {
+      expect(pendingFolderFor(type)).not.toBe(approvedFolderFor(type));
+      expect(isSmithMade({ folder: pendingFolderFor(type) } as any)).toBe(true);
+      expect(isSmithMade({ folder: approvedFolderFor(type) } as any)).toBe(true);
+    }
+  });
+
+  it("counts anything under Waiting as waiting, and nothing else", () => {
+    expect(isPending({ folder: "Item Smith/Waiting/Items" } as any)).toBe(true);
+    expect(isPending({ folder: "Item Smith/Waiting" } as any)).toBe(true);
+    expect(isPending({ folder: "Item Smith/Approved/Items" } as any)).toBe(false);
+    expect(isPending({ folder: "Item Smith" } as any)).toBe(false);
     expect(isPending({ folder: "Gear/Weapons" } as any)).toBe(false);
     expect(isPending({ folder: null } as any)).toBe(false);
+  });
+
+  it("stops counting a sheet as the smith's once it is filed away", () => {
+    // The GM drags it into the campaign proper; from then on it is just a
+    // sheet, and the smith's revise tool can no longer touch it.
+    expect(isSmithMade({ folder: "Gear/Weapons" } as any)).toBe(false);
+    expect(isSmithMade({ folder: null } as any)).toBe(false);
   });
 });
