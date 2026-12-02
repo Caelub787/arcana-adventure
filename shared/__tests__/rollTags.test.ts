@@ -8,43 +8,49 @@
  */
 import { describe, it, expect } from "vitest";
 import {
-  weaponTags, skillTags, saveTags, ruleMatches, netMode, isRollRule, ruleChoices, ruleName, WEAPON_TAGS,
+  weaponTags, skillTags, saveTags, ruleMatches, netMode, isRollRule, ruleChoices, ruleName, weaponTypeTag,
 } from "../agnostic/rollTags";
-import { WEAPON_TYPES } from "../agnostic/caSkills";
+
+/** A kind of weapon, as its sheet would report it. */
+const kind = (id: string, reach: string, hands: string) => ({ id, reach, hands });
 
 describe("what a weapon answers to", () => {
   it("answers to its own kind, and to the broader kinds it belongs to", () => {
     // "advantage with any melee weapon" and "with any one-handed weapon" are
     // both things a GM will write, so a weapon has to answer to both.
-    expect(weaponTags("Melee (one-handed)").sort()).toEqual(["weapon:*", "weapon:1h", "weapon:melee", "weapon:melee-1h"]);
-    expect(weaponTags("Ranged (two-handed)").sort()).toEqual(["weapon:*", "weapon:2h", "weapon:ranged", "weapon:ranged-2h"]);
+    expect(weaponTags(kind("k1", "Melee", "One-handed")).sort())
+      .toEqual(["weapon:#k1", "weapon:*", "weapon:1h", "weapon:melee"].sort());
+    expect(weaponTags(kind("k2", "Ranged", "Two-handed")).sort())
+      .toEqual(["weapon:#k2", "weapon:*", "weapon:2h", "weapon:ranged"].sort());
   });
 
-  it("covers every weapon type the game offers", () => {
-    for (const t of WEAPON_TYPES) {
-      expect(WEAPON_TAGS[t]).toBeTruthy();
-      expect(weaponTags(t).length).toBe(4);
-    }
+  it("names the kind by its sheet rather than its name", () => {
+    // A GM renaming Longsword to Arming Sword must not quietly stop every
+    // rule about it from firing, and a name is the thing they change.
+    expect(weaponTypeTag("k1")).toBe("weapon:#k1");
+    expect(weaponTags(kind("k1", "Melee", "One-handed"))).toContain("weapon:#k1");
   });
 
-  it("still recognises a weapon written before Weapon Type existed", () => {
-    // The old box said just "Ranged", and those weapons are two-handed bows.
-    expect(weaponTags("Ranged")).toContain("weapon:ranged");
-    expect(weaponTags("Ranged")).toContain("weapon:ranged-2h");
+  it("still answers to any-weapon when the kind says nothing about itself", () => {
+    expect(weaponTags({ id: "k3" })).toEqual(["weapon:#k3", "weapon:*"]);
   });
 
-  it("falls back to any-weapon rather than nothing for a kind it can't read", () => {
-    // A GM who renames a choice should not silently lose every weapon rule.
-    expect(weaponTags("Polearm, I suppose")).toEqual(["weapon:*"]);
-    expect(weaponTags("")).toEqual(["weapon:*"]);
+  it("falls back to any-weapon for a weapon of no kind at all", () => {
+    // A weapon whose box is blank, or names a kind that has been deleted.
+    expect(weaponTags(null)).toEqual(["weapon:*"]);
+  });
+
+  it("reads the hands however the sheet words it", () => {
+    expect(weaponTags(kind("k", "Melee", "Two-handed"))).toContain("weapon:2h");
+    expect(weaponTags(kind("k", "Melee", "One-handed"))).toContain("weapon:1h");
   });
 });
 
 describe("matching a rule to a roll", () => {
-  const melee1h = weaponTags("Melee (one-handed)");
+  const melee1h = weaponTags(kind("longsword", "Melee", "One-handed"));
 
   it("fires on the kind it names", () => {
-    expect(ruleMatches("weapon:melee-1h", melee1h)).toBe(true);
+    expect(ruleMatches("weapon:#longsword", melee1h)).toBe(true);
     expect(ruleMatches("weapon:melee", melee1h)).toBe(true);
     expect(ruleMatches("weapon:1h", melee1h)).toBe(true);
     expect(ruleMatches("weapon:*", melee1h)).toBe(true);
@@ -53,7 +59,7 @@ describe("matching a rule to a roll", () => {
   it("does not fire on a kind it doesn't", () => {
     expect(ruleMatches("weapon:ranged", melee1h)).toBe(false);
     expect(ruleMatches("weapon:2h", melee1h)).toBe(false);
-    expect(ruleMatches("weapon:melee-2h", melee1h)).toBe(false);
+    expect(ruleMatches("weapon:#shortbow", melee1h)).toBe(false);
   });
 
   it("keeps the kinds apart", () => {
@@ -78,7 +84,7 @@ describe("matching a rule to a roll", () => {
 
   it("matches a roll that is two things at once", () => {
     // A thrown dagger's attack is a weapon roll that adds a skill.
-    const both = [...weaponTags("Melee (one-handed)"), ...skillTags("athletics")];
+    const both = [...weaponTags(kind("dagger", "Melee", "One-handed")), ...skillTags("athletics")];
     expect(ruleMatches("weapon:melee", both)).toBe(true);
     expect(ruleMatches("skill:athletics", both)).toBe(true);
   });
@@ -86,7 +92,7 @@ describe("matching a rule to a roll", () => {
 
 describe("adding the rules up", () => {
   const rule = (op: string, selector: string, label: string | null = "A trait") => ({ op, selector, label });
-  const tags = weaponTags("Melee (one-handed)");
+  const tags = weaponTags(kind("longsword", "Melee", "One-handed"));
 
   it("gives advantage for one helpful rule", () => {
     const out = netMode([rule("adv", "weapon:melee")], tags, null);
@@ -143,7 +149,7 @@ describe("adding the rules up", () => {
 
 describe("what a GM is offered", () => {
   const choices = ruleChoices({
-    weaponTypes: [...WEAPON_TYPES],
+    weaponTypes: [{ id: "longsword", name: "Longsword" }, { id: "shortbow", name: "Shortbow" }],
     skills: [{ key: "athletics", name: "Athletics" }, { key: "stealth", name: "Stealth" }],
     saves: [{ key: "might", name: "Might Saving Throw" }],
   });
@@ -152,7 +158,7 @@ describe("what a GM is offered", () => {
     const ids = choices.map((c) => c.id);
     expect(ids).toContain("weapon:*");
     expect(ids).toContain("weapon:melee");
-    expect(ids).toContain("weapon:melee-1h");
+    expect(ids).toContain("weapon:#longsword");
     expect(ids).toContain("skill:*");
     expect(ids).toContain("skill:athletics");
     expect(ids).toContain("save:*");
@@ -170,6 +176,7 @@ describe("what a GM is offered", () => {
 
   it("reads a rule back in words rather than as its selector", () => {
     expect(ruleName("weapon:melee", choices)).toBe("Any melee weapon");
+    expect(ruleName("weapon:#longsword", choices)).toBe("Longsword");
     expect(ruleName("skill:athletics", choices)).toBe("Athletics");
     // One nothing answers to shows as itself rather than disappearing.
     expect(ruleName("skill:gone", choices)).toBe("skill:gone");

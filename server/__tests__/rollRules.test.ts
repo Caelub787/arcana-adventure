@@ -34,11 +34,18 @@ function world() {
     fieldsByNote.get(noteId)!.set(key, { noteId, key, label: key, type: "number", value, options });
   const link = (fromNoteId: string, toNoteId: string, label: string, reverseLabel: string) =>
     links.set(`l${++uid}`, { id: `l${uid}`, fromNoteId, toNoteId, label, reverseLabel });
+  /** A kind of weapon: a sheet saying how it reaches and how many hands it takes. */
+  const kind = (id: string, reach: string, hands: string) => {
+    note(id, "weapon_type");
+    field(id, "reach", reach);
+    field(id, "hands", hands);
+    return id;
+  };
   const rule = (noteId: string, op: string, selector: string, via = "holder", condition: string | null = null, label = "A trait") =>
     modifiers.set(`m${++uid}`, { id: `m${uid}`, noteId, via, targetKey: selector, op, amount: "0", condition, label });
   const action = (noteId: string, name: string, expr: string) =>
     ({ id: `a${++uid}`, noteId, name, steps: [{ type: "roll", name: "r", expr, label: name }], acl: {}, color: null } as any);
-  return { store: s, note, field, link, rule, action };
+  return { store: s, note, field, link, rule, action, kind };
 }
 
 /** A character with a couple of skills and a saving throw. */
@@ -55,27 +62,39 @@ function aCharacter(w: ReturnType<typeof world>, id = "Dori") {
 }
 
 describe("recognising a weapon roll", () => {
-  it("reads the kind off the sheet the roll sits on", () => {
+  it("reads the kind off the sheet the weapon names", () => {
     const w = world();
     const me = aCharacter(w);
+    w.kind("Longsword", "Melee", "One-handed");
     w.note("Sword", "item");
-    w.field("Sword", "weapon_type", "Melee (one-handed)");
+    w.field("Sword", "weapon_type", "Longsword");
     w.link("Sword", me, "owner", "items");
 
     const tags = tagsOfAction(w.store, w.action("Sword", "Attack", "roll(1, 20) + accuracy"));
-    expect(tags).toContain("weapon:melee-1h");
+    expect(tags).toContain("weapon:#Longsword");
     expect(tags).toContain("weapon:melee");
     expect(tags).toContain("weapon:1h");
     expect(tags).toContain("weapon:*");
   });
 
-  it("still reads a weapon that was never brought across from Handedness", () => {
+  it("still calls it a weapon when its kind has been deleted", () => {
+    // The box holds a name, and a name can stop answering to anything. It is
+    // then a weapon of no particular kind, not a sheet that isn't a weapon.
     const w = world();
     const me = aCharacter(w);
     w.note("Bow", "item");
-    w.field("Bow", "handedness", "Ranged");
+    w.field("Bow", "weapon_type", "A Kind That Went Away");
     w.link("Bow", me, "owner", "items");
-    expect(tagsOfAction(w.store, w.action("Bow", "Attack", "roll(1, 20)"))).toContain("weapon:ranged");
+    expect(tagsOfAction(w.store, w.action("Bow", "Attack", "roll(1, 20)"))).toEqual(["weapon:*"]);
+  });
+
+  it("calls a weapon whose box is blank a weapon all the same", () => {
+    const w = world();
+    const me = aCharacter(w);
+    w.note("Club", "item");
+    w.field("Club", "weapon_type", "\u2014");
+    w.link("Club", me, "owner", "items");
+    expect(tagsOfAction(w.store, w.action("Club", "Attack", "roll(1, 20)"))).toEqual(["weapon:*"]);
   });
 
   it("says nothing about a sheet that is not a weapon", () => {
@@ -110,12 +129,13 @@ describe("recognising a skill roll", () => {
   it("recognises a skill the character's weapon roll adds", () => {
     const w = world();
     const me = aCharacter(w);
+    w.kind("Dagger Kind", "Melee", "One-handed");
     w.note("Dagger", "item");
-    w.field("Dagger", "weapon_type", "Melee (one-handed)");
+    w.field("Dagger", "weapon_type", "Dagger Kind");
     w.link("Dagger", me, "owner", "items");
     // Thrown: a weapon roll that adds a skill, so it is both.
     const tags = tagsOfAction(w.store, w.action("Dagger", "Throw", "roll(1, 20) + athletics_bonus"));
-    expect(tags).toContain("weapon:melee-1h");
+    expect(tags).toContain("weapon:#Dagger Kind");
     expect(tags).toContain("skill:athletics");
   });
 });
@@ -175,8 +195,9 @@ describe("the roll, all in", () => {
     w.link("Duellist", me, "holder", "traits");
     if (condition) w.field("Duellist", condition.trim(), 1);
     w.rule("Duellist", op, selector, "holder", condition, "Duellist");
+    w.kind("Longsword", "Melee", "One-handed");
     w.note("Sword", "item");
-    w.field("Sword", "weapon_type", "Melee (one-handed)");
+    w.field("Sword", "weapon_type", "Longsword");
     w.link("Sword", me, "owner", "items");
     return { w, attack: w.action("Sword", "Attack", "roll(1, 20)") };
   }
@@ -203,8 +224,9 @@ describe("the roll, all in", () => {
   it("honours a condition, so a cursed sword only curses while it is held", () => {
     const w = world();
     const me = aCharacter(w);
+    w.kind("Cursed Kind", "Melee", "One-handed");
     w.note("Cursed", "item");
-    w.field("Cursed", "weapon_type", "Melee (one-handed)");
+    w.field("Cursed", "weapon_type", "Cursed Kind");
     w.field("Cursed", "equipped", 0);
     w.link("Cursed", me, "owner", "items");
     w.rule("Cursed", "dis", "weapon:*", "owner", "equipped", "Cursed Blade");

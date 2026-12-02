@@ -86,6 +86,10 @@ export const AG_BUILTIN_TYPES: AgNoteTypeDef[] = [
   // be hurt and killed one at a time.
   { id: "beast", label: "Beast", plural: "Beasts", icon: "PawPrint", library: true },
   { id: "item", label: "Item", plural: "Items", icon: "Package", library: true },
+  // A kind of weapon — Longsword, Shortbow — rather than one weapon. It says
+  // how that kind reaches and how many hands it takes, so a trait can favour
+  // one kind, or every melee kind, without either being listed by hand.
+  { id: "weapon_type", label: "Weapon Type", plural: "Weapon Types", icon: "Swords", library: true },
   // Handed out at the Table (see AgTableState): a favour a character is
   // holding, spent once and gone. Its own kind so the library keeps them
   // together and the Table only ever offers these.

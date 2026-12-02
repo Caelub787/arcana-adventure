@@ -16,7 +16,7 @@ import { useRemovingShown } from "./safety";
 import { Trash2, Activity, ArrowRight, Dices } from "lucide-react";
 import type { AgField, AgModifier } from "@shared/agnostic/types";
 import { asNumber, formatValue } from "@shared/agnostic/formula";
-import { isDcSaveEffect, WEAPON_TYPES } from "@shared/agnostic/caSkills";
+import { isDcSaveEffect } from "@shared/agnostic/caSkills";
 import { isRollRule, ruleChoices, ruleName, type RuleChoice } from "@shared/agnostic/rollTags";
 import { useAg, follow, fieldsOf, resolveRef, effOf } from "./hooks";
 import { PickField, type SelItem } from "./float";
@@ -85,10 +85,10 @@ export function targetItems(fields: AgField[], targetId: string | null): SelItem
 }
 
 /**
- * What a rule about rolls can be written about, read off the sheet it lands
- * on: its skills, its saving throws, and the weapon types the game has.
+ * What a rule about rolls can be written about: the skills and saving throws
+ * of the sheet it lands on, and the kinds of weapon the campaign has.
  */
-function rollChoicesFor(fields: AgField[]): RuleChoice[] {
+function rollChoicesFor(fields: AgField[], weaponTypes: { id: string; name: string }[]): RuleChoice[] {
   const attrs = new Set(fields.map((f) => String(f.options?.skillOf ?? "")).filter(Boolean));
   const skills = fields
     .filter((f) => /_bonus$/.test(f.key) && typeof f.options?.skillOf === "string")
@@ -98,7 +98,7 @@ function rollChoicesFor(fields: AgField[]): RuleChoice[] {
     .filter((f) => /_save$/.test(f.key) && attrs.has(f.key.replace(/_save$/, "")))
     .map((f) => ({ key: f.key.replace(/_save$/, ""), name: f.label }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  return ruleChoices({ weaponTypes: [...WEAPON_TYPES], skills, saves });
+  return ruleChoices({ weaponTypes, skills, saves });
 }
 
 // --------------------------------------------------------------------------- reading an effect
@@ -153,7 +153,15 @@ export function EffectsBlock({ noteId, attrs }: { noteId: string; attrs: Effects
   const rules = all.filter((m) => isRollRule(m.op));
   const target = useMemo(() => targetFields(state, noteId, attrs.via), [state, noteId, attrs.via]);
   const items = useMemo(() => targetItems(target.fields, target.id), [target]);
-  const rollChoices = useMemo(() => rollChoicesFor(target.fields), [target]);
+  // The kinds of weapon this campaign has, so a rule can name one.
+  const weaponTypes = useMemo(
+    () => Array.from(state.notes.values())
+      .filter((n) => n.type === "weapon_type" && !n.isTemplate)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((n) => ({ id: n.id, name: n.name })),
+    [state.notes],
+  );
+  const rollChoices = useMemo(() => rollChoicesFor(target.fields, weaponTypes), [target, weaponTypes]);
   const byKey = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
 
   const save = (m: Partial<AgModifier> & { id?: string }) => {

@@ -24,6 +24,8 @@ import { withRollRules } from "./rollRules";
 import { isRollRule } from "@shared/agnostic/rollTags";
 import { afterLinkChange, applySpecies, refreshSpeciesChoices, renameSpeciesOn, membersOf, revokeTrait, speciesGranting } from "./species";
 import { SPECIES_FIELD, NO_SPECIES } from "./kits/ca";
+import { WEAPON_TYPE_FIELD } from "@shared/agnostic/caSkills";
+import { applyWeaponType, refreshWeaponTypeChoices, renameWeaponTypeOn, clearWeaponTypeOn } from "./weaponTypes";
 import { applyCAKit } from "./kits/ca";
 import { runCraftOp, CraftError, syncScrolls } from "./crafting";
 import { systemOfScope } from "./systemSeed";
@@ -409,6 +411,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
             ownerIds: viewer.isGM ? (body.ownerIds ?? []).slice(0, 50) : [viewer.userId],
           }, cs, { fromTemplateId: t.id });
           if (n.type === "species") await refreshSpeciesChoices(store, cs);
+          if (n.type === "weapon_type") await refreshWeaponTypeChoices(store, cs);
           return { noteId: n.id };
         }
         const n = newNote(store, {
@@ -428,6 +431,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
           await store.putField({ id: randomUUID(), noteId: n.id, ...f, options: {}, acl: { view: "inherit", edit: "inherit" }, sortOrder: order++, templateFieldId: null }, cs);
         }
         if (n.type === "species") await refreshSpeciesChoices(store, cs);
+        if (n.type === "weapon_type") await refreshWeaponTypeChoices(store, cs);
         return { noteId: n.id };
       });
     }
@@ -483,6 +487,12 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
           await renameSpeciesOn(store, note.id, note.name, cs);
           await refreshSpeciesChoices(store, cs);
         }
+        // Same for a kind of weapon: every weapon of it says the new name, or
+        // a trait about that kind quietly stops firing.
+        if (note.type === "weapon_type" && note.name !== wasCalled) {
+          await renameWeaponTypeOn(store, note.id, note.name, cs);
+          await refreshWeaponTypeChoices(store, cs);
+        }
         return { ok: true as const };
       });
     }
@@ -506,9 +516,13 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
             await applySpecies(store, m.id, cs);
           }
         }
+        // A kind of weapon: its weapons stop being it while the connection
+        // saying which they are still exists to be read.
+        if (going.type === "weapon_type") await clearWeaponTypeOn(store, body.id, cs);
         const attached = store.linksOf(body.id).filter((l) => l.toNoteId === body.id).map((l) => l.fromNoteId);
         await store.removeNote(body.id, cs);
         if (going.type === "species") await refreshSpeciesChoices(store, cs);
+        if (going.type === "weapon_type") await refreshWeaponTypeChoices(store, cs);
         for (const id of attached) await syncCopyOwners(store, id, cs);
         if (store.scope.kind === "campaign") void ctx.host.deleteTokensForNote(store.scope.id, body.id).catch(() => {}); // map tokens follow; nobody waits on it
         return { ok: true as const };
@@ -812,6 +826,8 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         if (f.key === "craft") await syncScrolls(store, f.noteId, cs);
         // The Species box: its traits arrive, the old lot leave (see ./species).
         if (f.key === SPECIES_FIELD) await applySpecies(store, f.noteId, cs);
+        // The Weapon Type box: the weapon joins that kind's list (see ./weaponTypes).
+        if (f.key === WEAPON_TYPE_FIELD) await applyWeaponType(store, f.noteId, cs);
         return { ok: true as const };
       });
     }

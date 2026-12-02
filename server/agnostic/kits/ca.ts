@@ -12,12 +12,14 @@ import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
 import { CA_ATTRS, CA_ABBR, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL } from "@shared/agnostic/caSkills";
 // Which attribute initiative adds is a rule, so it lives with the rules.
 export {
-  WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPES, WEAPON_TYPE_HELP,
+  WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE,
+  WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD, WEAPON_REACHES, WEAPON_HANDS, WEAPON_REACH_HELP, WEAPON_HANDS_HELP,
   INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_LABEL, INIT_ATTR_FORMULA,
   INIT_ATTR_N_HELP, INIT_ATTR_PICK_HELP, INITIATIVE_ATTR_HELP,
 } from "@shared/agnostic/caSkills";
 import {
-  WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPES, WEAPON_TYPE_HELP,
+  WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE,
+  WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD, WEAPON_REACHES, WEAPON_HANDS, WEAPON_REACH_HELP, WEAPON_HANDS_HELP,
   INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_LABEL, INIT_ATTR_FORMULA,
   INIT_ATTR_N_HELP, INIT_ATTR_PICK_HELP, INITIATIVE_ATTR_HELP,
 } from "@shared/agnostic/caSkills";
@@ -1073,7 +1075,7 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
   );
 
   if (kind === "Weapon") {
-    s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [...WEAPON_TYPES], "Melee (one-handed)").tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP);
+    s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [NO_WEAPON_TYPE], NO_WEAPON_TYPE).tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP);
     // Crafted weapons (and runes) raise these; the rolls add them.
     s.num("damage_bonus", "Damage bonus", 0, { tooltip: "Added to the Damage roll. Forging and runes raise it." }).num("accuracy", "Accuracy", 0, { tooltip: "Added to the Attack roll. A well-forged handle raises it." });
     s.roll("a_attack", "Attack", { via: "owner", die: "20", bonus: "accuracy" }, "die:d20", "#b45309", 1);
@@ -1082,7 +1084,7 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
     body.push(p(muted("WEAPON TYPE "), val(WEAPON_TYPE_FIELD, { look: { bold: true } }), "    ", muted("DAMAGE "), val("damage_bonus", { look: { bold: true } }), "    ", muted("ACCURACY "), val("accuracy", { look: { bold: true } })));
   }
   if (kind === "Ranged Weapon") {
-    s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [...WEAPON_TYPES], "Ranged (two-handed)").tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP)
+    s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [NO_WEAPON_TYPE], NO_WEAPON_TYPE).tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP)
       .choice("ammo_type", "Ammo", AMMO_TYPES, "Arrow").tip("ammo_type", "Each Attack uses up one equipped ammunition of this category from its owner's inventory.")
       .text("range", "Range", "150 ft");
     s.num("damage_bonus", "Damage bonus", 0, { tooltip: "Added to the Damage roll. Crafting and runes raise it." }).num("accuracy", "Accuracy", 0, { tooltip: "Added to the Attack roll." });
@@ -1447,6 +1449,43 @@ function traitTemplate(): AgSnapshot {
 
 export function speciesTemplateSnapshot(): AgSnapshot { return speciesTemplate(); }
 
+// --------------------------------------------------------------------------- weapon types
+export const WEAPON_TYPE_SUMMARY_HELP = "One line, shown wherever this kind of weapon is listed.";
+export const WEAPON_TYPE_WEAPONS_HELP = "Every weapon of this kind. They arrive here by naming this kind in their own Weapon Type box, not by being added here.";
+
+/**
+ * A kind of weapon: a blank for the GM to fill in.
+ *
+ * Blank because every table's weapons are its own. All it must say is the
+ * two things a trait reads — how the kind reaches, and how many hands it
+ * takes — so that "advantage with any melee weapon" needs no list of which
+ * kinds are melee.
+ */
+export function weaponTypeTemplate(): AgSnapshot {
+  const s = new Sheet();
+  s.text("summary", "Summary", "").tip("summary", WEAPON_TYPE_SUMMARY_HELP);
+  s.choice(WEAPON_REACH_FIELD, "Reach", [...WEAPON_REACHES], "Melee").tip(WEAPON_REACH_FIELD, WEAPON_REACH_HELP)
+    .choice(WEAPON_HANDS_FIELD, "Hands", [...WEAPON_HANDS], "One-handed").tip(WEAPON_HANDS_FIELD, WEAPON_HANDS_HELP);
+
+  const page: DocNode[] = [
+    block("summary", { display: "value", showLabel: false, look: { bold: true } }),
+    p(i("Describe this kind of weapon here — what it looks like, how it is used, who carries one.")),
+    hr(),
+    h(3, icon("Swords", GILT, 16), " What kind it is ", tip(WEAPON_REACH_HELP)),
+    p(muted("REACH "), val(WEAPON_REACH_FIELD, { display: "input" }), "    ", muted("HANDS "), val(WEAPON_HANDS_FIELD, { display: "input" })),
+    p(muted("A trait can favour this kind by name, or every kind that reaches and is held the same way.")),
+    hr(),
+    h(3, icon("Package", GILT, 16), " Weapons of this kind ", tip(WEAPON_TYPE_WEAPONS_HELP)),
+    links("weapons_of_kind", [], { layout: "icons", iconSize: 36, add: null, remove: "none", emptyText: "None yet — a weapon names its kind in its own Weapon Type box." }),
+  ];
+  return s.snapshot(
+    { type: "weapon_type", name: "CA Weapon Type", description: "A kind of weapon (Longsword, Shortbow): how it reaches, how many hands it takes, and whatever else you want to say about it. Blank on purpose — fill it in with your own." },
+    page,
+  );
+}
+export function weaponTypeTemplateSnapshot(): AgSnapshot { return weaponTypeTemplate(); }
+
+
 // --------------------------------------------------------------------------- applying the kit
 async function createFrom(store: ScopeStore, template: AgNote, name: string, values: Record<string, AgValue>, cs: ChangeSet): Promise<AgNote> {
   const s = await snap.takeSnapshot(store, template.id);
@@ -1506,6 +1545,7 @@ export async function applyCAKit(store: ScopeStore, cs: ChangeSet, opts: { examp
   await addTableSheet(store, cs);
   await add("trait", traitTemplate());
   await add("species", speciesTemplate());
+  await add("weaponType", weaponTypeTemplate());
   await add("ability", abilityTemplate());
   await add("aspect", aspectTemplate());
   await add("attackAspect", attackAspectTemplate());

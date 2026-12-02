@@ -26,25 +26,28 @@ export const ANY = "*";
 export type RollKind = "weapon" | "skill" | "save";
 export const ROLL_KINDS: RollKind[] = ["weapon", "skill", "save"];
 
-/** A weapon type's tag. Slugs rather than the words, so renaming a choice doesn't break traits. */
-export const WEAPON_TAGS: Record<string, string> = {
-  "Melee (one-handed)": "melee-1h",
-  "Melee (two-handed)": "melee-2h",
-  "Ranged (one-handed)": "ranged-1h",
-  "Ranged (two-handed)": "ranged-2h",
-  // What the old Handedness box said, so a weapon written before this still answers.
-  "Ranged": "ranged-2h",
-};
+/**
+ * The tags a weapon answers to, from the kind of weapon it is.
+ *
+ * A kind is a sheet now — Longsword, Shortbow — and the sheet says how that
+ * kind reaches and how many hands it takes. So a weapon answers to its own
+ * kind and to every broader kind it belongs to, and a GM can write "every
+ * melee weapon" without listing one.
+ *
+ * The specific tag is the sheet's id rather than its name. Renaming
+ * Longsword to Arming Sword must not quietly stop every rule about it from
+ * firing, and a name is exactly the thing a GM changes their mind about.
+ */
+export const weaponTypeTag = (noteId: string) => `weapon:#${noteId}`;
+export const reachTag = (reach: string) => `weapon:${String(reach ?? "").trim().toLowerCase()}`;
+export const handsTag = (hands: string) => (/two/i.test(String(hands ?? "")) ? "weapon:2h" : "weapon:1h");
 
-/** The tags a weapon of this type answers to: its own, and the broader ones it belongs to. */
-export function weaponTags(weaponType: string): string[] {
-  const slug = WEAPON_TAGS[String(weaponType ?? "").trim()];
-  if (!slug) return ["weapon:*"];
-  const reach = slug.startsWith("melee") ? "melee" : "ranged";
-  const hands = slug.endsWith("1h") ? "1h" : "2h";
-  // "advantage with any melee weapon" and "with any one-handed weapon" are
-  // both things a GM will want to write, so a weapon answers to both.
-  return [`weapon:${slug}`, `weapon:${reach}`, `weapon:${hands}`, "weapon:*"];
+export function weaponTags(kind: { id: string; reach?: string; hands?: string } | null): string[] {
+  if (!kind) return ["weapon:*"];
+  const out = [weaponTypeTag(kind.id), "weapon:*"];
+  if (kind.reach) out.push(reachTag(kind.reach));
+  if (kind.hands) out.push(handsTag(kind.hands));
+  return out;
 }
 
 export const skillTags = (key: string) => [`skill:${key}`, "skill:*"];
@@ -93,7 +96,8 @@ export interface RuleChoice { id: string; name: string; group: string }
 
 /** Everything a GM can pick from when writing a rule, given what this campaign has. */
 export function ruleChoices(opts: {
-  weaponTypes: string[];
+  /** The campaign's Weapon Type sheets. */
+  weaponTypes: { id: string; name: string }[];
   skills: { key: string; name: string }[];
   saves: { key: string; name: string }[];
 }): RuleChoice[] {
@@ -105,8 +109,7 @@ export function ruleChoices(opts: {
     { id: "weapon:2h", name: "Any two-handed weapon", group: "Weapons" },
   ];
   for (const t of opts.weaponTypes) {
-    const slug = WEAPON_TAGS[t];
-    if (slug && !out.some((x) => x.id === `weapon:${slug}`)) out.push({ id: `weapon:${slug}`, name: t, group: "Weapons" });
+    if (!out.some((x) => x.id === weaponTypeTag(t.id))) out.push({ id: weaponTypeTag(t.id), name: t.name, group: "Weapons" });
   }
   out.push({ id: "skill:*", name: "Any skill roll", group: "Skills" });
   for (const s of opts.skills) out.push({ id: `skill:${s.key}`, name: s.name, group: "Skills" });

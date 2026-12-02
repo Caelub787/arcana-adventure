@@ -11,12 +11,13 @@ import * as repo from "../repo";
 import * as docs from "../docs";
 import * as snap from "../snapshot";
 import { refreshSpeciesChoices } from "../species";
+import { applyWeaponType, refreshWeaponTypeChoices } from "../weaponTypes";
 import { syncCopyOwners } from "../copies";
 import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, type DocNode } from "./doc";
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
 import { ensureCraftGuide } from "./caGuide";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
-import { DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPES, WEAPON_TYPE_HELP, LEGACY_WEAPON_TYPES } from "@shared/agnostic/caSkills";
+import { DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE, LEGACY_WEAPON_TYPES, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD } from "@shared/agnostic/caSkills";
 import type { AgField } from "@shared/agnostic/types";
 import {
   CA_KIT_FOLDER, rankTooltip, itemRollsNodes,
@@ -33,7 +34,7 @@ import {
   ATTR_BUDGET_FORMULA, SKILL_BUDGET_FORMULA, ATTR_BUDGET_NOTE, SKILL_BUDGET_NOTE,
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
-  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP,
+  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
   INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
   RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
   LEGACY_FOCUS_COSTS_NOTE,
@@ -54,7 +55,7 @@ import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 62;
+export const CA_KIT_LEVEL = 63;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -136,6 +137,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 60) await upgrade60(store);
   if (level < 61) await upgrade61(store);
   if (level < 62) await upgrade62(store);
+  if (level < 63) await upgrade63(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -2655,6 +2657,70 @@ function relayAttrCanvas(doc: Y.Doc) {
 // species sheets to match, is the sort of helpfulness that turns into an
 // afternoon of tidying up — so existing characters keep their word and pick
 // a species when their GM is ready.
+// A kind of weapon becomes a sheet, so a GM can make their own.
+//
+// Four fixed options could never say "Longsword" or "Shortbow", which is
+// what a species granting proficiency actually wants to name. So a kind is
+// a sheet now, and the sheet says how that kind reaches and how many hands
+// it takes — which keeps "advantage with any melee weapon" working without
+// anyone listing which kinds are melee.
+//
+// Each of the four words still in use becomes a sheet of its own, with its
+// reach and hands already filled in, and the weapons that said it are
+// pointed at it. Nothing is guessed at and nothing is lost: a GM renames
+// "Melee (two-handed)" to "Greatsword" and every weapon of it follows.
+async function upgrade63(store: ScopeStore) {
+  await store.run(async (cs) => {
+    if (!Array.from(store.notes.values()).some((n) => n.isTemplate && n.type === "weapon_type")) {
+      await snap.createFromSnapshot(store, weaponTypeTemplateSnapshot(), {}, cs);
+      console.log("[agnostic] CA kit: added the blank Weapon Type template");
+    }
+  });
+
+  const template = Array.from(store.notes.values()).find((n) => n.isTemplate && n.type === "weapon_type");
+  if (!template) return;
+
+  // Which of the old words are actually in use, and on which weapons.
+  const usedBy = new Map<string, AgNote[]>();
+  for (const n of Array.from(store.notes.values())) {
+    if (n.type !== "item" || n.isTemplate) continue;
+    const box = store.fieldsByNote.get(n.id)?.get(WEAPON_TYPE_FIELD);
+    if (!box) continue;
+    const was = String(box.value ?? "").trim();
+    if (!LEGACY_WEAPON_TYPES[was]) continue;
+    (usedBy.get(was) ?? usedBy.set(was, []).get(was)!).push(n);
+  }
+
+  await store.run(async (cs) => {
+    for (const [words, weapons] of Array.from(usedBy.entries())) {
+      const { reach, hands } = LEGACY_WEAPON_TYPES[words];
+      // One sheet per word, named after it — a GM renames it to whatever
+      // their game calls that kind.
+      let kind = Array.from(store.notes.values()).find((n) => n.type === "weapon_type" && !n.isTemplate && n.name === words);
+      if (!kind) {
+        const s = await snap.takeSnapshot(store, template.id);
+        kind = await snap.createFromSnapshot(store, s, { name: words, folder: CA_KIT_FOLDER, ownerIds: [] }, cs, { fromTemplateId: template.id });
+        for (const [key, value] of [[WEAPON_REACH_FIELD, reach], [WEAPON_HANDS_FIELD, hands]] as const) {
+          const f = store.fieldsByNote.get(kind.id)?.get(key);
+          if (f) await store.putField({ ...f, value }, cs);
+        }
+        console.log(`[agnostic] CA kit: "${words}" is a Weapon Type sheet now (${weapons.length} weapon(s))`);
+      }
+      for (const w of weapons) await applyWeaponType(store, w.id, cs);
+    }
+    // Every weapon's box offers the kinds that now exist — and a weapon whose
+    // word was never one of the four is left saying nothing in particular.
+    await refreshWeaponTypeChoices(store, cs);
+    for (const n of Array.from(store.notes.values())) {
+      if (n.type !== "item") continue;
+      const box = store.fieldsByNote.get(n.id)?.get(WEAPON_TYPE_FIELD);
+      if (!box) continue;
+      const choices = (box.options.choices ?? []) as string[];
+      if (!choices.includes(String(box.value ?? ""))) await store.putField({ ...box, value: NO_WEAPON_TYPE }, cs);
+    }
+  });
+}
+
 // Handedness becomes Weapon Type, with ranged split into one- and two-handed.
 //
 // The box only ever said how a weapon was held, and the ranged templates said
@@ -2674,11 +2740,14 @@ async function upgrade62(store: ScopeStore) {
       const fields = store.fieldsByNote.get(n.id);
       const old = fields?.get("handedness");
       if (!old || fields?.get(WEAPON_TYPE_FIELD)) continue;
+      // The words as this level knew them. Level 63 turns each one still in
+      // use into a Weapon Type sheet, so they are kept rather than read here.
+      const WORDS = ["Melee (one-handed)", "Melee (two-handed)", "Ranged (one-handed)", "Ranged (two-handed)"];
       const was = String(old.value ?? "").trim();
       await store.putField({
         ...old, key: WEAPON_TYPE_FIELD, label: WEAPON_TYPE_LABEL, type: "select",
-        value: LEGACY_WEAPON_TYPES[was] ?? WEAPON_TYPES[0],
-        options: { ...old.options, choices: [...WEAPON_TYPES], tooltip: WEAPON_TYPE_HELP },
+        value: was === "Ranged" ? "Ranged (two-handed)" : WORDS.includes(was) ? was : WORDS[0],
+        options: { ...old.options, choices: [...WORDS], tooltip: WEAPON_TYPE_HELP },
       }, cs);
       touched.push(n);
     }

@@ -82,18 +82,30 @@ export const INITIATIVE_ATTR_HELP = "The attribute initiative adds \u2014 Finess
  */
 export const WEAPON_TYPE_FIELD = "weapon_type";
 export const WEAPON_TYPE_LABEL = "Weapon Type";
-export const WEAPON_TYPES = [
-  "Melee (one-handed)",
-  "Melee (two-handed)",
-  "Ranged (one-handed)",
-  "Ranged (two-handed)",
-] as const;
-export const WEAPON_TYPE_HELP = "How this weapon reaches and how many hands it takes. Traits can help or hinder rolls made with a weapon of a given kind, so this is what they read.";
-/** What the old Handedness box said, and what it means now. */
-export const LEGACY_WEAPON_TYPES: Record<string, string> = {
-  "Melee (one-handed)": "Melee (one-handed)",
-  "Melee (two-handed)": "Melee (two-handed)",
-  "Ranged": "Ranged (two-handed)",
-  "Ranged (one-handed)": "Ranged (one-handed)",
-  "Ranged (two-handed)": "Ranged (two-handed)",
+export const WEAPON_TYPE_HELP = "Which kind of weapon this is \u2014 Longsword, Shortbow, whatever kinds your game has. The list is the Weapon Type sheets this campaign has; make one on the Items tab. The kind says how it reaches and how many hands it takes, so a trait can favour that one kind, or every melee kind, without listing anything by hand.";
+export const NO_WEAPON_TYPE = "\u2014";
+
+/** What a kind of weapon says about itself. The two facts a trait reads. */
+export const WEAPON_REACH_FIELD = "reach";
+export const WEAPON_HANDS_FIELD = "hands";
+export const WEAPON_REACHES = ["Melee", "Ranged"] as const;
+export const WEAPON_HANDS = ["One-handed", "Two-handed"] as const;
+export const WEAPON_REACH_HELP = "Whether this kind of weapon is used up close or at range. A trait can favour every melee kind or every ranged kind, and this is what says which this is.";
+export const WEAPON_HANDS_HELP = "How many hands this kind of weapon takes. A trait can favour every one-handed kind, and this is what says whether this is one.";
+
+/**
+ * The four kinds a weapon used to be, before kinds were sheets.
+ *
+ * Kept because the Handedness box said these words and the upgrade turns
+ * each one still in use into a sheet of its own, with its reach and hands
+ * already filled in \u2014 so nothing has to be guessed at and nothing is lost.
+ */
+export const LEGACY_WEAPON_TYPES: Record<string, { reach: string; hands: string }> = {
+  "Melee (one-handed)": { reach: "Melee", hands: "One-handed" },
+  "Melee (two-handed)": { reach: "Melee", hands: "Two-handed" },
+  "Ranged (one-handed)": { reach: "Ranged", hands: "One-handed" },
+  "Ranged (two-handed)": { reach: "Ranged", hands: "Two-handed" },
+  // The oldest box just said "Ranged", and those are two-handed bows: the
+  // one-handed option only ever existed on the other template.
+  "Ranged": { reach: "Ranged", hands: "Two-handed" },
 };

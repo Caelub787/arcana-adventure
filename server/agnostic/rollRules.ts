@@ -19,7 +19,7 @@
  * still be an Athletics roll.
  */
 import type { AgAction, AgModifier, AgNote, AgRollMods } from "@shared/agnostic/types";
-import { WEAPON_TYPE_FIELD } from "@shared/agnostic/caSkills";
+import { WEAPON_TYPE_FIELD, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD, NO_WEAPON_TYPE } from "@shared/agnostic/caSkills";
 import { collectRefs, parseCached } from "@shared/agnostic/formula";
 import { weaponTags, skillTags, saveTags, netMode, isRollRule } from "@shared/agnostic/rollTags";
 import type { ScopeStore } from "./store";
@@ -40,6 +40,27 @@ function rollerOf(store: ScopeStore, note: AgNote): AgNote | null {
     }
   }
   return null;
+}
+
+/**
+ * The Weapon Type sheet a weapon names, read for the two facts a rule needs.
+ *
+ * Found by name, because the name is what the weapon's box holds. A weapon
+ * naming a kind that no longer exists is simply a weapon of no particular
+ * kind, which still answers to "any weapon".
+ */
+function weaponKind(store: ScopeStore, name: string): { id: string; reach?: string; hands?: string } | null {
+  const want = String(name ?? "").trim().toLowerCase();
+  if (!want || want === NO_WEAPON_TYPE) return null;
+  const sheet = Array.from(store.notes.values())
+    .find((n) => n.type === "weapon_type" && !n.isTemplate && n.name.trim().toLowerCase() === want);
+  if (!sheet) return null;
+  const f = store.fieldsByNote.get(sheet.id);
+  return {
+    id: sheet.id,
+    reach: f?.get(WEAPON_REACH_FIELD) ? String(f.get(WEAPON_REACH_FIELD)!.value ?? "") : undefined,
+    hands: f?.get(WEAPON_HANDS_FIELD) ? String(f.get(WEAPON_HANDS_FIELD)!.value ?? "") : undefined,
+  };
 }
 
 /** Every value name an expression mentions, flattened to plain keys. */
@@ -74,11 +95,11 @@ export function tagsOfAction(store: ScopeStore, action: AgAction): string[] {
   const note = store.notes.get(action.noteId);
   if (!note) return [];
 
-  // A weapon: the sheet the roll is on says what kind it is. "handedness" is
-  // what the box was called before it became Weapon Type.
+  // A weapon: the sheet the roll is on names a kind of weapon, and that kind
+  // is a sheet of its own saying how it reaches and how many hands it takes.
   const own = store.fieldsByNote.get(note.id);
-  const wt = own?.get(WEAPON_TYPE_FIELD) ?? own?.get("handedness");
-  if (wt) for (const t of weaponTags(String(wt.value ?? ""))) tags.add(t);
+  const wt = own?.get(WEAPON_TYPE_FIELD);
+  if (wt) for (const t of weaponTags(weaponKind(store, String(wt.value ?? "")))) tags.add(t);
 
   // A skill or a saving throw: what the roll adds says which. Read off the
   // roller, since that is whose values a roll adds.
