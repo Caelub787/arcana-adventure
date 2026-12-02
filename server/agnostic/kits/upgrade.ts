@@ -10,10 +10,11 @@ import type { ScopeStore, ChangeSet } from "../store";
 import * as repo from "../repo";
 import * as docs from "../docs";
 import * as snap from "../snapshot";
+import { normalizeFolder } from "@shared/agnostic/folders";
 import { refreshSpeciesChoices } from "../species";
 import { applyWeaponType, refreshWeaponTypeChoices } from "../weaponTypes";
 import { syncCopyOwners } from "../copies";
-import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, type DocNode } from "./doc";
+import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, block, type DocNode } from "./doc";
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
 import { ensureCraftGuide } from "./caGuide";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
@@ -35,6 +36,7 @@ import {
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
   itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
+  skillTemplateSnapshot, skillSheetValues, SKILL_TEMPLATES_FOLDER, SKILL_SHEETS_FOLDER, SHEET_SUMMARY_HELP,
   INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
   RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
   LEGACY_FOCUS_COSTS_NOTE,
@@ -55,7 +57,7 @@ import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 64;
+export const CA_KIT_LEVEL = 65;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -139,6 +141,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 62) await upgrade62(store);
   if (level < 63) await upgrade63(store);
   if (level < 64) await upgrade64(store);
+  if (level < 65) await upgrade65(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -2658,6 +2661,102 @@ function relayAttrCanvas(doc: Y.Doc) {
 // species sheets to match, is the sort of helpfulness that turns into an
 // afternoon of tidying up — so existing characters keep their word and pick
 // a species when their GM is ready.
+/** The kit's own placeholder sentences. Only these come off — never a GM's words. */
+const PLACEHOLDER_SENTENCES = [
+  "Describe the item here — what it looks like, where it came from.",
+  "Describe the species here — where they come from, what they look like, how they are thought of.",
+  "Describe the trait here.",
+  "Describe this kind of weapon here — what it looks like, how it is used, who carries one.",
+  "What happened — describe the wound here. Once it's healed, what it left behind.",
+  "A favour this character is holding. The GM puts it in one of their three slots at the Table; whoever plays them spends it.",
+];
+
+// Skills become sheets, and a description belongs in Summary.
+//
+// Two things, both about saying something once.
+//
+// A skill was three values written onto every character and a list in the
+// code: nothing to open, nothing to change, and no way to add one the code
+// had not been told about. Each is a sheet now, filed under Skills, with
+// what it is for, which attribute it hangs off, and whether a new character
+// starts with it. Change it there and every character that has it follows.
+//
+// And every template's "Describe the X here" sentence comes off, because the
+// Summary line at the top of the sheet is where a description goes. Only the
+// kit's own wording is removed — a sentence a GM wrote stays exactly where
+// they put it — and any sheet that had no Summary gets one, so nothing is
+// left with nowhere to write.
+async function upgrade65(store: ScopeStore) {
+  // --- skills as sheets
+  await store.run(async (cs) => {
+    let template = Array.from(store.notes.values()).find((n) => n.isTemplate && n.type === "skill");
+    if (!template) {
+      template = await snap.createFromSnapshot(store, skillTemplateSnapshot(), { folder: SKILL_TEMPLATES_FOLDER }, cs);
+      console.log("[agnostic] CA kit: added the blank Skill template");
+    } else if (normalizeFolder(template.folder ?? "") !== SKILL_TEMPLATES_FOLDER) {
+      await store.putNote({ ...template, folder: SKILL_TEMPLATES_FOLDER }, cs);
+    }
+
+    // One sheet per skill the kit knows. The twenty every character starts
+    // with are on by default; the four crafting ones are not, which is how
+    // they already behaved — the switch is on each sheet now, so changing
+    // that is a click rather than a release.
+    const known: Array<[{ key: string; name: string; parent: string; desc: string }, boolean]> = [
+      ...SKILLS.map((k) => [k, true] as [typeof k, boolean]),
+      ...EXTRA_SKILLS.map((k) => [{ key: k.key, name: k.name, parent: k.parent, desc: k.desc }, false] as [any, boolean]),
+    ];
+    const have = new Map(
+      Array.from(store.notes.values())
+        .filter((n) => n.type === "skill" && !n.isTemplate)
+        .map((n) => [String(store.fieldsByNote.get(n.id)?.get("skill_key")?.value ?? "").trim(), n]),
+    );
+    for (const [k, onByDefault] of known) {
+      if (have.has(k.key)) continue;
+      const s = await snap.takeSnapshot(store, template.id);
+      const made = await snap.createFromSnapshot(store, s, { name: k.name, folder: SKILL_SHEETS_FOLDER, ownerIds: [] }, cs, { fromTemplateId: template.id });
+      for (const [key, value] of Object.entries(skillSheetValues(k, onByDefault))) {
+        const f = store.fieldsByNote.get(made.id)?.get(key);
+        if (f) await store.putField({ ...f, value }, cs);
+      }
+    }
+    console.log(`[agnostic] CA kit: ${known.length - have.size} skill sheet(s) made`);
+  });
+
+  // --- the description sentence comes off, and a Summary goes on
+  const needSummary: AgNote[] = [];
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      if (!["item", "species", "trait", "weapon_type", "wound", "table_token"].includes(n.type)) continue;
+      const fields = store.fieldsByNote.get(n.id);
+      if (!fields) continue;
+      // A Table Token says what it does in its own box, so it needs no second one.
+      if (n.type === "table_token") continue;
+      if (!fields.get("summary")) {
+        await makeField(store, n, fields, "summary", "Summary", "text", cs, { value: "", options: { tooltip: SHEET_SUMMARY_HELP } });
+        needSummary.push(n);
+      }
+    }
+  });
+
+  for (const n of Array.from(store.notes.values())) {
+    if (!["item", "species", "trait", "weapon_type", "wound", "table_token"].includes(n.type)) continue;
+    const wantsBlock = n.type !== "table_token" && store.fieldsByNote.get(n.id)?.get("summary");
+    await editPage(n, (_doc, frag) => {
+      // The kit's sentence, wherever it sits on the page.
+      for (const el of findAll(frag, (e) => e.nodeName === "paragraph")) {
+        const text = el.toString().replace(/<[^>]*>/g, "").trim();
+        if (!PLACEHOLDER_SENTENCES.some((x) => text === x)) continue;
+        const at = frag.toArray().indexOf(el);
+        if (at >= 0) frag.delete(at, 1);
+      }
+      // And a Summary at the top for anything that had none.
+      if (wantsBlock && !findAll(frag, (e) => e.nodeName === "agField" && e.getAttribute("ref") === "summary").length) {
+        insertNodes(frag, 0, [block("summary", { display: "value", showLabel: false, look: { bold: true } })]);
+      }
+    });
+  }
+}
+
 // Every skill on a sheet gets its roll button back.
 //
 // A skill in the Skills table is three things: the number you set, the bonus

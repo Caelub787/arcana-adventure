@@ -26,6 +26,7 @@ import { afterLinkChange, applySpecies, refreshSpeciesChoices, renameSpeciesOn, 
 import { SPECIES_FIELD, NO_SPECIES } from "./kits/ca";
 import { WEAPON_TYPE_FIELD } from "@shared/agnostic/caSkills";
 import { applyWeaponType, refreshWeaponTypeChoices, renameWeaponTypeOn, clearWeaponTypeOn } from "./weaponTypes";
+import { syncSkill, syncSkillDefaults, clearSkillFromTemplates } from "./skills";
 import { applyCAKit } from "./kits/ca";
 import { runCraftOp, CraftError, syncScrolls } from "./crafting";
 import { systemOfScope } from "./systemSeed";
@@ -412,6 +413,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
           }, cs, { fromTemplateId: t.id });
           if (n.type === "species") await refreshSpeciesChoices(store, cs);
           if (n.type === "weapon_type") await refreshWeaponTypeChoices(store, cs);
+          if (n.type === "skill") await syncSkillDefaults(store, cs);
           return { noteId: n.id };
         }
         const n = newNote(store, {
@@ -493,6 +495,9 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
           await renameWeaponTypeOn(store, note.id, note.name, cs);
           await refreshWeaponTypeChoices(store, cs);
         }
+        // A renamed skill is renamed on every character that has it, and on
+        // its roll button, which the Skills table finds by name.
+        if (note.type === "skill" && note.name !== wasCalled) await syncSkill(store, note.id, cs);
         return { ok: true as const };
       });
     }
@@ -519,6 +524,10 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         // A kind of weapon: its weapons stop being it while the connection
         // saying which they are still exists to be read.
         if (going.type === "weapon_type") await clearWeaponTypeOn(store, body.id, cs);
+        // A deleted skill stops being something a new character starts with.
+        // Characters that already have it keep it: it is their number, and a
+        // sheet being tidied away is no reason to take it off them.
+        if (going.type === "skill") await clearSkillFromTemplates(store, body.id, cs);
         const attached = store.linksOf(body.id).filter((l) => l.toNoteId === body.id).map((l) => l.fromNoteId);
         await store.removeNote(body.id, cs);
         if (going.type === "species") await refreshSpeciesChoices(store, cs);
@@ -828,6 +837,13 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         if (f.key === SPECIES_FIELD) await applySpecies(store, f.noteId, cs);
         // The Weapon Type box: the weapon joins that kind's list (see ./weaponTypes).
         if (f.key === WEAPON_TYPE_FIELD) await applyWeaponType(store, f.noteId, cs);
+        // A skill sheet is the definition of that skill: what it is for and
+        // which attribute it hangs off reach every character that has it, and
+        // "on by default" reaches the character templates (see ./skills).
+        if (store.notes.get(f.noteId)?.type === "skill") {
+          if (f.key === "summary" || f.key === "attribute" || f.key === "skill_key") await syncSkill(store, f.noteId, cs);
+          if (f.key === "on_by_default" || f.key === "skill_key") await syncSkillDefaults(store, cs);
+        }
         return { ok: true as const };
       });
     }

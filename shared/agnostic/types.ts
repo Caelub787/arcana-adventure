@@ -99,6 +99,10 @@ export const AG_BUILTIN_TYPES: AgNoteTypeDef[] = [
   // like any other — with the two live blocks on it.
   { id: "table", label: "Table", plural: "Tables", icon: "Users", library: false },
   { id: "species", label: "Species", plural: "Species", icon: "Dna", library: true },
+  // A skill as a thing in its own right rather than a number on each sheet:
+  // what it is for, which attribute it hangs off, and whether a new character
+  // starts with it. Edit it here and every character that has it follows.
+  { id: "skill", label: "Skill", plural: "Skills", icon: "Zap", library: true },
   { id: "location", label: "Location", plural: "Locations", icon: "MapPin", library: false },
   { id: "note", label: "Note", plural: "Notes", icon: "StickyNote", library: false },
   // Crafting (see crafting.ts): what can be made, and work in progress.

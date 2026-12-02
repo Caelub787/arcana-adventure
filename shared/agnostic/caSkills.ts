@@ -121,3 +121,8 @@ export const LEGACY_WEAPON_TYPES: Record<string, { reach: string; hands: string 
   // one-handed option only ever existed on the other template.
   "Ranged": { reach: "Ranged", hands: "Two-handed" },
 };
+
+// --------------------------------------------------------------------------- skills as sheets
+/** What a skill sheet's Attribute box says when the skill stands alone. */
+export const SKILL_ATTR_NONE = "\u2014 on its own";
+export const SKILL_ATTR_CHOICES = [SKILL_ATTR_NONE, ...CA_ATTRS.map((a) => a.name)];

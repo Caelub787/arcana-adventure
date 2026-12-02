@@ -9,7 +9,9 @@
 // effects are modifiers on the character.
 import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
-import { CA_ATTRS, CA_ABBR, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL } from "@shared/agnostic/caSkills";
+import { CA_ATTRS, CA_ABBR, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, SKILL_ATTR_NONE, SKILL_ATTR_CHOICES } from "@shared/agnostic/caSkills";
+// What a skill's Attribute box offers is a rule, so it lives with the rules.
+export { SKILL_ATTR_NONE, SKILL_ATTR_CHOICES } from "@shared/agnostic/caSkills";
 // Which attribute initiative adds is a rule, so it lives with the rules.
 export {
   WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE,
@@ -1057,6 +1059,7 @@ const RAISABLE = [...ATTRS.map((a) => ({ name: a.name, key: a.key, kind: "attrib
 
 export function itemTemplate(kind: ItemKind): AgSnapshot {
   const s = new Sheet();
+  s.text("summary", "Summary", "").tip("summary", SHEET_SUMMARY_HELP);
   s.choice("item_type", "Type", ITEM_TYPES, kind === "Training" ? "Consumable" : kind, ITEM_TYPE_COLORS)
     .choice("rank_tag", "Rank", ITEM_RANKS, ITEM_RANKS[0], ITEM_RANK_COLORS)
     .num("qty", "Qty", 1, { min: 0 }).num("weight", "Weight", kind === "Rune" || kind === "Currency" || kind === "Ink" || kind === "Ingredient" || kind === "Scroll" ? 0 : kind === "Material" ? 2 : 1, { min: 0, step: 0.1 })
@@ -1212,8 +1215,8 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
 
   s.region("r_gm", "GM notes", [p(t("GM only: ", { bold: {}, textStyle: { color: "#fbbf24" } }), i("notes about this item only the GM sees."))], { view: "gm", edit: "gm" });
   const page: DocNode[] = [
+    block("summary", { display: "value", showLabel: false, look: { bold: true } }),
     p(val("item_type", { display: "badge" }), " ", val("rank_tag", { display: "badge" })),
-    p(i("Describe the item here — what it looks like, where it came from.")),
     section("r_gm", { bg: "#451a0322", outline: "#f59e0b66", radius: 8, padding: 8 }),
     stats,
     block("durability", { maxRef: "durability_max", display: "bar", label: "Durability", showLabel: true, look: { color: "#22c55e", height: 8, radius: 4, labelPos: "left", numbers: "fraction", width: 60 } }),
@@ -1221,7 +1224,7 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
   ];
   return s.snapshot({
     type: "item", name: kind === "Miscellaneous" ? "CA Item" : kind === "Training" ? "CA Training Item" : `CA ${kind}`, playersCanCreate: true,
-    description: { Weapon: "Handedness, Attack and Damage rolls (add more), runes.", "Ranged Weapon": "A bow, crossbow, blowgun or gun: its Attack uses up one equipped ammunition of its Ammo category from the owner's inventory; Damage roll; runes.", Armor: "Adds to the owner's DC while equipped; runes.", Consumable: "Use it to heal HP or a wound; the stack goes down.", Rune: "Boosts; attach it to a weapon or armor.", Container: "Backpack (more carry weight) or Storage Ring (its own contents).", Currency: "Coins: quantity × value counts toward Currency.", Ammunition: "Arrows, bolts, shot.", Miscellaneous: "Anything else: crafters, beast orbs, trinkets.", Training: "Manuals, pills, elixirs: using one permanently raises an attribute or skill, or grants points to spend.", Material: "A smithing material: heat range, hardness, colour.", Ingredient: "An alchemy or rune ingredient.", Ink: "A liquid or ink: its colour and glow show on runes drawn with it.", Tool: "A carving tool or pen: runes made with it look carved or drawn.", Part: "A forged weapon part, ready to assemble.", Station: "A crafting station: a forge, an alchemist's pot, a rune pen. Its sheet is where its holder crafts.", Scroll: "Teaches a blueprint, alchemy recipe or rune to whoever carries it." }[kind],
+    description: { Weapon: "Weapon Type, Attack and Damage rolls (add more), runes.", "Ranged Weapon": "A bow, crossbow, blowgun or gun: its Attack uses up one equipped ammunition of its Ammo category from the owner's inventory; Damage roll; runes.", Armor: "Adds to the owner's DC while equipped; runes.", Consumable: "Use it to heal HP or a wound; the stack goes down.", Rune: "Boosts; attach it to a weapon or armor.", Container: "Backpack (more carry weight) or Storage Ring (its own contents).", Currency: "Coins: quantity × value counts toward Currency.", Ammunition: "Arrows, bolts, shot.", Miscellaneous: "Anything else: crafters, beast orbs, trinkets.", Training: "Manuals, pills, elixirs: using one permanently raises an attribute or skill, or grants points to spend.", Material: "A smithing material: heat range, hardness, colour.", Ingredient: "An alchemy or rune ingredient.", Ink: "A liquid or ink: its colour and glow show on runes drawn with it.", Tool: "A carving tool or pen: runes made with it look carved or drawn.", Part: "A forged weapon part, ready to assemble.", Station: "A crafting station: a forge, an alchemist's pot, a rune pen. Its sheet is where its holder crafts.", Scroll: "Teaches a blueprint, alchemy recipe or rune to whoever carries it." }[kind],
   }, page);
 }
 
@@ -1322,7 +1325,6 @@ function tableTokenTemplate(): AgSnapshot {
   const s = new Sheet();
   s.text("what", "What it does", "").tip("what", TABLE_TOKEN_WHAT_HELP);
   const page: DocNode[] = [
-    p(i("A favour this character is holding. The GM puts it in one of their three slots at the Table; whoever plays them spends it.")),
     hr(),
     h(3, icon("Coins", GILT, 16), " What it does"),
     p(val("what")),
@@ -1332,6 +1334,7 @@ function tableTokenTemplate(): AgSnapshot {
 
 function woundTemplate(): AgSnapshot {
   const s = new Sheet();
+  s.text("summary", "Summary", "").tip("summary", SHEET_SUMMARY_HELP);
   s.choice("severity", "Severity", SEVERITIES, "Minor", SEVERITY_COLORS).choice("location", "Location", LOCATIONS, "Body", LOCATION_COLORS)
     .calc("severity_rank", "Severity level", `if(severity == "Severe", 3, if(severity == "Moderate", 2, 1))`);
   s.bool("healed", "Healed").tip("healed", WOUND_HEALED_HELP)
@@ -1340,8 +1343,8 @@ function woundTemplate(): AgSnapshot {
   // Healing is a switch, not a delete: it leaves the sheet to be written up.
   const heal = s.action("a_treat", "Heal", [{ type: "modify", target: "healed", op: "set", value: "if(healed, 0, 1)" }], "#15803d");
   const page: DocNode[] = [
+    block("summary", { display: "value", showLabel: false, look: { bold: true } }),
     woundBadges(),
-    p(i("What happened — describe the wound here. Once it's healed, what it left behind.")),
     ...effectsNodes("bearer", WOUND_HEALED_CONDITION, WOUND_EFFECTS_HELP),
     hr(),
     p(button(heal, "Heal", { color: "#15803d" }), " ", tip(WOUND_HEAL_HELP)),
@@ -1398,7 +1401,6 @@ export function speciesTemplate(): AgSnapshot {
 
   const page: DocNode[] = [
     block("summary", { display: "value", showLabel: false, look: { bold: true } }),
-    p(i("Describe the species here — where they come from, what they look like, how they are thought of.")),
     hr(),
     h(3, icon("Ruler", GILT, 16), " The body of it ", tip(SPECIES_BODY_HELP)),
     p(
@@ -1438,7 +1440,6 @@ function traitTemplate(): AgSnapshot {
   s.modifier("holder", "init_attr_n", "init_attr_n", "init_attr_n > 0", INIT_ATTR_EFFECT_LABEL);
   const page: DocNode[] = [
     block("summary", { display: "value", showLabel: false, look: { bold: true } }),
-    p(i("Describe the trait here.")),
     p(muted("Defends on "), val("dc_save", { display: "input" }), "    ", muted("Initiative on "), val("init_attr", { display: "input" })),
     hr(),
     ...traitRollsNodes(),
@@ -1448,6 +1449,64 @@ function traitTemplate(): AgSnapshot {
 }
 
 export function speciesTemplateSnapshot(): AgSnapshot { return speciesTemplate(); }
+
+export const SHEET_SUMMARY_HELP = "One line saying what this is. It shows at the top of the sheet and wherever the sheet is listed \u2014 the description goes here rather than in the page below it.";
+
+// --------------------------------------------------------------------------- skills as sheets
+/** Where skills live: the blank to build from, and the skills themselves. */
+export const SKILLS_FOLDER = "Skills";
+export const SKILL_TEMPLATES_FOLDER = "Skills/Skill Templates";
+export const SKILL_SHEETS_FOLDER = "Skills/Skills";
+
+export const SKILL_SUMMARY_HELP = "What this skill is for. It is what the Skills table shows in its “What it's for” column on every character that has the skill.";
+export const SKILL_ATTR_HELP = "Which attribute this skill hangs off. A character's bonus is that attribute plus their own pick, and that is what the d20 is added to. Leave it on its own for a skill that stands alone.";
+export const SKILL_DEFAULT_HELP = "Whether a brand new character starts with this skill. Turn it off and nobody starts with it — it stays in “Add a skill” for whoever wants it. Changing this does not add or remove it from characters that already exist.";
+export const SKILL_KEY_HELP = "The name this skill goes by inside the app, on every character that has it. Set when the skill is made and left alone afterwards: renaming the sheet changes what everyone sees, while this keeps every character's number attached to it.";
+export const SKILL_SHEET_NOTE = "Rename it, change what it's for or which attribute it hangs off, and every character that has this skill follows. Their own picks are their own and are never touched.";
+
+/**
+ * A skill: a blank for the GM to fill in.
+ *
+ * A skill used to be three values written onto every character and a list in
+ * the code. As a sheet it is one thing in one place: change what it is for
+ * here and every character that has it says the same, which is what you want
+ * the moment there is more than one character.
+ *
+ * What stays the character's own is the pick — how good *they* are at it.
+ * Nothing here touches that.
+ */
+export function skillTemplate(): AgSnapshot {
+  const s = new Sheet();
+  s.text("summary", "Summary", "").tip("summary", SKILL_SUMMARY_HELP);
+  s.choice("attribute", "Attribute", SKILL_ATTR_CHOICES, SKILL_ATTR_NONE).tip("attribute", SKILL_ATTR_HELP);
+  s.bool("on_by_default", "On by default", false);
+  s.tip("on_by_default", SKILL_DEFAULT_HELP);
+  s.text("skill_key", "Goes by", "").tip("skill_key", SKILL_KEY_HELP);
+
+  const page: DocNode[] = [
+    block("summary", { display: "value", showLabel: false, look: { bold: true } }),
+    hr(),
+    p(muted("HANGS OFF "), val("attribute", { display: "input" }), "    ", muted("ON BY DEFAULT "), val("on_by_default", { display: "input" })),
+    p(muted(SKILL_SHEET_NOTE)),
+  ];
+  return s.snapshot(
+    { type: "skill", name: "CA Skill", description: "A skill: what it's for, which attribute it hangs off, and whether a new character starts with it. Blank on purpose — fill it in with your own." },
+    page,
+  );
+}
+export function skillTemplateSnapshot(): AgSnapshot { return skillTemplate(); }
+
+/** The sheet for one skill the kit already knows, filled in and filed. */
+export function skillSheetValues(k: { key: string; name: string; parent: string; desc: string }, onByDefault: boolean): Record<string, AgValue> {
+  const attr = ATTRS.find((a) => a.key === k.parent);
+  return {
+    summary: k.desc,
+    attribute: attr ? attr.name : SKILL_ATTR_NONE,
+    on_by_default: onByDefault,
+    skill_key: k.key,
+  };
+}
+
 
 // --------------------------------------------------------------------------- weapon types
 export const WEAPON_TYPE_SUMMARY_HELP = "One line, shown wherever this kind of weapon is listed.";
@@ -1469,7 +1528,6 @@ export function weaponTypeTemplate(): AgSnapshot {
 
   const page: DocNode[] = [
     block("summary", { display: "value", showLabel: false, look: { bold: true } }),
-    p(i("Describe this kind of weapon here — what it looks like, how it is used, who carries one.")),
     hr(),
     h(3, icon("Swords", GILT, 16), " What kind it is ", tip(WEAPON_REACH_HELP)),
     p(muted("REACH "), val(WEAPON_REACH_FIELD, { display: "input" }), "    ", muted("HANDS "), val(WEAPON_HANDS_FIELD, { display: "input" })),

@@ -8,7 +8,7 @@ import { useRemovingShown } from "./safety";
 import { Plus, Trash2 } from "lucide-react";
 import type { AgField } from "@shared/agnostic/types";
 import { CA_ATTRS, CA_ABBR, CA_EXTRA_SKILLS, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, EXTRA_SKILL_NOTE, bonusKey, skillRollName } from "@shared/agnostic/caSkills";
-import { useAg, useNoteFields, usePerms, effOf } from "./hooks";
+import { useAg, useNoteFields, usePerms, effOf, fieldsOf } from "./hooks";
 import { ActionButton, EditOnDoubleClick } from "./widgets";
 import { AgSelector, PickField, agConfirm } from "./float";
 import { AgIcon } from "./icons";
@@ -132,12 +132,36 @@ function SkillRow({ row, noteId, actionId, mayEdit }: { row: Row; noteId: string
   );
 }
 
-/** Pick one of the ready-made skills, or describe your own. */
+/**
+ * Pick one of the campaign's skills, or describe your own.
+ *
+ * The list is the Skill sheets the campaign has, not a list in the code: a
+ * skill a GM made this morning is offered here the same as one the kit
+ * shipped, and what each says it is for is whatever its sheet says.
+ */
 function AddSkill({ noteId, have, onClose }: { noteId: string; have: Set<string>; onClose: () => void }) {
-  const { request } = useAg();
+  const { request, state } = useAg();
   const { toast } = useToast();
   const [custom, setCustom] = useState<{ name: string; parent: string; about: string } | null>(null);
-  const spare = CA_EXTRA_SKILLS.filter((k) => !have.has(k.key));
+
+  const spare = useMemo(() => {
+    const sheets = Array.from(state.notes.values()).filter((n) => n.type === "skill" && !n.isTemplate);
+    const made = sheets.map((n) => {
+      const f = fieldsOf(state, n.id);
+      const val = (k: string) => String(f.find((x) => x.key === k)?.value ?? "").trim();
+      const attr = CA_ATTRS.find((a) => a.name === val("attribute"));
+      return {
+        key: val("skill_key") || n.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, ""),
+        name: n.name, parent: attr?.key ?? "", desc: val("summary"),
+        icon: "Zap", color: GILT,
+      };
+    }).filter((k) => k.key);
+    // The kit's own four are still offered on a campaign whose sheets have
+    // not been made yet, so nothing disappears between one load and the next.
+    const byKey = new Map(made.map((k) => [k.key, k]));
+    for (const k of CA_EXTRA_SKILLS) if (!byKey.has(k.key)) byKey.set(k.key, { ...k });
+    return Array.from(byKey.values()).filter((k) => !have.has(k.key)).sort((a, b) => a.name.localeCompare(b.name));
+  }, [state.notes, state.fields, have]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = async (k: { key?: string; name: string; parent: string; desc: string }) => {
     try {

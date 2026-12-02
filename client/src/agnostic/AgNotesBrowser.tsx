@@ -39,7 +39,7 @@ import { GuideButton, openGuide, AgGuideHost } from "./AgGuide";
  */
 type Tab = "characters" | "species" | "abilities" | "items" | "beasts" | "notes";
 const TAB_TYPES: Record<string, string[]> = {
-  characters: ["character", "npc"],
+  characters: ["character", "npc", "skill"],
   // A species and the traits it hands out are one job, so they share a tab:
   // building a race means writing traits and giving them to it, and having
   // to cross the browser to do half of it made no sense.
@@ -49,6 +49,8 @@ const TAB_TYPES: Record<string, string[]> = {
   beasts: ["beast"],
   notes: ["note", "location"],
 };
+/** Folders that start shut on a browser that has never been told otherwise. */
+const SHUT_AT_FIRST = "Skills";
 const CONTENT_TABS: Array<[Tab, string]> = [
   ["characters", "Characters"], ["items", "Items"], ["abilities", "Abilities"], ["beasts", "Beasts"], ["species", "Species"], ["notes", "Notes"],
 ];
@@ -98,6 +100,51 @@ function useRememberedFolders(scopeKey: string): [string[], (next: string[]) => 
   return [v, (next) => { setV(next); try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* private mode */ } }];
 }
 
+/**
+ * Which folders this person has shut, remembered on their own machine.
+ *
+ * Shutting a folder is how someone says "not this, not now", and having to
+ * say it again after every refresh — and after every change of side-panel
+ * tab, since the browser is remade then — makes a tidy sidebar not worth
+ * keeping tidy.
+ *
+ * Per person and per browser on purpose, not per campaign: whether a folder
+ * is open is nobody else's business, and two people at the same table can
+ * have the same folder open and shut at once without either of them being
+ * wrong. Stored under the scope so two campaigns don't share one answer, and
+ * under the tab so a "Skills" folder in Sheets and one in Notes are two
+ * folders rather than one — which is what the rest of the browser already
+ * assumes about folder paths.
+ */
+function useShutFolders(scopeKey: string, tab: string): [Set<string>, (path: string) => void] {
+  const key = `ag-shut:${scopeKey}`;
+  const [keys, setKeys] = useState<Set<string>>(() => {
+    try {
+      const stored = localStorage.getItem(key);
+      // Nothing remembered yet: the Skills folder starts shut. It holds two
+      // dozen sheets a GM edits now and then, and opening the panel into a
+      // wall of them hides the characters, which is what the panel is for.
+      if (stored === null) return new Set([tabFolderKey("characters", SHUT_AT_FIRST)]);
+      const raw = JSON.parse(stored || "[]");
+      return new Set(Array.isArray(raw) ? raw.filter((x: unknown) => typeof x === "string") : []);
+    } catch { return new Set(); }
+  });
+  // Only this tab's, as bare paths, which is what the folder tree asks about.
+  const shut = useMemo(() => {
+    const out = new Set<string>();
+    keys.forEach((k) => { const f = parseTabFolder(k); if (f?.tab === tab) out.add(f.path); });
+    return out;
+  }, [keys, tab]);
+  const toggle = (path: string) => setKeys((was) => {
+    const k = tabFolderKey(tab, path);
+    const next = new Set(was);
+    next.has(k) ? next.delete(k) : next.add(k);
+    try { localStorage.setItem(key, JSON.stringify(Array.from(next))); } catch { /* private mode */ }
+    return next;
+  });
+  return [shut, toggle];
+}
+
 export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   const { state, viewer, openNote, system, scope, request, key: scopeKey } = useAg();
   const { toast } = useToast();
@@ -112,7 +159,6 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   const [parts, setParts] = useState(false);
   const [naming, setNaming] = useState<null | { parent: string; path?: string }>(null);
   const [listMenu, setListMenu] = useState<null | { x: number; y: number }>(null);
-  const [shut, setShut] = useState<Set<string>>(new Set());
   const [mine, setMine] = useRememberedFolders(scopeKey);
 
   const fail = (e: any) => toast({ title: "Couldn't do that", description: e?.message, variant: "destructive" });
@@ -130,6 +176,9 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   const tabs = CONTENT_TABS.filter(([t]) => (!allowed || allowed.includes(t)) && typesOf(t).length > 0);
   const tab: Tab = tabs.some(([t]) => t === tabState) ? tabState : tabs[0]?.[0] ?? "characters";
   const tabTypes = typesOf(tab);
+  // After `tab`, because what is shut is remembered per tab. Still an
+  // unconditional call, just a later one.
+  const [shut, toggleShut] = useShutFolders(scopeKey, tab);
   /** Who may press New here: anyone on a tab of notes, the GM anywhere. */
   const mayCreate = isGM || tab === "notes";
   const search = q.trim().toLowerCase();
@@ -201,7 +250,7 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   const starterTypes = tabTypes.filter((t) => ["character", "npc", "item", "beast"].includes(t));
 
   const folderProps = {
-    opts, onOpen: openNote, shut, toggle: (p: string) => setShut((s) => { const n = new Set(s); n.has(p) ? n.delete(p) : n.add(p); return n; }),
+    opts, onOpen: openNote, shut, toggle: toggleShut,
     moveNote, dropFolder, mayFile, mayFolder,
     onNewInside: (parent: string) => setNaming({ parent }),
     onRename: (path: string) => setNaming({ parent: parentFolder(path), path }),
