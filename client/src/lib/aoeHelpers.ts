@@ -1,3 +1,4 @@
+import { tokenGridSpan } from "@shared/tokenSize";
 export interface AoeTargetState {
   active: boolean;
   spell: any;
@@ -62,12 +63,13 @@ export const createInitialAoeState = (): AoeTargetState => ({
   locked: false,
 });
 
+/**
+ * How many squares a creature takes up. The rule lives in shared/tokenSize —
+ * it was written out here, in the battlemap and in the server's collision
+ * check, and all three said Large was one square.
+ */
 export function getTokenGridSpan(size: string | undefined): number {
-  switch (size) {
-    case 'Huge': return 2;
-    case 'Gargantuan': return 3;
-    default: return 1; // Tiny, Small, Medium, Large all use 1x1
-  }
+  return tokenGridSpan(size);
 }
 
 export function isTokenInCircle(

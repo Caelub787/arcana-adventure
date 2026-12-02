@@ -27,6 +27,7 @@ import { initCanvasRealtime, handleRealtimeUpgrade } from "./canvasrealms/realti
 import { initAgnosticRealtime, handleAgnosticUpgrade, removeSpawnedNote, mayControlAgnosticToken } from "./agnostic/realtime";
 import { deleteAgnosticCampaignData } from "./agnostic/repo";
 import { resolveScopeAccessCached as resolveAgnosticScopeAccess } from "./agnostic/access";
+import { tokenGridSpan } from "@shared/tokenSize";
 import { getStore as getAgnosticStore } from "./agnostic/store";
 import { itemSmith, isSmithOwner, MODEL_FOR_SMITH } from "./itemSmith";
 import * as smithChat from "./itemSmithChat";
@@ -753,13 +754,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const speciesList = [...allSpecies, ...campaignSpecies];
       const scene = token.sceneId ? await storage.getScene(token.sceneId) : null;
       const gridSize = scene?.gridSize || 50;
-      const getGridSpan = (size?: string) => {
-        switch (size?.toLowerCase()) {
-          case 'huge': return 2;
-          case 'gargantuan': return 3;
-          default: return 1;
-        }
-      };
+      // One rule, in shared/tokenSize. This used to be its own copy, and
+      // said Large was one square while the battlemap drew it as one too —
+      // so two Large creatures could stand inside each other.
+      const getGridSpan = (size?: string) => tokenGridSpan(size);
       const getSize = (tok: any) => {
         if (tok.speciesSize) return tok.speciesSize;
         if (tok.characterId) {

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback, memo, useId } from "react";
 import { screenToCell } from "@/lib/mapGrid";
+import { useAgTokenSizes } from "@/agnostic/AgToken";
 import { LoadingLogo } from "@/components/LoadingLogo";
 import ReactDOM from 'react-dom';
 import { useLocation } from "wouter";
@@ -1891,7 +1892,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
     // New turn started - store the token's starting position
     const character = characters.find(c => c.id === currentTurnCharacterId);
     const speciesData = character?.race ? allSpecies.find(s => s.name === character.race) : null;
-    const gridSpan = getTokenGridSpan((turnToken as any).speciesSize || speciesData?.size);
+    const gridSpan = getTokenGridSpan(sizeOf(turnToken, speciesData?.size));
     
     setGhostToken({
       tokenId: turnToken.id,
@@ -2349,7 +2350,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
         
         const movingChar = getCharacterForToken(movingTokenData);
         const movingSpeciesData = movingChar?.race ? allSpecies.find(s => s.name === movingChar.race) : null;
-        const movingGridSpan = getTokenGridSpan((movingTokenData as any).speciesSize || movingSpeciesData?.size);
+        const movingGridSpan = getTokenGridSpan(sizeOf(movingTokenData, movingSpeciesData?.size));
         
         const movingMinGridX = Math.round(movingToken.visualX / effectiveGridSize);
         const movingMinGridY = Math.round(movingToken.visualY / effectiveGridSize);
@@ -2362,7 +2363,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
           
           const otherChar = getCharacterForToken(otherToken);
           const otherSpeciesData = otherChar?.race ? allSpecies.find(s => s.name === otherChar.race) : null;
-          const otherGridSpan = getTokenGridSpan((otherToken as any).speciesSize || otherSpeciesData?.size);
+          const otherGridSpan = getTokenGridSpan(sizeOf(otherToken, otherSpeciesData?.size));
           
           const otherDisplayPos = getTokenDisplayPosition(otherToken);
           const otherMinGridX = Math.round(otherDisplayPos.x / effectiveGridSize);
@@ -2910,6 +2911,15 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
     }
     return levelTokens;
   }, [tokens, isGM, gmSeeAsPlayer, scene?.fogEnabled, visionPolygons, gridSize, multiLevel, tokenLevelId, viewLevelId, canControl]);
+
+  // A sheet's Size decides how many squares its token takes: Large 2x2,
+  // Huge 3x3. Read from the sheet so it is live — change Size and the token
+  // changes for everyone — and falling back to the older species row for
+  // tokens that aren't sheet-backed.
+  const agSizes = useAgTokenSizes();
+  const sizeOf = useCallback((token: any, speciesSize?: string) =>
+    (token?.agnosticNoteId ? agSizes.get(token.agnosticNoteId) : undefined) ?? token?.speciesSize ?? speciesSize,
+  [agSizes]);
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black rounded-lg border border-white/10 shadow-inner group" ref={containerRef} style={{ contain: 'layout paint' }}
@@ -3705,7 +3715,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
           // Use enriched speciesSize from token (works regardless of character permissions)
           // Fall back to character lookup for backwards compatibility
           const speciesData = character?.race ? speciesMap.get(character.race) : null;
-          const gridSpan = getTokenGridSpan((token as any).speciesSize || speciesData?.size);
+          const gridSpan = getTokenGridSpan(sizeOf(token, speciesData?.size));
           
           const isDragging = draggingToken?.id === token.id;
           const isAnimating = animatingTokensRef.current.has(token.id);
@@ -4467,7 +4477,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
           if (aoeRadiusPixels <= 0 || !item.isDetonatable) return null;
           
           const tokenDisplayPos = getTokenDisplayPosition(attachedToken);
-          const tokenGridSpan = getTokenGridSpan((attachedToken as any).speciesSize);
+          const tokenGridSpan = getTokenGridSpan(sizeOf(attachedToken));
           const tokenCenterX = 9000 + tokenDisplayPos.x + (tokenGridSpan * effectiveGridSize) / 2;
           const tokenCenterY = 9000 + tokenDisplayPos.y + (tokenGridSpan * effectiveGridSize) / 2;
           

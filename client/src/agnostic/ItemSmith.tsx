@@ -39,21 +39,47 @@ interface Status { available: boolean; model?: string; spend?: Spend }
 /**
  * Whether this account may use the smith, and what it has spent.
  *
- * Asked once per page load, not once per mount. The browser it sits in is
- * remade every time someone changes side-panel tab, and re-asking meant the
- * Smith button was missing for as long as the request took and then popped
- * in, shoving the other tools sideways. The answer cannot change while the
- * page is open — it turns on the server's own environment and who is signed
- * in — so remembering it is both cheaper and steadier.
+ * Asked once per page load, and remembered between them.
+ *
+ * Once per load, because the browser this sits in is remade every time
+ * someone changes side-panel tab, and re-asking meant the Smith button was
+ * missing for as long as the request took and then popped in, shoving the
+ * other tools sideways.
+ *
+ * Between loads, because that still left the first open after a refresh
+ * doing the same thing. The answer turns on the server's own environment
+ * and who is signed in, neither of which changes while a page is open, so
+ * last time's answer is shown at once and checked again in the background.
+ *
+ * Remembered against the signed-in account, never loose. A yes belonging to
+ * one account must not be read by the next person to use this browser, even
+ * for the moment before the server answers — the server would refuse them,
+ * but a button that should not be there should not be drawn at all.
  */
 let smithStatus: Status | null = null;
 let smithAsking: Promise<Status> | null = null;
 
-function askSmithStatus(): Promise<Status> {
+const rememberKey = (userId: string) => `ag-smith:${userId}`;
+
+function remembered(userId: string): Status | null {
+  if (!userId) return null;
+  try {
+    const raw = localStorage.getItem(rememberKey(userId));
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    return d && typeof d.available === "boolean" ? (d as Status) : null;
+  } catch { return null; }
+}
+
+function askSmithStatus(userId: string): Promise<Status> {
   // One request even if several browsers mount at once.
   smithAsking ??= fetch("/api/ca/item-smith/status", { credentials: "include" })
     .then((r) => (r.ok ? r.json() : { available: false }))
-    .then((d) => { smithStatus = d as Status; return smithStatus; })
+    .then((d) => {
+      smithStatus = d as Status;
+      if (userId) { try { localStorage.setItem(rememberKey(userId), JSON.stringify(smithStatus)); } catch { /* private mode */ } }
+      return smithStatus;
+    })
     .catch(() => {
       // Not available, which is the default — but don't remember a failure,
       // so a dropped connection doesn't hide the smith for the whole session.
@@ -63,14 +89,16 @@ function askSmithStatus(): Promise<Status> {
   return smithAsking;
 }
 
-export function useItemSmith(): Status {
-  const [status, setStatus] = useState<Status>(() => smithStatus ?? { available: false });
+export function useItemSmith(userId: string): Status {
+  const [status, setStatus] = useState<Status>(() => smithStatus ?? remembered(userId) ?? { available: false });
   useEffect(() => {
-    if (smithStatus) return;
     let live = true;
-    askSmithStatus().then((d) => { if (live) setStatus(d); });
+    // Still asked, even when last time's answer is already on screen: the
+    // deployment's environment can change between loads, and a remembered
+    // yes that is no longer true has to stop being shown.
+    askSmithStatus(userId).then((d) => { if (live) setStatus(d); });
     return () => { live = false; };
-  }, []);
+  }, [userId]);
   return status;
 }
 

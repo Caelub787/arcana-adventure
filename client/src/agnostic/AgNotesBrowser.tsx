@@ -171,7 +171,7 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   const typesOf = (t: Tab) => typeIds.filter((x) => agTabOfType(x) === t);
   // A tab that could never hold anything here isn't offered (My Library keeps no notes).
   // Describing an item: only for the account the server names.
-  const smithOk = useItemSmith().available;
+  const smithOk = useItemSmith(viewer.userId).available;
   const [smith, setSmith] = useState(false);
   const tabs = CONTENT_TABS.filter(([t]) => (!allowed || allowed.includes(t)) && typesOf(t).length > 0);
   const tab: Tab = tabs.some(([t]) => t === tabState) ? tabState : tabs[0]?.[0] ?? "characters";

@@ -90,3 +90,28 @@ function SpeechBubble({ note, tokenSize }: { note: AgNote; tokenSize: number }) 
     </div>
   );
 }
+/**
+ * Every sheet's Size, by note, for the battlemap to size its tokens by.
+ *
+ * A Large character takes four squares and a Huge one nine, and the sheet is
+ * where that is decided — so the map reads it rather than being told
+ * separately. Live, like everything else: change Size on a sheet and the
+ * token changes under everyone at the table.
+ *
+ * One map built once rather than a lookup per token, because the map draws
+ * every token on every frame and this is read inside that.
+ */
+export function useAgTokenSizes(): Map<string, string> {
+  const ag = useAgMaybe();
+  const fields = ag?.state.fields;
+  return React.useMemo(() => {
+    const out = new Map<string, string>();
+    if (!fields) return out;
+    fields.forEach((f) => {
+      if (f.key !== "size") return;
+      const v = String((f.eff ?? f.value) ?? "").trim();
+      if (v) out.set(f.noteId, v);
+    });
+    return out;
+  }, [fields]);
+}
