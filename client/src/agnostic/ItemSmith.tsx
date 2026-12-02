@@ -19,6 +19,16 @@ import { agTypeLabel, type AgNote } from "@shared/agnostic/types";
 
 const GILT = "#d4a24c";
 const PENDING_ROOT = "Pending Review";
+/**
+ * The box starts at two lines and grows to about twelve before it scrolls.
+ *
+ * 54 is two lines exactly: 12px text on a 20px line, 6px of padding top and
+ * bottom, 1px of border each side. Worth writing down, because a number that
+ * doesn't land on a whole line leaves the box resting a few pixels short of
+ * one and jumping oddly on the first wrap.
+ */
+const INPUT_MIN = 54;
+const INPUT_MAX = 260;
 
 interface Spend { used: number; cap: number; month: string; room: boolean }
 interface Drafted { id: string; name: string; type: string; template: string; note: string; ignored: string[] }
@@ -64,6 +74,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
   const [busy, setBusy] = useState(false);
   const [spend, setSpend] = useState<Spend | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // What is waiting comes from the campaign itself, not from an answer we
   // were given: the sheets are real and arrive over the socket like anything
@@ -74,6 +85,15 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
     .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns, busy]);
+
+  // Measured from nothing each time so the box shrinks back as well as grows
+  // — after sending, and when a line is deleted.
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "0px";
+    el.style.height = `${Math.max(INPUT_MIN, Math.min(el.scrollHeight, INPUT_MAX))}px`;
+  }, [draft]);
 
   useEffect(() => {
     fetch("/api/ca/item-smith/status", { credentials: "include" })
@@ -214,11 +234,17 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
             </div>
           ) : (
             <div className="flex items-end gap-1.5">
+              {/* Grows with what is in it: asking for something involved is
+                  the normal case here, and two lines of a five-line thought
+                  means typing into a letterbox. Height is set from the
+                  content rather than left to `rows`, and capped so the
+                  conversation above never disappears behind the box. */}
               <textarea
+                ref={inputRef}
                 value={draft} onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); say(); } }}
-                rows={2} disabled={busy} placeholder="What do you want made? (Enter to send, Shift+Enter for a new line)"
-                className="flex-1 min-w-0 resize-none rounded border border-stone-700 bg-stone-950 px-2 py-1.5 text-[12px] text-stone-200 placeholder:text-stone-600 focus:border-amber-700 outline-none"
+                disabled={busy} placeholder="What do you want made? (Enter to send, Shift+Enter for a new line)"
+                className="flex-1 min-w-0 resize-none overflow-y-auto rounded border border-stone-700 bg-stone-950 px-2 py-1.5 text-[12px] leading-5 text-stone-200 placeholder:text-stone-600 focus:border-amber-700 outline-none"
                 data-testid="ag-smith-input"
               />
               <button type="button" onClick={say} disabled={busy || !draft.trim()}
