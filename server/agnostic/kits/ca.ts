@@ -629,7 +629,7 @@ export const skillOptions = (k: { key: string; parent: string; desc: string }): 
 export const bonusOptions = (k: { key: string; parent: string; desc: string }): AgFieldOptions =>
   ({ skillOf: k.parent, about: k.desc, reads: [k.parent], opens: [k.key], tooltip: SKILL_BONUS_NOTE });
 
-export const CRAFT_SKILLS_TIP = "Standalone bonuses (not tied to an attribute). Each craft's Quick Craft rolls d20 + its skill.";
+export const CRAFT_SKILLS_TIP = "Ordinary skills: each is worth 1 to 4 on its own and its roll adds the attribute it hangs off, the same as any other skill. A Quick Craft reads the plain number instead, without the attribute.";
 /** The crafting skills box the Skills tab used to end with (kit levels up to 38). */
 export function craftingSkillNodes(): DocNode[] {
   const cell = (iconName: string, color: string, key: string, label: string) => [p(icon(iconName, color, 16), " ", b(label)), p(val(key, { display: "input" }))];
