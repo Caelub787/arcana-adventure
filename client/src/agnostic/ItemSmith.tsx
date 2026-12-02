@@ -36,19 +36,46 @@ interface Turn { role: "user" | "assistant"; text: string; drafted?: Drafted[]; 
 
 interface Status { available: boolean; model?: string; spend?: Spend }
 
-/** Whether this account may use the smith, and what it has spent. One ask, on mount. */
+/**
+ * Whether this account may use the smith, and what it has spent.
+ *
+ * Asked once per page load, not once per mount. The browser it sits in is
+ * remade every time someone changes side-panel tab, and re-asking meant the
+ * Smith button was missing for as long as the request took and then popped
+ * in, shoving the other tools sideways. The answer cannot change while the
+ * page is open — it turns on the server's own environment and who is signed
+ * in — so remembering it is both cheaper and steadier.
+ */
+let smithStatus: Status | null = null;
+let smithAsking: Promise<Status> | null = null;
+
+function askSmithStatus(): Promise<Status> {
+  // One request even if several browsers mount at once.
+  smithAsking ??= fetch("/api/ca/item-smith/status", { credentials: "include" })
+    .then((r) => (r.ok ? r.json() : { available: false }))
+    .then((d) => { smithStatus = d as Status; return smithStatus; })
+    .catch(() => {
+      // Not available, which is the default — but don't remember a failure,
+      // so a dropped connection doesn't hide the smith for the whole session.
+      smithAsking = null;
+      return { available: false } as Status;
+    });
+  return smithAsking;
+}
+
 export function useItemSmith(): Status {
-  const [status, setStatus] = useState<Status>({ available: false });
+  const [status, setStatus] = useState<Status>(() => smithStatus ?? { available: false });
   useEffect(() => {
+    if (smithStatus) return;
     let live = true;
-    fetch("/api/ca/item-smith/status", { credentials: "include" })
-      .then((r) => (r.ok ? r.json() : { available: false }))
-      .then((d) => { if (live) setStatus(d as Status); })
-      .catch(() => { /* not available, which is the default */ });
+    askSmithStatus().then((d) => { if (live) setStatus(d); });
     return () => { live = false; };
   }, []);
   return status;
 }
+
+/** Testing only: forget what the server last said. */
+export function resetItemSmithStatus() { smithStatus = null; smithAsking = null; }
 
 /** How much of the month's budget has gone, as a thin bar nobody has to read. */
 function SpendBar({ spend }: { spend: Spend }) {

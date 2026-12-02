@@ -76,6 +76,16 @@ export interface BrowserOptions {
   importSources?: boolean;
   /** Only these tabs. One tab, and its row is hidden — there is nothing to choose. */
   tabs?: Tab[];
+  /**
+   * Show the GM's building tools (Smith, Guide, Parts, Import).
+   *
+   * Asked for rather than assumed, because this browser is also the Notes
+   * panel, where a row of template tools has no business. It used to be
+   * hidden there by accident — the tools lived inside the tabs' row, which
+   * a one-tab browser hides — so moving them to a row of their own let them
+   * out. Saying which panels want them is the honest version of that.
+   */
+  tools?: boolean;
 }
 
 /** An empty folder nobody has filled yet, remembered in this browser's own list. */
@@ -221,7 +231,7 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
           Shown to the GM in Player view too. They are ways into the panel,
           not ways to change a sheet, and a GM looking at the table as a
           player still wants to be able to reach the guide. */}
-      {isGM && (
+      {isGM && opts.tools && (
         <div className="flex items-center gap-1 px-2 pt-1.5 shrink-0" data-testid="ag-browser-tools">
           {smithOk && scope.kind === "campaign" && (
             <ToolButton onClick={() => setSmith(true)} icon={<Wand2 className="h-3.5 w-3.5" />} label="Smith"

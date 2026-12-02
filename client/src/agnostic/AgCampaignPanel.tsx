@@ -18,7 +18,7 @@ export function AgCampaignPanel({ onPlaceOnMap }: { onPlaceOnMap?: (noteId: stri
     <div className="h-full flex flex-col">
       <div className="flex-1 min-h-0">
         {/* Notes have a panel of their own, so they aren't in here as well. */}
-        <AgNotesBrowser opts={{ showTrackerPin: true, onPlaceOnMap, importSources: true, tabs: ["characters", "items", "abilities", "beasts", "species"] }} />
+        <AgNotesBrowser opts={{ showTrackerPin: true, onPlaceOnMap, importSources: true, tools: true, tabs: ["characters", "items", "abilities", "beasts", "species"] }} />
       </div>
       {ag.realViewer.isGM && ag.state.members.some((m) => m.role !== "gm") && (
         <div className="mx-2 shrink-0" title="See the whole table — sheets, tracker, tokens — as a player would"><MemberPicker value={ag.previewUserId ?? ""} onChange={(id) => ag.setPreviewUserId(id || null)} noneLabel="Viewing as GM" title="Preview the table as…" testId="ag-campaign-preview" /></div>

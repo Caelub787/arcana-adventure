@@ -43,11 +43,26 @@ describe("the GM's tools", () => {
     expect(source.indexOf('data-testid="ag-browser-tabs"')).toBeLessThan(source.indexOf('data-testid="ag-browser-tools"'));
   });
 
+  it("are asked for by the panel, so the Notes panel doesn't get them", () => {
+    // They were hidden in Notes by accident: the tools lived inside the
+    // tabs' row, which a one-tab browser hides. Moving them to a row of
+    // their own let them out, so each panel now says whether it wants them.
+    expect(source).toMatch(/\{isGM && opts\.tools && \(/);
+    const campaign = readFileSync(new URL("./AgCampaignPanel.tsx", import.meta.url), "utf8");
+    const notes = readFileSync(new URL("./AgNotesPanel.tsx", import.meta.url), "utf8");
+    const library = readFileSync(new URL("./AgLibrary.tsx", import.meta.url), "utf8");
+    expect(campaign).toContain("tools: true");
+    expect(library).toContain("tools: true");
+    expect(notes).not.toContain("tools: true");
+  });
+
   it("show for the GM whatever view they are in", () => {
     // They vanished in Player view, which is how a GM ended up hunting for
     // the item smith and concluding it had never shipped.
-    const guard = /\{isGM && \(\s*<div className="[^"]*" data-testid="ag-browser-tools"/.exec(source);
+    // The guard is about who and which panel, never about which view.
+    const guard = /\{isGM &&[^(]*\(\s*<div className="[^"]*" data-testid="ag-browser-tools"/.exec(source);
     expect(guard).toBeTruthy();
+    expect(guard![0]).not.toContain("play");
     expect(row).not.toContain("!play");
   });
 
