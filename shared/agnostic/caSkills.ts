@@ -31,6 +31,18 @@ export const EXTRA_SKILL_NOTE = `An added skill is worth ${EXTRA_SKILL_MIN} to $
 export const bonusKey = (key: string) => `${key}_bonus`;
 
 /**
+ * What a skill is called, from the two values that make it up.
+ *
+ * One rule in one place because two things depend on agreeing about it: the
+ * Skills table looks for a skill's roll button BY THIS NAME, and whatever
+ * makes that button has to use the same name or the table finds nothing and
+ * shows a bonus with no Roll beside it — which is a bug with no symptom
+ * except a missing button.
+ */
+export const skillRollName = (pickLabel: string, bonusLabel?: string | null) =>
+  String(bonusLabel || pickLabel || "").replace(/\s+(pick|bonus)$/i, "");
+
+/**
  * The effect a trait carries when it decides how its holder defends. It is
  * ordinary plumbing — the trait's "DC saving throw" dropdown writes it — so the
  * Effects block leaves it out rather than inviting anyone to hand-edit it.

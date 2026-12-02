@@ -17,7 +17,7 @@ import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
 import { ensureCraftGuide } from "./caGuide";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
-import { DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE, LEGACY_WEAPON_TYPES, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD } from "@shared/agnostic/caSkills";
+import { skillRollName, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE, LEGACY_WEAPON_TYPES, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD } from "@shared/agnostic/caSkills";
 import type { AgField } from "@shared/agnostic/types";
 import {
   CA_KIT_FOLDER, rankTooltip, itemRollsNodes,
@@ -55,7 +55,7 @@ import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 63;
+export const CA_KIT_LEVEL = 64;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -138,6 +138,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 61) await upgrade61(store);
   if (level < 62) await upgrade62(store);
   if (level < 63) await upgrade63(store);
+  if (level < 64) await upgrade64(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -2657,6 +2658,48 @@ function relayAttrCanvas(doc: Y.Doc) {
 // species sheets to match, is the sort of helpfulness that turns into an
 // afternoon of tidying up — so existing characters keep their word and pick
 // a species when their GM is ready.
+// Every skill on a sheet gets its roll button back.
+//
+// A skill in the Skills table is three things: the number you set, the bonus
+// it works out to with its attribute, and the button that rolls it. The
+// table finds that button by name, so a skill whose action went missing —
+// or never existed — shows a bonus and no Roll, with nothing to say why.
+// That is what happened to the four crafting skills: they were plain
+// numbers for the minigames long before they were skills, and the level
+// that turned them into skills only reached the ones a character had
+// already put points into.
+//
+// Written for any skill rather than those four, because "a skill with no
+// way to roll it" is the thing worth fixing and the crafting ones are only
+// how it was noticed. Idempotent: a skill that has its button keeps it.
+async function upgrade64(store: ScopeStore) {
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      if (n.type !== "character" && n.type !== "npc" && n.type !== "beast") continue;
+      const fields = store.fieldsByNote.get(n.id);
+      if (!fields) continue;
+      // What the Skills table calls each action it looks for.
+      const named = new Set(store.actionsOf(n.id).map((a) => a.name.trim().toLowerCase()));
+
+      for (const pick of Array.from(fields.values())) {
+        if (pick.type === "formula" || typeof pick.options.skillOf !== "string") continue;
+        const bonus = fields.get(`${pick.key}_bonus`);
+        if (!bonus) continue;
+        // The table's own naming rule, shared rather than copied, so the
+        // button this makes is the button the table goes looking for.
+        const name = skillRollName(pick.label, bonus.label);
+        if (!name || named.has(name.trim().toLowerCase())) continue;
+        await store.putAction({
+          id: randomUUID(), noteId: n.id, name, color: "#78350f", acl: { view: "inherit", edit: "owners" },
+          steps: [{ type: "roll", name: "r", expr: `roll(1, 20) + ${pick.key}_bonus`, label: name }],
+        }, cs);
+        named.add(name.trim().toLowerCase());
+        console.log(`[agnostic] CA kit: ${n.name} can roll ${name} again`);
+      }
+    }
+  });
+}
+
 // A kind of weapon becomes a sheet, so a GM can make their own.
 //
 // Four fixed options could never say "Longsword" or "Shortbow", which is

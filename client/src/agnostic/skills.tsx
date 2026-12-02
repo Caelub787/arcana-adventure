@@ -7,7 +7,7 @@ import React, { useMemo, useState } from "react";
 import { useRemovingShown } from "./safety";
 import { Plus, Trash2 } from "lucide-react";
 import type { AgField } from "@shared/agnostic/types";
-import { CA_ATTRS, CA_ABBR, CA_EXTRA_SKILLS, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, EXTRA_SKILL_NOTE, bonusKey } from "@shared/agnostic/caSkills";
+import { CA_ATTRS, CA_ABBR, CA_EXTRA_SKILLS, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, EXTRA_SKILL_NOTE, bonusKey, skillRollName } from "@shared/agnostic/caSkills";
 import { useAg, useNoteFields, usePerms, effOf } from "./hooks";
 import { ActionButton, EditOnDoubleClick } from "./widgets";
 import { AgSelector, PickField, agConfirm } from "./float";
@@ -29,7 +29,7 @@ export function skillRows(fields: AgField[]): Row[] {
       const bonus = byKey.get(bonusKey(pick.key));
       return {
         pick, bonus,
-        name: (bonus?.label || pick.label).replace(/\s+(pick|bonus)$/i, ""),
+        name: skillRollName(pick.label, bonus?.label),
         about: String(pick.options.about ?? bonus?.options.about ?? ""),
         parent: String(pick.options.skillOf ?? ""),
       };
@@ -64,7 +64,11 @@ export function SkillsBlock({ noteId }: { noteId: string }) {
             <th className="py-1.5 pr-2 font-semibold sm:w-[22%]">Skill</th>
             <th className="py-1.5 px-2 font-semibold hidden sm:table-cell">What it's for</th>
             <th className="py-1.5 px-1 sm:px-2 font-semibold w-14 text-center whitespace-nowrap">Bonus</th>
-            <th className="py-1.5 pl-2 font-semibold w-[74px]">Roll</th>
+            {/* Wide enough for the button and centred over it. At 74px the
+                button was wider than its own column and hung off the side of
+                the table, because the table is fixed-width and the column
+                could not grow to it. */}
+            <th className="py-1.5 px-2 font-semibold w-[96px] text-center">Roll</th>
             {mayDrop && <th className="w-7" aria-label="Take off" />}
           </tr>
         </thead>
@@ -112,7 +116,10 @@ function SkillRow({ row, noteId, actionId, mayEdit }: { row: Row; noteId: string
           </span>
         </EditOnDoubleClick>
       </td>
-      <td className="py-1 pl-2 whitespace-nowrap">{actionId ? <ActionButton actionId={actionId} label="Roll" compact /> : null}</td>
+      {/* The button fills the cell rather than being sized by its own words,
+          so every row's Roll is the same width and none of them can spill
+          past the table. */}
+      <td className="py-1 px-2 text-center">{actionId ? <ActionButton actionId={actionId} label="Roll" compact className="w-full" /> : null}</td>
       {mayEdit && (
         <td className="py-1 text-right">
           <button type="button" onClick={drop} title={`Take ${row.name} off this sheet`} data-testid={`ag-skill-drop-${pick.key}`}
