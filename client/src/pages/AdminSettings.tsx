@@ -1213,11 +1213,11 @@ export default function AdminSettings({ embedded = false, forcePersonal = false,
           Admin
         </button>
         <button
-          onClick={() => setLocation(`/library${modeQuery}`)}
+          onClick={() => setLocation(`/admin?personal=1${modeQuery.replace('?', '&')}`)}
           className={`px-3 py-1 text-xs font-medium rounded transition-colors ${forcePersonal ? 'bg-amber-900/25 text-amber-400' : 'text-stone-400 hover:text-stone-200'}`}
           data-testid="tab-my-library-mode"
         >
-          My Library
+          Mine
         </button>
       </div>
     );

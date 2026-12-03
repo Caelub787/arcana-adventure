@@ -11575,7 +11575,7 @@ export default function Campaign() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    onClick={() => setLocation(`/library?from=${encodeURIComponent(location)}&system=${encodeURIComponent(campaignSystemSlug || '')}`)}
+                    onClick={() => setLocation(`/admin?personal=1&from=${encodeURIComponent(location)}&system=${encodeURIComponent(campaignSystemSlug || '')}`)}
                     className="chrome-frame chrome-btn h-10 w-10 rounded-lg bg-stone-900/70 hover:bg-stone-800/90 border backdrop-blur-sm shadow-lg pointer-events-auto border-stone-600/60 hover:border-amber-500/60 text-white/80 hover:text-white"
                     data-testid="button-panel-my-library"
                   >
@@ -14620,7 +14620,7 @@ export default function Campaign() {
                     tutorialHasCASection={isCA}
                     onReplayWorkspaceTutorial={replayWorkspaceTutorial}
                     tutorialWorkspaceSeen={!!myMembership?.tutorialWorkspaceDismissedAt}
-                    onReplayLibraryTutorial={() => setLocation(`/library?from=${encodeURIComponent(location)}&system=${encodeURIComponent(campaignSystemSlug || '')}&tutorial=replay`)}
+                    onReplayLibraryTutorial={() => setLocation(`/admin?personal=1&from=${encodeURIComponent(location)}&system=${encodeURIComponent(campaignSystemSlug || '')}&tutorial=replay`)}
                   />
                 </div>
               )}

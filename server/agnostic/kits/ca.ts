@@ -32,7 +32,7 @@ import type { ChangeSet, ScopeStore } from "../store";
 import * as snap from "../snapshot";
 import { copySheet, markAsCopy, syncCopyOwners } from "../copies";
 import { applyCACrafting } from "./caCrafting";
-import { CA_KIT_FOLDER } from "./caFolders";
+import { CA_KIT_FOLDER, CA_WOUNDS_FOLDER } from "./caFolders";
 import { folderForTemplate } from "./caCrafting";
 import {
   fold, pages,
@@ -593,7 +593,7 @@ function characterTemplate(beast = false): AgSnapshot {
     hr(),
     framed(s, "wounds", "HeartPulse", "Wounds", [val("wounds_count", { look: { bold: true } })], [
       links("wounds", [{ ref: "severity", display: "badge" }, { ref: "location", display: "badge" }, { ref: "", display: "effects" }], {
-        layout: "cards", accentBy: "severity", add: { types: ["wound"], reverse: "bearer", existing: false }, remove: "delete", emptyText: "No wounds.",
+        layout: "cards", accentBy: "severity", add: { types: ["wound"], reverse: "bearer", existing: false, folder: CA_WOUNDS_FOLDER }, remove: "delete", emptyText: "No wounds.",
       }),
     ], WOUNDS_HELP),
   ];

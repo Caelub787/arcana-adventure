@@ -19,6 +19,15 @@ export const CA_KIT_FOLDER = "Cultivator's Adventure";
  */
 export const CA_CRAFTING_FOLDER = childFolder(CA_KIT_FOLDER, "Crafting Templates");
 
+/**
+ * Wounds: the template, and every wound anybody is carrying.
+ *
+ * They share the Characters tab with the character sheets, and there are a
+ * great many more of them — every scratch anybody has taken is a sheet. A
+ * folder of their own keeps the tab readable without hiding anything.
+ */
+export const CA_WOUNDS_FOLDER = childFolder(CA_KIT_FOLDER, "Wounds");
+
 /** Templates the kit has since renamed, old name first. */
 export const RENAMED_TEMPLATES: ReadonlyArray<readonly [from: string, to: string]> = [
   // It was the miscellaneous one all along and said so nowhere, so the one
@@ -49,9 +58,11 @@ export const CA_CRAFTING_TEMPLATE_NAMES: ReadonlySet<string> = new Set<string>([
 
 /** Which of the kit's folders a template of this name belongs in. */
 export function folderForTemplate(name: string): string {
-  return CA_CRAFTING_TEMPLATE_NAMES.has(name) ? CA_CRAFTING_FOLDER : CA_KIT_FOLDER;
+  if (CA_CRAFTING_TEMPLATE_NAMES.has(name)) return CA_CRAFTING_FOLDER;
+  if (name === "CA Wound") return CA_WOUNDS_FOLDER;
+  return CA_KIT_FOLDER;
 }
 
 /** Is this one of the kit's own folders, wherever a template sits within it? */
 export const isKitFolder = (folder: string | null | undefined): boolean =>
-  folder === CA_KIT_FOLDER || folder === CA_CRAFTING_FOLDER;
+  folder === CA_KIT_FOLDER || folder === CA_CRAFTING_FOLDER || folder === CA_WOUNDS_FOLDER;

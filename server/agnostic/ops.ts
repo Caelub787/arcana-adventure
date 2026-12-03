@@ -702,7 +702,12 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
       const label = labelKey(body.label) || "linked", reverse = labelKey(body.reverseLabel) || "link";
       return store.run(async (cs) => {
         let n: AgNote;
-        const init = { name: cleanLabel(body.name) || template?.name || "New", ownerIds: [...host.ownerIds], folder: null, portrait: template?.portrait ?? null };
+        // A list can say where what it makes is filed — the Wounds list keeps
+        // every scratch anybody has taken in one folder rather than loose at
+        // the top of the Characters tab with the characters.
+        const listFolder = typeof listCfg?.add?.folder === "string" && listCfg.add.folder.trim()
+          ? normalizeFolder(listCfg.add.folder.trim().slice(0, 200)) : null;
+        const init = { name: cleanLabel(body.name) || template?.name || "New", ownerIds: [...host.ownerIds], folder: listFolder, portrait: template?.portrait ?? null };
         if (template) {
           const s = await snap.takeSnapshot(store, template.id);
           n = await snap.createFromSnapshot(store, s, init, cs, { fromTemplateId: template.id });

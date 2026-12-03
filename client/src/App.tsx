@@ -20,16 +20,6 @@ import AdminSettings from "@/pages/AdminSettings";
 import Maps from "@/pages/Maps";
 import MapEditor from "@/pages/MapEditor";
 
-// The older systems' personal library (v3 items, spells, species, classes):
-// the Admin Settings page, always in personal mode.
-//
-// Agnostic no longer has one. A GM brings sheets straight into their campaign
-// from the admin library or from another campaign of their own, which is what
-// a personal library was a long way round to — so this page's Agnostic tab
-// points them at that instead.
-function MyLibraryPage() {
-  return <AdminSettings forcePersonal />;
-}
 import SiteSecurity from "@/pages/SiteSecurity";
 import Notes from "@/pages/Notes";
 import Join from "@/pages/Join";
@@ -236,9 +226,6 @@ function Router() {
       </Route>
       <Route path="/admin">
         {() => <ProtectedRoute component={AdminSettings} />}
-      </Route>
-      <Route path="/library">
-        {() => <ProtectedRoute component={MyLibraryPage} />}
       </Route>
       <Route path="/admin/security">
         {() => <ProtectedRoute component={SiteSecurity} />}

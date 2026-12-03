@@ -57,12 +57,12 @@ import {
 import type { AgAction, AgRollSpec } from "@shared/agnostic/types";
 import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
-import { RENAMED_TEMPLATES, isKitFolder } from "./caFolders";
+import { RENAMED_TEMPLATES, isKitFolder, CA_WOUNDS_FOLDER } from "./caFolders";
 import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 67;
+export const CA_KIT_LEVEL = 68;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -154,6 +154,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 65) await upgrade65(store);
   if (level < 66) await upgrade66(store);
   if (level < 67) await upgrade67(store);
+  if (level < 68) await upgrade68(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3451,4 +3452,43 @@ function nodeOf(el: Y.XmlElement): DocNode {
     }
   }
   return { type: el.nodeName, attrs, ...(text.length ? { text } : {}), ...(content.length ? { content } : {}) } as DocNode;
+}
+
+
+/**
+ * Wounds get a folder of their own.
+ *
+ * They share the Characters tab with the character sheets, and there are a
+ * great many more of them — every scratch anybody has taken is a sheet. Loose
+ * at the top of the tab they bury the characters.
+ *
+ * Two halves: the wounds that already exist move, and the Wounds list on
+ * every character is told to file the next one there too. Only wounds sitting
+ * where the kit left them (its own folder, or loose) are moved; one a GM has
+ * filed somewhere is theirs.
+ */
+async function upgrade68(store: ScopeStore) {
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      if (n.type !== "wound") continue;
+      const loose = !n.folder || n.folder === CA_KIT_FOLDER;
+      if (!loose || n.folder === CA_WOUNDS_FOLDER) continue;
+      await store.putNote({ ...n, folder: CA_WOUNDS_FOLDER }, cs);
+    }
+  });
+
+  // And the list that makes them, so the next one lands there without anybody
+  // moving it.
+  for (const note of Array.from(store.notes.values())) {
+    if (note.type !== "character" && note.type !== "npc" && note.type !== "beast") continue;
+    await editPage(note, (_doc, frag) => {
+      for (const el of findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === "wounds")) {
+        const config = (el.getAttribute("config") ?? {}) as any;
+        const add = config?.add;
+        // Only the kit's own list. One a GM has rebuilt is theirs.
+        if (!add || typeof add !== "object" || add.folder) continue;
+        el.setAttribute("config", { ...config, add: { ...add, folder: CA_WOUNDS_FOLDER } } as any);
+      }
+    });
+  }
 }

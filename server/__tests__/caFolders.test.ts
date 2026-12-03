@@ -11,10 +11,12 @@ import { describe, it, expect, vi } from "vitest";
 import {
   CA_KIT_FOLDER, CA_CRAFTING_FOLDER, RENAMED_TEMPLATES, isKitFolder, folderForTemplate,
   CA_CRAFTING_TEMPLATE_NAMES, CA_CRAFT_ITEM_TEMPLATE_NAMES, CA_DEF_TEMPLATE_NAMES, CA_STATION_TEMPLATES,
+  CA_WOUNDS_FOLDER,
 } from "../agnostic/kits/caFolders";
 // ca.ts reaches the database through the store it writes to, so the list of
 // templates is read with the rest of it stubbed out. The list itself is pure.
 vi.mock("../agnostic/snapshot", () => ({ createFromSnapshot: vi.fn(), copyNotes: vi.fn(), takeSnapshot: vi.fn() }));
+import { readFileSync } from "fs";
 import { kitTemplates } from "../agnostic/kits/ca";
 
 describe("which folder a template goes in", () => {
@@ -25,7 +27,7 @@ describe("which folder a template goes in", () => {
   });
 
   it("leaves everything else where the kit has always put it", () => {
-    for (const name of ["CA Character", "CA Weapon", "CA Armor", "CA Consumable", "CA Wound", "CA Species", "CA Ability"]) {
+    for (const name of ["CA Character", "CA Weapon", "CA Armor", "CA Consumable", "CA Species", "CA Ability"]) {
       expect(folderForTemplate(name), name).toBe(CA_KIT_FOLDER);
     }
   });
@@ -102,5 +104,49 @@ describe("the kit's own list of templates", () => {
     // a list that varied would give two campaigns different templates.
     expect(kitTemplates().map(([k, s]) => `${k}:${s.note.name}`))
       .toEqual(kitTemplates().map(([k, s]) => `${k}:${s.note.name}`));
+  });
+});
+
+// --------------------------------------------------------------------------- wounds
+
+describe("where wounds live", () => {
+  it("keeps the wound template with the wounds", () => {
+    expect(folderForTemplate("CA Wound")).toBe(CA_WOUNDS_FOLDER);
+  });
+
+  it("is a folder inside the kit's, like the crafting one", () => {
+    expect(CA_WOUNDS_FOLDER.startsWith(`${CA_KIT_FOLDER}/`)).toBe(true);
+    expect(CA_WOUNDS_FOLDER).not.toBe(CA_CRAFTING_FOLDER);
+  });
+
+  it("counts as the kit's own, so the next upgrade leaves it be", () => {
+    // isKitFolder is what says "the kit put this here, it may move it". A
+    // folder it did not know about would be treated as somebody's own filing
+    // and never tidied again.
+    expect(isKitFolder(CA_WOUNDS_FOLDER)).toBe(true);
+  });
+
+  it("doesn't drag the character sheet in with them", () => {
+    // Wounds share the Characters tab with the characters; the point is that
+    // the characters stay at the top of it.
+    expect(folderForTemplate("CA Character")).toBe(CA_KIT_FOLDER);
+    expect(folderForTemplate("CA Beast")).toBe(CA_KIT_FOLDER);
+  });
+});
+
+describe("the list that makes wounds", () => {
+  it("files what it makes in the wounds folder", () => {
+    // Every scratch anybody takes is a sheet. Without this they land loose at
+    // the top of the Characters tab and bury the characters.
+    const kit = readFileSync(new URL("../agnostic/kits/ca.ts", import.meta.url), "utf8");
+    const list = kit.slice(kit.indexOf('links("wounds"'), kit.indexOf('links("wounds"') + 400);
+    expect(list).toContain("folder: CA_WOUNDS_FOLDER");
+  });
+
+  it("is honoured by the op that makes it, not just written down", () => {
+    const ops = readFileSync(new URL("../agnostic/ops.ts", import.meta.url), "utf8");
+    const made = ops.slice(ops.indexOf('case "note.createLinked"'), ops.indexOf('case "note.removeLinked"'));
+    expect(made).toContain("listCfg?.add?.folder");
+    expect(made).toContain("folder: listFolder");
   });
 });
