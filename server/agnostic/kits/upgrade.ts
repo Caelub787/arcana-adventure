@@ -51,6 +51,7 @@ import {
   ATTR_ARRAY_FORMULA, SKILL_PICKS_FORMULA, skillOptions, bonusOptions, EXTRA_SKILLS, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, skillsBlock,
   // Level 41: a saving throw per attribute, and a DC that is one of them.
   saveKey, SAVE_ARRAY, WOUND_HEALED_CONDITION, WOUND_STATE_FORMULA, WOUND_STATE_COLORS, WOUND_HEALED_HELP, SAVE_ARRAY_FORMULA, CREATION_FORMULA, CREATION_SKILLS_FORMULA, skillPicksNode, DC_FORMULA, DC_SAVE_PICK, DC_SAVE_CHOICES, DC_SAVE_NONE, DC_SAVE_HELP, DC_SAVE_N_HELP, DC_SAVE_LABEL, ATTR_CANVAS_W, ATTR_CANVAS_H,
+  ensureKitTemplates,
 } from "./ca";
 import type { AgAction, AgRollSpec } from "@shared/agnostic/types";
 import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
@@ -74,6 +75,11 @@ export async function upgradeCAKit(store: ScopeStore) {
   // (see healSkillsBlock). Once per scope per run, so it costs a page read.
   await healSkillsBlock(store).catch((e) => console.error("[agnostic] couldn't put the Skills block back", e));
   await healTableBlocks(store).catch((e) => console.error("[agnostic] couldn't put the Table's blocks back", e));
+  // And make sure this scope has every template the kit makes. A campaign set
+  // up before weapon types existed had no weapon type template and no way to
+  // get one: the kit refuses to be applied twice, so anything added to it
+  // later reached exactly nobody. Only ever adds what is missing, by name.
+  await healKitTemplates(store).catch((e) => console.error("[agnostic] couldn't add the kit's missing templates", e));
   if (level >= CA_KIT_LEVEL) return;
   const characterTemplates = Array.from(store.notes.values()).filter((n) => n.isTemplate && n.name === "CA Character");
   if (!characterTemplates.length) { await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL); return; }
@@ -3354,4 +3360,21 @@ async function upgrade66(store: ScopeStore) {
       await store.putNote({ ...n, name, folder }, cs);
     }
   });
+}
+
+
+/**
+ * Add any of the kit's templates this scope hasn't got.
+ *
+ * Runs on every scope that has the kit, whatever its level, for the same
+ * reason the Skills block is put back on every run: a scope that was filled
+ * once and never again drifts further from the kit with every release, and
+ * nobody notices until somebody goes looking for a template that was added
+ * after their campaign was made.
+ */
+async function healKitTemplates(store: ScopeStore) {
+  // Only where the kit is actually in use. An empty Agnostic scope stays empty.
+  if (!Array.from(store.notes.values()).some((n) => n.isTemplate && n.name === "CA Character")) return;
+  const added = await store.run((cs) => ensureKitTemplates(store, cs));
+  if (added.length) console.log(`[agnostic] ${store.key}: added the kit's missing templates (${added.join(", ")})`);
 }

@@ -1588,6 +1588,60 @@ export const CA_TRACKER_CARD: AgTrackerCard = {
 };
 
 /**
+ * Every template the kit makes, in order.
+ *
+ * One list rather than a run of calls, because two things need it and used to
+ * have only one of them: putting the kit into a new campaign, and noticing
+ * that a campaign set up two years ago never got the templates added since.
+ * A kit that can only be applied whole can only ever be applied once, so
+ * anything added later reached exactly nobody.
+ */
+export function kitTemplates(): Array<[key: string, snapshot: AgSnapshot]> {
+  const items = ["Weapon", "Ranged Weapon", "Armor", "Consumable", "Rune", "Container", "Currency", "Ammunition", "Miscellaneous", "Training"] as ItemKind[];
+  return [
+    ["character", characterTemplate()],
+    ["beast", characterTemplate(true)],
+    ...items.map((k) => [k, itemTemplate(k)] as [string, AgSnapshot]),
+    ["wound", woundTemplate()],
+    ["tableToken", tableTokenTemplate()],
+    ["table", tableTemplate()],
+    ["trait", traitTemplate()],
+    ["species", speciesTemplate()],
+    ["weaponType", weaponTypeTemplate()],
+    ["ability", abilityTemplate()],
+    ["aspect", aspectTemplate()],
+    ["attackAspect", attackAspectTemplate()],
+  ];
+}
+
+/**
+ * Add any of the kit's templates this scope hasn't got, and nothing else.
+ *
+ * The gap it closes: a campaign made before weapon types existed had no
+ * weapon type template and no way to get one, because the kit refuses to be
+ * applied twice and nothing else offered it. Run on every scope that has the
+ * kit, so a template added to the kit tomorrow reaches a campaign made the
+ * year before last.
+ *
+ * By name, and only when missing. A template somebody has renamed is theirs;
+ * this adds the kit's, it does not take anything back.
+ */
+export async function ensureKitTemplates(store: ScopeStore, cs: ChangeSet): Promise<string[]> {
+  const have = new Set(Array.from(store.notes.values()).filter((n) => n.isTemplate).map((n) => n.name));
+  const added: string[] = [];
+  for (const [, s] of kitTemplates()) {
+    if (have.has(s.note.name)) continue;
+    await snap.createFromSnapshot(store, s, { folder: folderForTemplate(s.note.name) }, cs);
+    added.push(s.note.name);
+  }
+  // The crafting kit already adds only what is missing, by name.
+  const before = store.notes.size;
+  await applyCACrafting(store, cs);
+  if (store.notes.size > before) added.push(`${store.notes.size - before} crafting`);
+  return added;
+}
+
+/**
  * Add the C.A. templates (and, optionally, an example character with items,
  * wounds and a trait) to a scope. Refuses to add them twice.
  */
@@ -1596,24 +1650,12 @@ export async function applyCAKit(store: ScopeStore, cs: ChangeSet, opts: { examp
     throw new Error("Cultivator's Adventure is already in here");
   }
   const made: Record<string, AgNote> = {};
-  const add = async (key: string, s: AgSnapshot) => {
+  for (const [key, s] of kitTemplates()) {
     made[key] = await snap.createFromSnapshot(store, s, { folder: folderForTemplate(s.note.name) }, cs);
-  };
-  await add("character", characterTemplate());
-  await add("beast", characterTemplate(true));
-  for (const k of ["Weapon", "Ranged Weapon", "Armor", "Consumable", "Rune", "Container", "Currency", "Ammunition", "Miscellaneous", "Training"] as ItemKind[]) await add(k, itemTemplate(k));
-  await add("wound", woundTemplate());
-  await add("tableToken", tableTokenTemplate());
+  }
   await addExampleTableToken(store, cs);
   await addBlankTableToken(store, cs);
-  await add("table", tableTemplate());
   await addTableSheet(store, cs);
-  await add("trait", traitTemplate());
-  await add("species", speciesTemplate());
-  await add("weaponType", weaponTypeTemplate());
-  await add("ability", abilityTemplate());
-  await add("aspect", aspectTemplate());
-  await add("attackAspect", attackAspectTemplate());
   // Crafting: its item kinds (and a Forge, Alchemist Pot and Runemaking Pen ready to use) and the Blueprint / Recipe /
   // Rune Recipe templates. No items, blueprints or recipes: the GM makes their own from the templates.
   await applyCACrafting(store, cs);
