@@ -10,7 +10,7 @@
 // and edits exactly like any other, and approving is only moving it out. No
 // separate editor, no second idea of what a sheet is.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink, Laptop, Cloud } from "lucide-react";
+import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink, Laptop, Cloud, Download, X } from "lucide-react";
 import { AgPanel } from "./float";
 import { useAg } from "./hooks";
 import { useToast } from "@/hooks/use-toast";
@@ -184,6 +184,118 @@ function BrainPill({ brain, onSwitch }: { brain: Brain; onSwitch: (to: "pc" | "a
   );
 }
 
+/** Which launcher this computer wants, from what the browser will tell us. */
+function thisOs(): "windows" | "mac" | "linux" {
+  const ua = `${navigator.userAgent} ${(navigator as any).platform ?? ""}`.toLowerCase();
+  if (/mac|iphone|ipad/.test(ua)) return "mac";
+  if (/win/.test(ua)) return "windows";
+  return "linux";
+}
+
+/**
+ * How to set up the computer you are reading this on.
+ *
+ * Here rather than in a text file, because the person who needs it is signed
+ * in and looking at this panel, and the two things that used to need typing —
+ * the server's address and where to get the program — are both things this
+ * page already knows. What's left is: click, click, double-click, paste.
+ */
+function SetUpThisPc({ onClose }: { onClose: () => void }) {
+  const os = thisOs();
+  const get = (what: "launcher" | "agent") => `/api/ca/item-smith/agent/download?what=${what}&os=${os}`;
+  const launcher = os === "windows" ? "Arcana AI.cmd" : os === "mac" ? "Arcana AI.command" : "arcana-ai.sh";
+
+  const Step = ({ n, children }: { n: number; children: React.ReactNode }) => (
+    <div className="flex gap-2.5">
+      <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-stone-800 text-[9px] font-semibold text-stone-400">{n}</span>
+      <div className="flex-1 space-y-1">{children}</div>
+    </div>
+  );
+
+  const DlButton = ({ what, label, file }: { what: "launcher" | "agent"; label: string; file: string }) => (
+    <a
+      href={get(what)} download
+      className="inline-flex items-center gap-1.5 rounded border border-stone-700 bg-stone-800 px-2 py-1 text-[11px] text-stone-200 hover:border-stone-500 hover:bg-stone-750"
+      data-testid={`ag-smith-download-${what}`}
+    >
+      <Download className="h-3 w-3" /> {label}
+      <span className="text-[10px] text-stone-500">{file}</span>
+    </a>
+  );
+
+  return (
+    <div className="flex h-full flex-col" data-testid="ag-smith-setup">
+      <div className="flex items-center justify-between border-b border-stone-800 px-3 py-2">
+        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-stone-200">
+          <Laptop className="h-3.5 w-3.5" style={{ color: GILT }} /> Run it on this computer
+        </span>
+        <button onClick={onClose} className="rounded p-0.5 text-stone-500 hover:bg-stone-800 hover:text-stone-300" title="Back to the conversation">
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 text-[11px] text-stone-400 space-y-3">
+        <p className="text-stone-400">
+          Two downloads and one double-click. Have the secret you put in Render ready — it asks for it once and
+          remembers it.
+        </p>
+
+        <Step n={1}>
+          <DlButton what="launcher" label="Download the launcher" file={launcher} />
+        </Step>
+        <Step n={2}>
+          <DlButton what="agent" label="Download the helper" file="arcana-ai.mjs" />
+        </Step>
+        <Step n={3}>
+          <p>
+            Put <b className="text-stone-300">both</b> in the same folder. Your Downloads folder is fine — or your
+            Desktop, if you'd like the launcher there as an on/off switch afterwards.
+          </p>
+        </Step>
+        {os === "windows" ? (
+          <>
+            <Step n={4}>
+              <p>Double-click <b className="text-stone-300">{launcher}</b>.</p>
+              <p className="text-stone-500">
+                Windows will say it protected your PC, because the file came from the internet. Click
+                <b className="text-stone-400"> More info</b>, then <b className="text-stone-400">Run anyway</b>.
+              </p>
+            </Step>
+            <Step n={5}><p>Paste the secret when it asks, and press Enter.</p></Step>
+          </>
+        ) : (
+          <>
+            <Step n={4}>
+              <p>Open Terminal and run this (a downloaded file isn't allowed to run until you say so):</p>
+              <code className="block rounded bg-stone-900 border border-stone-800 px-2 py-1 text-[10px] text-stone-300 select-all">
+                sh ~/Downloads/{launcher.includes(" ") ? `'${launcher}'` : launcher}
+              </code>
+            </Step>
+            <Step n={5}><p>Paste the secret when it asks, and press Enter.</p></Step>
+          </>
+        )}
+
+        <div className="rounded border border-stone-800 bg-stone-900/60 px-2.5 py-2 space-y-1.5">
+          <p className="text-stone-300 font-semibold">That's the whole thing.</p>
+          <p>
+            It copies itself somewhere permanent, starts, and sets itself to start again whenever you log in. No
+            window, nothing to leave open, nothing to turn on tomorrow.
+          </p>
+          <p>
+            Double-click the launcher again any time and it offers to stop it, start it, check it, show the log, or
+            take it off this computer.
+          </p>
+          <p className="text-stone-500">
+            It only ever calls out to your app — nothing listens on this computer, and your router is never touched.
+            It can't reach your campaign either: it answers with words, and the server builds every sheet itself
+            into the review folder.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; onClose: () => void }) {
   const { state, openNote, request } = useAg();
   const { toast } = useToast();
@@ -192,6 +304,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
   const [busy, setBusy] = useState(false);
   const [spend, setSpend] = useState<Spend | null>(null);
   const [brain, setBrain] = useState<Brain | null>(null);
+  const [setUp, setSetUp] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -293,11 +406,23 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
       onClose={onClose} width={520} height={640} testId="ag-item-smith" panelKey="item-smith" padded={false}
       footer={(brain || spend) ? (
         <div className="flex w-full items-center justify-between gap-2">
-          {brain ? <BrainPill brain={brain} onSwitch={switchBrain} /> : <span />}
+          <div className="flex items-center gap-1.5">
+            {brain ? <BrainPill brain={brain} onSwitch={switchBrain} /> : <span />}
+            {brain?.pcSetUp && !brain.pc.awake && !setUp && (
+              <button
+                onClick={() => setSetUp(true)}
+                className="text-[10px] text-stone-500 underline decoration-dotted hover:text-stone-300"
+                data-testid="ag-smith-setup-open"
+              >
+                set up this computer
+              </button>
+            )}
+          </div>
           {spend && brain?.hasApi ? <SpendBar spend={spend} /> : <span />}
         </div>
       ) : undefined}
     >
+      {setUp ? <SetUpThisPc onClose={() => setSetUp(false)} /> : (
       <div className="flex h-full flex-col">
         {/* The conversation */}
         <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5">
@@ -408,6 +533,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
           )}
         </div>
       </div>
+      )}
     </AgPanel>
   );
 }

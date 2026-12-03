@@ -313,18 +313,40 @@ describe("how the routes are wired", () => {
   // Just the two routes the computer uses, and the gate they share.
   const agentRoutes = source.slice(source.indexOf("const agentOnly"), source.indexOf('app.post("/api/ca/item-smith/chat"'));
 
-  it("checks the secret on every route the computer uses, and nothing else", () => {
-    // Exactly two routes, both through the one gate. A third added without
-    // the gate would be an unauthenticated write.
-    const names = Array.from(source.matchAll(/app\.(get|post|put|delete)\("(\/api\/ca\/item-smith\/agent\/[^"]+)"/g));
-    expect(names.map((m) => m[2]).sort()).toEqual([
-      "/api/ca/item-smith/agent/answer",
-      "/api/ca/item-smith/agent/claim",
-    ]);
-    for (const m of names) {
-      const body = source.slice(source.indexOf(m[0]), source.indexOf(m[0]) + 400);
-      expect(body, `${m[2]} should go through agentOnly`).toContain("agentOnly(req, res)");
+  it("gates every route under /agent/, by the secret or by the session", () => {
+    // Named one by one on purpose. A route added here without a gate would be
+    // an unauthenticated write, and the way that happens is somebody adding
+    // one and nobody noticing — so adding one fails this test until it is
+    // listed and its gate is stated.
+    const bySecret = ["/api/ca/item-smith/agent/claim", "/api/ca/item-smith/agent/answer"];
+    const bySession = ["/api/ca/item-smith/agent/download"];
+    const found = Array.from(source.matchAll(/app\.(get|post|put|delete)\("(\/api\/ca\/item-smith\/agent\/[^"]+)"/g));
+    expect(found.map((m) => m[2]).sort()).toEqual([...bySecret, ...bySession].sort());
+
+    for (const m of found) {
+      const at = source.indexOf(m[0]);
+      const head = source.slice(at, at + 500);
+      if (bySecret.includes(m[2])) {
+        expect(head, `${m[2]} should go through agentOnly`).toContain("agentOnly(req, res)");
+        expect(source.slice(at, source.indexOf("\n", at)), `${m[2]} takes no session`).not.toContain("requireAuth");
+      } else {
+        // The two files somebody downloads. Handed over to the signed-in
+        // owner and nobody else; the secret is not a way in here, because the
+        // browser has never been told it.
+        expect(source.slice(at, source.indexOf("\n", at)), `${m[2]} should require a session`).toContain("requireAuth");
+        expect(head, `${m[2]} should be owner-only`).toContain("smithOwner(req)");
+        expect(head, `${m[2]} must not accept the secret instead`).not.toContain("agentOnly");
+      }
     }
+  });
+
+  it("never writes the secret into anything it hands over", () => {
+    // The person already has the secret; the program asks them for it. A
+    // download with it baked in would be the secret sitting in Downloads.
+    const files = readFileSync(new URL("../itemSmithAgentFiles.ts", import.meta.url), "utf8");
+    expect(files).not.toMatch(/agentSecret|ITEM_SMITH_AGENT_SECRET\s*[:=]/);
+    const at = source.indexOf('app.get("/api/ca/item-smith/agent/download"');
+    expect(source.slice(at, at + 1200)).not.toContain("agentSecret");
   });
 
   it("keeps the browser's own routes on the session, not the secret", () => {

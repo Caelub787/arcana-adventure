@@ -33,6 +33,7 @@ import { itemSmith, isSmithOwner, MODEL_FOR_SMITH } from "./itemSmith";
 import * as smithChat from "./itemSmithChat";
 import * as smithBudget from "./itemSmithBudget";
 import * as smithPc from "./itemSmithPc";
+import * as agentFiles from "./itemSmithAgentFiles";
 import * as agSnap from "./agnostic/snapshot";
 import { canViewNote as canViewAgNote, canSeeAction as canSeeAgAction } from "@shared/agnostic/acl";
 import multer from "multer";
@@ -18050,6 +18051,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
         using: smithPc.chooseBrain(prefer, pcState.awake, !!smith.api),
       },
     });
+  });
+
+  /**
+   * The two files that set up the owner's own computer.
+   *
+   * Served from the app, over the session, to the owner only — so getting
+   * them is clicking a button in a page they are already signed into, rather
+   * than cloning a repository onto the machine. The agent goes out with this
+   * server's own address already written into it; the secret never does,
+   * because the person has it and a browser has no business being handed it.
+   */
+  app.get("/api/ca/item-smith/agent/download", requireAuth, async (req, res) => {
+    const smith = await smithOwner(req);
+    if (!smith) return res.status(404).json({ error: "Not found" });
+    const os = agentFiles.osFrom(req.query?.os);
+    const origin = `${req.protocol}://${req.get("host")}`;
+    try {
+      const file = req.query?.what === "launcher"
+        ? agentFiles.launcherFor(os)
+        : { name: "arcana-ai.mjs", type: "text/javascript; charset=utf-8", body: agentFiles.agentSource(origin) };
+      res.setHeader("Content-Type", file.type);
+      res.setHeader("Content-Disposition", `attachment; filename="${file.name}"`);
+      res.setHeader("Cache-Control", "no-store");
+      res.send(file.body);
+    } catch (e: any) {
+      console.error("Item smith: couldn't hand over the agent:", e?.message || e);
+      res.status(500).json({ error: "Couldn't build that download" });
+    }
   });
 
   /** Which brain to use. The owner's own switch, so it is the same in every campaign. */

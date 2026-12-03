@@ -1,155 +1,122 @@
-# Running the item smith on your own PC
+# Running the item smith on your own computer
 
-This makes your PC do the item smith's thinking, using the Claude Code you're
-already signed into there. The API key becomes the backup for when your PC is
-off.
+This makes your own computer do the item smith's thinking, using the Claude
+Code you're already signed into there. The API key becomes the backup for when
+that computer is off.
 
-It works from any device. Your phone doesn't talk to your PC: it asks the
-server, and the server asks your PC. So if your PC is on, your phone uses it.
+It works from any device. Your phone doesn't talk to your computer: it asks the
+server, and the server asks your computer. So if the computer is on, your phone
+uses it.
 
-## What you need
+**You do not need this file.** The app walks you through it: open the item
+smith, click **set up this computer** at the bottom, and follow the five steps.
+This is the same thing written down, plus the parts that only matter when
+something goes wrong.
 
-- Claude Code installed on the PC and signed in.
-- Node 18 or newer. If Claude Code works, you have this.
-- The PC left on, with this running in a window.
-
-## Step 1 — make a secret
-
-Any long random string. In PowerShell:
-
-```powershell
--join ((48..57) + (97..122) | Get-Random -Count 48 | % {[char]$_})
-```
-
-Or on Mac/Linux:
-
-```bash
-openssl rand -hex 24
-```
-
-Copy it. You'll paste it in two places and nowhere else. Don't put it in chat,
-don't put it in a file in the repo.
-
-## Step 2 — set it on the server
+## Once, on the server
 
 In Render, open the Arcana service, go to **Environment**, and add:
 
 | Key | Value |
 | --- | --- |
-| `ITEM_SMITH_AGENT_SECRET` | the secret from step 1 |
+| `ITEM_SMITH_AGENT_SECRET` | any long random string (48 characters or so) |
 
-Save. Render redeploys on its own.
+Save. Render redeploys itself. Keep a copy of the string: you paste it into
+your computer once and never again.
 
-Two things worth knowing:
+`ANTHROPIC_API_KEY` can stay exactly as it is — that's the backup now. You can
+delete it if you'd rather have no API path at all; the smith still works, it
+just has nothing to fall back on when the computer is off.
 
-- `ANTHROPIC_API_KEY` can stay exactly as it is. That's the backup now.
-- You can also delete it if you'd rather have no API path at all. The smith
-  still works, it just has nothing to fall back on when the PC is off.
+## Then, on the computer
 
-## Step 3 — get the agent onto your PC
+In the app: item smith → **set up this computer** → two download buttons →
+double-click the launcher → paste the secret.
 
-If you have the repo cloned on that PC, it's already there, in
-`tools/item-smith-agent`. Pull first.
+The launcher is `Arcana AI.cmd` on Windows, `Arcana AI.command` on a Mac. Both
+downloads have to end up in the same folder; Downloads is fine, or your Desktop
+if you'd like the launcher there afterwards as an on/off switch.
 
-If not, make a folder anywhere (say `C:\arcana-smith`) and copy two files into
-it from the repo: `agent.mjs` and this README.
+Windows will say it protected your PC, because the file came from the internet.
+Click **More info**, then **Run anyway**.
 
-## Step 4 — point it at your server
+On a Mac or Linux a downloaded file isn't allowed to run until you say so, so
+open Terminal and run `sh ~/Downloads/'Arcana AI.command'` instead of
+double-clicking.
 
-In that same folder, make a file called **`config.json`**:
+That's everything. It then does the rest itself:
 
-```json
-{
-  "url": "https://your-app.onrender.com",
-  "secret": "the secret from step 1"
-}
-```
+- copies itself to a permanent folder, so you can empty Downloads
+- writes its own settings, including your server's address
+- sets itself to start whenever you log in
+- starts, with no window
 
-Use your real Render URL — the one you open the app at. It must be `https`.
+It needs Node.js. If Claude Code was installed with npm you already have it;
+if not, the launcher says so and points you at nodejs.org.
 
-## Step 5 — check it
+## Afterwards
 
-Open a terminal in that folder and run:
+Double-click the launcher again any time and it offers to:
 
-```
-node agent.mjs --check
-```
+1. start it
+2. stop it
+3. check everything and show the last of the log
+4. set it up again, with a new secret or address
+5. take it off the computer entirely
 
-It tells you four things: that it can run `claude`, that `claude` is signed in
-and with what, and that it can reach your server. If any of those is wrong it
-says which and what to do. Nothing else happens with `--check`.
+Keeping the launcher on your Desktop gives you that menu whenever you want it.
+You never have to use it for the normal case.
 
-If it says Claude Code is using an API key rather than your subscription,
-that's `ANTHROPIC_API_KEY` set on your PC. Unset it for that terminal and run
-again, or it'll bill tokens instead of using your plan.
+## Where it puts itself
 
-## Step 6 — run it
+| | |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\Arcana AI` |
+| Mac | `~/Library/Application Support/Arcana AI` |
+| Linux | `~/.local/share/arcana-ai` |
 
-```
-node agent.mjs
-```
+The log is `log.txt` in that folder, trimmed when it gets past a megabyte.
 
-That's it. Leave the window open. It prints a line whenever it does something.
+What starts it at log in:
 
-Open the item smith in the app and the bottom left of the panel now says **On
-your PC**, in green, with "free" next to it. Ask it for something and watch
-the line appear in the terminal.
+| | |
+| --- | --- |
+| Windows | `Arcana AI.vbs` in your Startup folder (`Win+R`, then `shell:startup`) |
+| Mac | `~/Library/LaunchAgents/com.arcana.item-smith.plist` |
+| Linux | a systemd user service, `arcana-item-smith` |
 
-Close the window and the panel goes back to saying **On the API** within about
-a minute.
-
-## Keeping it running without a window
-
-Optional, and only worth it once you're happy it works.
-
-**Windows, the simple way.** Make a file `smith.cmd` in the folder:
-
-```
-@echo off
-cd /d "%~dp0"
-node agent.mjs
-```
-
-Press `Win+R`, type `shell:startup`, and put a shortcut to `smith.cmd` in the
-folder that opens. It starts when you log in.
-
-**Windows, no window at all.** Install `pm2` once (`npm i -g pm2`), then:
-
-```
-pm2 start agent.mjs --name arcana-smith
-pm2 save
-pm2 startup
-```
-
-**Mac.** Same `pm2` commands work.
+On Windows it restarts itself if it ever stops. On a Mac and on Linux the
+operating system does that.
 
 ## The switch in the app
 
-The pill at the bottom left of the item smith panel is a button. Clicking it
-switches which one is preferred, and it only does anything when both are set
-up. It's your switch, not the campaign's, so it reads the same everywhere you
-sign in.
+The pill at the bottom left of the item smith panel says which one is
+answering: **On your PC** in green, or **On the API**. It's a button, and
+clicking it switches which one is preferred — but only when both are set up.
 
-You don't need to touch it for the normal case. "Your PC when it's on, the API
-when it isn't" is what it does by default, and even when it's set to prefer the
-API it'll still use your PC rather than fail if there's no key.
+You don't need to touch it. "Your computer when it's on, the API when it isn't"
+is what it does by default, and even when it's set to prefer the API it'll
+still use your computer rather than fail if there's no key.
 
-## When your PC is off
+## When the computer is off
 
-The app notices within about 45 seconds and uses the API. If your PC drops out
-mid question, the server waits a few seconds and then asks the API instead, and
+The app notices within about 45 seconds and uses the API. If the computer drops
+out mid question, the server waits a few seconds and asks the API instead, and
 the answer says so in small amber text underneath. You never get a spinner that
 doesn't end.
 
-## What your PC is trusted with
+A question answered on your own computer costs nothing and isn't written to the
+API ledger, so the monthly cap doesn't apply to it.
+
+## What the computer is trusted with
 
 Worth being clear about, because this is the part that matters.
 
-The agent only ever makes outbound requests. Nothing listens on your PC, no
-port is opened, your router is never touched.
+It only ever makes outbound requests. Nothing listens on your computer, no port
+is opened, your router is never touched.
 
-Your PC never touches the campaign. It's handed a block of text and asked what
-it thinks; it answers with text and a list of sheets. The server builds every
+It never touches your campaign. It's handed a block of text and asked what it
+thinks; it answers with text and a list of sheets. The server builds every
 sheet itself, from a real template, into the review folder. So the worst a bad
 or tampered-with answer can do is put a wrong sheet in Waiting, which is what
 Waiting is for.
@@ -161,41 +128,52 @@ one that can ask any. Someone who stole the secret could read what you're
 asking the smith to build and answer it badly. They could not sign in as you,
 read your campaign, or reach anyone else's.
 
+It also removes `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` from what it
+hands to `claude`. `claude -p` prefers an API key over your subscription login
+whenever one is set, which is the opposite of the point. If you have a key set
+on that machine for something else, it stays set for everything else.
+
 ## When something's wrong
+
+Option **3** in the menu checks all of it and shows the end of the log. Start
+there. Otherwise:
 
 **"The server says no."** The secret doesn't match. Check for a stray space at
 either end, and that Render finished redeploying after you saved it.
 
-**"Can't run claude."** Either it isn't installed, or it isn't on the PATH that
-this terminal sees. Find it (`where claude` on Windows, `which claude`
-elsewhere) and add `"claudeBin": "C:\\full\\path\\to\\claude.cmd"` to
-`config.json`.
+**"Can't run claude."** Either it isn't installed, or it isn't on the PATH this
+program sees. Find it (`where claude` on Windows, `which claude` elsewhere) and
+add `"claudeBin": "C:\\full\\path\\to\\claude.cmd"` to `config.json` in the
+folder above.
 
-**"Claude Code isn't logged in."** Run `claude auth login` in that terminal.
+**"Claude Code isn't signed in."** Run `claude auth login` on that computer.
 
-**The panel still says On the API.** The agent window has to be open and
-showing "Waiting for work". If it is, give it a minute. If it still doesn't,
-run `node agent.mjs --check` and read what it says.
+**It warns about an API key.** `ANTHROPIC_API_KEY` is set on that computer, so
+Claude Code bills tokens instead of using your plan. Unset it.
 
-**It answers, but says it couldn't read the answer.** The model replied with
-something other than the JSON it was asked for. It's handled: the API picks the
-question up. If it happens every time, add `"model": "claude-opus-5-5"` to
-`config.json` and try again.
+**The panel still says On the API.** Double-click the launcher and pick 3.
 
-## All the settings
+**It answers, but the app says it couldn't read the answer.** The model replied
+with something other than the JSON it was asked for. It's handled — the API
+picks the question up — but if it happens every time, add
+`"model": "claude-opus-5-5"` to `config.json` and restart it with option 1.
 
-Only `url` and `secret` are needed.
+## Every setting
+
+Only `url` and `secret` are needed, and setup writes both.
 
 | Key | What it does |
 | --- | --- |
 | `url` | Your Arcana server. Must be https. |
 | `secret` | Same value as `ITEM_SMITH_AGENT_SECRET` on the server. |
-| `claudeBin` | Full path to `claude`, if it isn't on your PATH. |
+| `claudeBin` | Full path to `claude`, if it isn't on the PATH. |
 | `model` | A model to pass to `claude`. Leave it out to use your default. |
 | `thinkMs` | How long one question may take, in milliseconds. 180000 by default. |
 
-Each one can also be an environment variable instead: `ARCANA_URL`,
+Each can be an environment variable instead: `ARCANA_URL`,
 `ITEM_SMITH_AGENT_SECRET`, `CLAUDE_BIN`, `ITEM_SMITH_PC_MODEL`.
 
-Flags: `--check` runs the checks and stops. `--once` handles one question and
-stops, which is handy for testing.
+Flags, if you ever run it from a terminal: `--setup` forces the first-run
+questions, `--check` runs the checks and stops, `--once` handles one question
+and stops, `--service` is the mode the operating system starts it in, and
+`--uninstall` takes it off.

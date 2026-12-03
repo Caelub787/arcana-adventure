@@ -17,10 +17,18 @@
  * template, into the review folder. So the worst a bad answer can do is put a
  * wrong sheet in Waiting, which is what Waiting is for.
  *
- * Setting it up
- * -------------
- * See README.md next to this file. Two things in a config file, one command to
- * run, and you're done.
+ * How you are meant to meet it
+ * ----------------------------
+ * Downloaded from the app and double-clicked. On the first run it asks for
+ * one thing — the secret — and does the rest itself: copies itself somewhere
+ * permanent, writes its own settings, sets itself to start when you log in,
+ * and starts. Double-click it again later and it offers to stop, restart or
+ * remove itself.
+ *
+ * That is deliberate. Every step this program can do for somebody is a step
+ * they can't get wrong, and "edit this JSON file, then open a terminal in
+ * that folder" is three chances to get something wrong before anything works
+ * at all.
  *
  * Why it strips two environment variables
  * ---------------------------------------
@@ -31,48 +39,133 @@
  * set for everything else; it just doesn't reach here.
  */
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import {
+  readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, unlinkSync,
+  statSync, openSync, closeSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { homedir } from "node:os";
+import { createInterface } from "node:readline";
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const WORK = join(HERE, ".work");
-const VERSION = "1.0";
-
-// --- what to talk to ------------------------------------------------------------
+const SELF = fileURLToPath(import.meta.url);
+const HERE = dirname(SELF);
+const VERSION = "1.1";
 
 /**
- * Settings, from the config file next to this script or from the environment.
+ * Your server's address, written in by the app when you downloaded this.
  *
- * The file is the documented way because a secret on a command line shows up
- * in the list of running processes, where anything on the machine can read it.
+ * So there is nothing to type. A copy taken from the repository instead has
+ * this empty and asks for the address as well as the secret.
  */
-function settings() {
-  let file = {};
-  const path = join(HERE, "config.json");
-  if (existsSync(path)) {
-    try { file = JSON.parse(readFileSync(path, "utf8")); }
-    catch (e) { die(`config.json isn't valid JSON: ${e.message}`); }
+const BAKED_URL = "";
+
+const win = process.platform === "win32";
+const mac = process.platform === "darwin";
+
+// --- where it lives once it is set up -------------------------------------------
+
+/**
+ * The folder it installs itself into.
+ *
+ * It copies itself out of Downloads on purpose: a program that starts with
+ * your computer should not live somewhere people empty out, and "don't delete
+ * that folder" is a worse instruction than not needing one.
+ */
+function homeFolder() {
+  if (win) return join(process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"), "Arcana AI");
+  if (mac) return join(homedir(), "Library", "Application Support", "Arcana AI");
+  return join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "arcana-ai");
+}
+
+const HOME = homeFolder();
+const installedScript = () => join(HOME, "arcana-ai.mjs");
+const configPath = (folder) => join(folder, "config.json");
+const logPath = () => join(HOME, "log.txt");
+/** True when this copy is the installed one rather than the downloaded one. */
+const isInstalled = () => resolve(SELF) === resolve(installedScript());
+
+// --- saying things --------------------------------------------------------------
+
+const say = (msg = "") => console.log(msg ? `  ${msg}` : "");
+const stamp = () => `  ${new Date().toLocaleTimeString()}  `;
+const log = (msg) => console.log(`${stamp()}${msg}`);
+const die = (msg) => { console.error(`\n  ${msg}\n`); void hold(1); };
+
+/**
+ * Asking questions, one at a time, whether somebody is typing or piping.
+ *
+ * Not readline's own `question`, and not one interface per question. Readline
+ * hands over each line as it arrives rather than keeping it for a question
+ * asked later, and when the input is a pipe the whole lot arrives before the
+ * second question is asked — so the second answer is dropped on the floor,
+ * the interface closes, and the program quietly stops halfway through setting
+ * itself up with no error at all. Lines are queued here instead, so an answer
+ * that arrived early is still there when it is wanted.
+ */
+const typed = [];
+let waitingFor = null;
+let noMore = false;
+
+function listen() {
+  const rl = createInterface({ input: process.stdin });
+  rl.on("line", (line) => {
+    if (waitingFor) { const give = waitingFor; waitingFor = null; give(line); }
+    else typed.push(line);
+  });
+  rl.on("close", () => {
+    noMore = true;
+    if (waitingFor) { const give = waitingFor; waitingFor = null; give(null); }
+  });
+  return rl;
+}
+let listening = null;
+const listenOnce = () => (listening ??= listen());
+
+function prompt(question) {
+  listenOnce();
+  process.stdout.write(`  ${question} `);
+  if (typed.length) return Promise.resolve(String(typed.shift()).trim());
+  if (noMore) return Promise.resolve("");
+  return new Promise((res) => { waitingFor = (line) => res(line === null ? "" : String(line).trim()); });
+}
+
+/**
+ * Stop, but let somebody read the screen first.
+ *
+ * A window opened by double-clicking closes the instant the program ends, so
+ * without this every error message is a window that flashes and vanishes.
+ * Nothing to wait for when there is nobody there to press a key.
+ */
+async function hold(code) {
+  if (!process.argv.includes("--service") && !noMore) {
+    say("Press Enter to close.");
+    await prompt("");
   }
-  const url = String(file.url || process.env.ARCANA_URL || "").trim().replace(/\/+$/, "");
+  process.exit(code);
+}
+
+// --- settings -------------------------------------------------------------------
+
+/** What it needs to work, from its own folder. Null when it hasn't been set up. */
+function settingsIn(folder) {
+  const path = configPath(folder);
+  if (!existsSync(path)) return null;
+  let file;
+  try { file = JSON.parse(readFileSync(path, "utf8")); }
+  catch { return null; }
+  const url = String(file.url || BAKED_URL || process.env.ARCANA_URL || "").trim().replace(/\/+$/, "");
   const secret = String(file.secret || process.env.ITEM_SMITH_AGENT_SECRET || "").trim();
-  if (!url) die("No server address. Put {\"url\": \"https://your-app.onrender.com\", \"secret\": \"...\"} in config.json next to this file.");
-  if (!/^https:\/\//i.test(url) && !/^http:\/\/localhost/i.test(url)) {
-    die(`The address must start with https:// (got "${url}"). Plain http would send your secret in the clear.`);
-  }
-  if (!secret) die("No secret. Put the same value you set for ITEM_SMITH_AGENT_SECRET on the server into config.json.");
+  if (!url || !secret) return null;
   return {
     url, secret,
     claudeBin: String(file.claudeBin || process.env.CLAUDE_BIN || "claude"),
     model: String(file.model || process.env.ITEM_SMITH_PC_MODEL || "").trim(),
-    /** How long one question may take before it is given up on. Under the server's own limit. */
     thinkMs: Number(file.thinkMs) > 0 ? Number(file.thinkMs) : 180_000,
   };
 }
 
-const die = (msg) => { console.error(`\n  ${msg}\n`); process.exit(1); };
-const now = () => new Date().toLocaleTimeString();
-const say = (msg) => console.log(`  ${now()}  ${msg}`);
+const httpsOk = (url) => /^https:\/\//i.test(url) || /^http:\/\/localhost/i.test(url);
 
 // --- running claude -------------------------------------------------------------
 
@@ -83,18 +176,18 @@ const say = (msg) => console.log(`  ${now()}  ${msg}`);
  * quoting is this program's job. Everything else runs the command directly,
  * where it isn't.
  */
-const win = process.platform === "win32";
 const quoted = (arg) => `"${String(arg).replace(/"/g, '""')}"`;
 
 /** Flags that aren't on every version of the CLI, dropped if it says it doesn't know one. */
 const NICE_TO_HAVE = ["--tools", "", "--disallowedTools", "mcp__*", "--strict-mcp-config", "--max-turns", "1"];
 
 function runClaude(cfg, system, ask, { minimal = false } = {}) {
-  mkdirSync(WORK, { recursive: true });
+  const work = join(HOME, ".work");
+  mkdirSync(work, { recursive: true });
   // Written as a file and passed by a relative name: the knowledge block is
   // thousands of words (too long for a command line on Windows) and a
   // relative name sidesteps every question about spaces in the path.
-  writeFileSync(join(WORK, "system.txt"), system, "utf8");
+  writeFileSync(join(work, "system.txt"), system, "utf8");
 
   const args = ["-p", "--output-format", "json", "--system-prompt-file", "system.txt"];
   if (!minimal) args.push(...NICE_TO_HAVE);
@@ -108,8 +201,8 @@ function runClaude(cfg, system, ask, { minimal = false } = {}) {
   delete env.ANTHROPIC_BASE_URL;
 
   const child = win
-    ? spawn([cfg.claudeBin, ...args].map(quoted).join(" "), { cwd: WORK, env, shell: true })
-    : spawn(cfg.claudeBin, args, { cwd: WORK, env });
+    ? spawn([cfg.claudeBin, ...args].map(quoted).join(" "), { cwd: work, env, shell: true, windowsHide: true })
+    : spawn(cfg.claudeBin, args, { cwd: work, env });
 
   return new Promise((resolve) => {
     let out = "", err = "", killed = false;
@@ -175,23 +268,22 @@ export function jsonIn(text) {
 // --- talking to the server ------------------------------------------------------
 
 async function post(cfg, path, body, timeoutMs) {
-  const stop = AbortSignal.timeout(timeoutMs);
   const res = await fetch(`${cfg.url}${path}`, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${cfg.secret}` },
     body: JSON.stringify(body),
-    signal: stop,
+    signal: AbortSignal.timeout(timeoutMs),
   });
-  if (res.status === 404) throw new Error("the server says no (check the secret matches, and that ITEM_SMITH_AGENT_SECRET is set there)");
+  if (res.status === 404) throw new Error("the server says no — check the secret matches the one in Render, and that Render finished redeploying");
   if (!res.ok) throw new Error(`the server answered ${res.status}`);
   return res.json();
 }
 
-// --- preflight ------------------------------------------------------------------
+// --- running other programs -----------------------------------------------------
 
 function runPlain(bin, args) {
   const child = win
-    ? spawn([bin, ...args].map(quoted).join(" "), { shell: true })
+    ? spawn([bin, ...args].map(quoted).join(" "), { shell: true, windowsHide: true })
     : spawn(bin, args);
   return new Promise((resolve) => {
     let out = "", err = "";
@@ -202,41 +294,336 @@ function runPlain(bin, args) {
   });
 }
 
-async function check(cfg) {
-  console.log("");
-  const v = await runPlain(cfg.claudeBin, ["--version"]);
-  if (v.code !== 0) die(`Can't run "${cfg.claudeBin}". Install Claude Code first, or set "claudeBin" in config.json to its full path.\n  (${v.err || v.out})`);
-  say(`Claude Code: ${v.out.split("\n")[0]}`);
+// --- the checks -----------------------------------------------------------------
 
-  const a = await runPlain(cfg.claudeBin, ["auth", "status"]);
-  const method = (jsonIn(a.out) || {}).authMethod || "";
-  if (a.code !== 0) {
-    die(`Claude Code isn't logged in on this machine. Run:\n\n      ${cfg.claudeBin} auth login\n\n  then start this again.`);
-  }
-  if (method === "api_key" || method === "api_key_helper") {
-    say(`WARNING: Claude Code here is using an API key (${method}), not your subscription.`);
-    say("         That means this will bill tokens. Unset ANTHROPIC_API_KEY to use the login.");
+/** Each thing that has to be true, and what to do when it isn't. */
+async function checks(cfg) {
+  const found = [];
+
+  const v = await runPlain(cfg.claudeBin, ["--version"]);
+  if (v.code !== 0) {
+    found.push({ ok: false, what: "Claude Code", why: `can't run "${cfg.claudeBin}" on this computer`,
+      fix: 'Install Claude Code, or add "claudeBin": "C:\\\\full\\\\path\\\\to\\\\claude.cmd" to config.json.' });
   } else {
-    say(`Signed in as: ${method || "a stored login"}`);
+    found.push({ ok: true, what: "Claude Code", why: v.out.split("\n")[0] });
+    const a = await runPlain(cfg.claudeBin, ["auth", "status"]);
+    const how = (jsonIn(a.out) || {}).authMethod || "";
+    if (a.code !== 0) {
+      found.push({ ok: false, what: "Signed in", why: "Claude Code isn't signed in here",
+        fix: `Run this, then try again:   ${cfg.claudeBin} auth login` });
+    } else if (how === "api_key" || how === "api_key_helper") {
+      found.push({ ok: true, warn: true, what: "Signed in", why: `with an API key (${how}), not your subscription`,
+        fix: "That bills tokens. Unset ANTHROPIC_API_KEY on this computer to use your plan instead." });
+    } else {
+      found.push({ ok: true, what: "Signed in", why: how === "claude.ai" ? "with your Claude subscription" : how || "with a stored login" });
+    }
   }
 
   try {
     await post(cfg, "/api/ca/item-smith/agent/claim", { waitMs: 0, version: VERSION }, 20_000);
-    say(`Reached ${cfg.url}`);
+    found.push({ ok: true, what: "Your server", why: cfg.url });
   } catch (e) {
-    die(`Couldn't reach your server: ${e.message}`);
+    found.push({ ok: false, what: "Your server", why: e.message, fix: "Check the address and the secret." });
   }
-  console.log("");
+  return found;
+}
+
+function showChecks(found) {
+  for (const c of found) {
+    say(`${c.ok ? (c.warn ? "!" : "OK") : "XX"}  ${c.what}: ${c.why}`);
+    if (c.fix && (!c.ok || c.warn)) say(`      ${c.fix}`);
+  }
+  return found.every((c) => c.ok);
+}
+
+// --- starting with the computer -------------------------------------------------
+
+/**
+ * Where the operating system keeps "run this when I log in".
+ *
+ * All three are a file in a folder, which is why this is done by writing one
+ * rather than by shelling out to a tool that might not be there.
+ */
+function autostart() {
+  if (win) {
+    const dir = join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"),
+      "Microsoft", "Windows", "Start Menu", "Programs", "Startup");
+    return { kind: "windows", dir, path: join(dir, "Arcana AI.vbs") };
+  }
+  if (mac) {
+    const dir = join(homedir(), "Library", "LaunchAgents");
+    return { kind: "mac", dir, path: join(dir, "com.arcana.item-smith.plist") };
+  }
+  const dir = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "systemd", "user");
+  return { kind: "linux", dir, path: join(dir, "arcana-item-smith.service") };
+}
+
+export const autostartInstalled = () => existsSync(autostart().path);
+
+/**
+ * The little script Windows runs at login.
+ *
+ * A .vbs rather than a shortcut, because writing a .lnk by hand needs a
+ * library and this needs none; and it is the only way to start something with
+ * no window at all, which is the point — nobody wants a black box sat on their
+ * desktop for the rest of the day.
+ *
+ * It calls a .cmd rather than node directly so the loop and the log
+ * redirection live in a file that is easy to read and easy to fix by hand.
+ */
+function writeWindowsAutostart() {
+  const runner = join(HOME, "run-hidden.cmd");
+  writeFileSync(runner,
+    "@echo off\r\n" +
+    "rem Started by \"Arcana AI.vbs\" in your Startup folder. Restarts itself if it ever stops.\r\n" +
+    "cd /d \"%~dp0\"\r\n" +
+    ":loop\r\n" +
+    `"${process.execPath}" "${installedScript()}" --service >> "${logPath()}" 2>&1\r\n` +
+    "timeout /t 15 /nobreak >nul\r\n" +
+    "goto loop\r\n", "utf8");
+  const a = autostart();
+  mkdirSync(a.dir, { recursive: true });
+  // In VBScript a doubled quote is an escaped quote, so this passes the path
+  // as one quoted argument and spaces in it are fine. The 0 is "no window".
+  writeFileSync(a.path, `CreateObject("WScript.Shell").Run """${runner}""", 0, False\r\n`, "utf8");
+  return a.path;
+}
+
+function writeMacAutostart() {
+  const a = autostart();
+  mkdirSync(a.dir, { recursive: true });
+  writeFileSync(a.path, `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.arcana.item-smith</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>${process.execPath}</string>
+    <string>${installedScript()}</string>
+    <string>--service</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>${logPath()}</string>
+  <key>StandardErrorPath</key><string>${logPath()}</string>
+</dict>
+</plist>
+`, "utf8");
+  return a.path;
+}
+
+function writeLinuxAutostart() {
+  const a = autostart();
+  mkdirSync(a.dir, { recursive: true });
+  writeFileSync(a.path, `[Unit]
+Description=Arcana item smith, thinking on this computer
+
+[Service]
+ExecStart=${process.execPath} ${installedScript()} --service
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=default.target
+`, "utf8");
+  return a.path;
+}
+
+async function installAutostart() {
+  const a = autostart();
+  if (a.kind === "windows") return writeWindowsAutostart();
+  if (a.kind === "mac") {
+    writeMacAutostart();
+    // Unloaded first so a second setup replaces the old one rather than
+    // failing with "already loaded".
+    await runPlain("launchctl", ["unload", a.path]);
+    const r = await runPlain("launchctl", ["load", "-w", a.path]);
+    if (r.code !== 0) say(`(couldn't register it with launchctl: ${r.err || r.out})`);
+    return a.path;
+  }
+  writeLinuxAutostart();
+  await runPlain("systemctl", ["--user", "daemon-reload"]);
+  const r = await runPlain("systemctl", ["--user", "enable", "--now", "arcana-item-smith.service"]);
+  if (r.code !== 0) say(`(couldn't register it with systemd: ${r.err || r.out})`);
+  return a.path;
+}
+
+async function removeAutostart() {
+  const a = autostart();
+  if (a.kind === "mac" && existsSync(a.path)) await runPlain("launchctl", ["unload", "-w", a.path]);
+  if (a.kind === "linux" && existsSync(a.path)) await runPlain("systemctl", ["--user", "disable", "--now", "arcana-item-smith.service"]);
+  if (existsSync(a.path)) unlinkSync(a.path);
+  if (a.kind === "linux") await runPlain("systemctl", ["--user", "daemon-reload"]);
+}
+
+// --- starting and stopping it now ------------------------------------------------
+
+const pidPath = () => join(HOME, "running.pid");
+
+export function alive(pid) {
+  if (!pid) return false;
+  // Signal 0 asks the question without sending anything.
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+function runningPid() {
+  try {
+    const pid = Number(readFileSync(pidPath(), "utf8").trim());
+    return alive(pid) ? pid : 0;
+  } catch { return 0; }
+}
+
+/** Start the loop in the background, with no window, writing to the log. */
+function startNow() {
+  mkdirSync(HOME, { recursive: true });
+  trimLog();
+  const fd = openSync(logPath(), "a");
+  const child = spawn(process.execPath, [installedScript(), "--service"], {
+    cwd: HOME, detached: true, windowsHide: true, stdio: ["ignore", fd, fd],
+  });
+  child.unref();
+  closeSync(fd);
+  writeFileSync(pidPath(), String(child.pid), "utf8");
+  return child.pid;
+}
+
+function stopNow() {
+  const pid = runningPid();
+  if (!pid) return false;
+  try { process.kill(pid); } catch { /* already gone */ }
+  try { unlinkSync(pidPath()); } catch { /* nothing to remove */ }
+  return true;
+}
+
+/** Keep the log from growing forever on a machine that is never turned off. */
+function trimLog() {
+  try {
+    if (statSync(logPath()).size > 1_000_000) {
+      const text = readFileSync(logPath(), "utf8");
+      writeFileSync(logPath(), text.slice(-200_000), "utf8");
+    }
+  } catch { /* no log yet */ }
+}
+
+// --- the first run --------------------------------------------------------------
+
+async function firstRun() {
+  say();
+  say("Arcana item smith — setting up this computer.");
+  say();
+  say("This asks you one thing, then does the rest itself: it copies itself");
+  say("somewhere permanent, starts, and sets itself to start when you log in.");
+  say();
+
+  let url = BAKED_URL;
+  if (!url) {
+    url = (await prompt("Your Arcana address (https://...):")).replace(/\/+$/, "");
+    if (!httpsOk(url)) return die("That needs to start with https://. Plain http would send your secret in the clear.");
+  } else {
+    say(`Your Arcana: ${url}`);
+  }
+
+  const secret = await prompt("Paste the secret you put in Render:");
+  if (!secret) return die("Nothing pasted, so nothing to do. Run it again when you have the secret.");
+
+  // CLAUDE_BIN is honoured here too, for a machine where `claude` isn't on
+  // the PATH this program inherits.
+  const cfg = { url, secret, claudeBin: String(process.env.CLAUDE_BIN || "claude"), model: "", thinkMs: 180_000 };
+  say();
+  say("Checking...");
+  say();
+  if (!showChecks(await checks(cfg))) {
+    say();
+    return die("Fix whichever line says XX above, then double-click this again. Nothing was changed.");
+  }
+
+  say();
+  mkdirSync(HOME, { recursive: true });
+  if (!isInstalled()) copyFileSync(SELF, installedScript());
+  writeFileSync(configPath(HOME), JSON.stringify(
+    cfg.claudeBin === "claude" ? { url, secret } : { url, secret, claudeBin: cfg.claudeBin },
+    null, 2), "utf8");
+  say(`Installed to: ${HOME}`);
+
+  const where = await installAutostart();
+  say(`Starts when you log in: ${where}`);
+
+  stopNow();
+  const pid = startNow();
+  say(`Running now (process ${pid}). No window — it's in the background.`);
+  say();
+  say("Open the item smith in Arcana and the bottom left should say \"On your PC\"");
+  say("in green within a few seconds.");
+  say();
+  say("You can delete the two files you downloaded. This is set up now.");
+  say("To change anything later, download it again and double-click it.");
+  hold(0);
+}
+
+// --- running it again later ------------------------------------------------------
+
+async function menu() {
+  const cfg = settingsIn(HOME);
+  const pid = runningPid();
+  say();
+  say("Arcana item smith — already set up on this computer.");
+  say();
+  say(`Installed:    ${HOME}`);
+  say(`Your Arcana:  ${cfg?.url ?? "(unreadable — choose 4 to set it up again)"}`);
+  say(`Right now:    ${pid ? `running (process ${pid})` : "not running"}`);
+  say(`At log in:    ${autostartInstalled() ? "yes, starts automatically" : "no"}`);
+  say();
+  say("  1  Start it");
+  say("  2  Stop it");
+  say("  3  Check everything, and show the last of the log");
+  say("  4  Set it up again (new secret or address)");
+  say("  5  Remove it from this computer");
+  say("  6  Nothing, close this");
+  say();
+  const pick = await prompt("Which? (1-6)");
+  say();
+
+  if (pick === "1") {
+    if (!cfg) return die("It isn't set up properly. Choose 4 instead.");
+    stopNow();
+    say(`Started (process ${startNow()}).`);
+    return hold(0);
+  }
+  if (pick === "2") {
+    say(stopNow() ? "Stopped. It'll start again when you next log in, unless you remove it." : "It wasn't running.");
+    return hold(0);
+  }
+  if (pick === "3") {
+    if (!cfg) return die("It isn't set up properly. Choose 4 instead.");
+    showChecks(await checks(cfg));
+    say();
+    say("The last of the log:");
+    try { for (const line of readFileSync(logPath(), "utf8").trim().split("\n").slice(-15)) say(`  ${line}`); }
+    catch { say("  (nothing in it yet)"); }
+    return hold(0);
+  }
+  if (pick === "4") return firstRun();
+  if (pick === "5") {
+    stopNow();
+    await removeAutostart();
+    try { unlinkSync(configPath(HOME)); } catch { /* already gone */ }
+    say("Removed. It won't start again.");
+    say(`The folder is still at ${HOME} if you want the log; it's safe to delete.`);
+    say("Arcana will use the API from now on.");
+    return hold(0);
+  }
+  hold(0);
 }
 
 // --- the loop -------------------------------------------------------------------
 
 async function handle(cfg, job) {
-  say(`Thinking...`);
+  log("Thinking...");
   const started = Date.now();
   let run = await runClaude(cfg, job.system, job.ask);
   if (!run.ok && unknownFlag(run.err)) {
-    say("Your Claude Code doesn't know one of the optional flags; trying again without them.");
+    log("Your Claude Code doesn't know one of the optional flags; trying again without them.");
     run = await runClaude(cfg, job.system, job.ask, { minimal: true });
   }
 
@@ -246,7 +633,7 @@ async function handle(cfg, job) {
 
   if (answer && (typeof answer.reply === "string" || Array.isArray(answer.make))) {
     const made = Array.isArray(answer.make) ? answer.make.length : 0;
-    say(`Answered in ${secs}s${made ? ` (${made} sheet${made === 1 ? "" : "s"})` : ""}`);
+    log(`Answered in ${secs}s${made ? ` (${made} sheet${made === 1 ? "" : "s"})` : ""}`);
     await post(cfg, "/api/ca/item-smith/agent/answer", { id: job.id, answer, version: VERSION }, 30_000);
     return;
   }
@@ -254,38 +641,65 @@ async function handle(cfg, job) {
   // Nothing usable. Say why on the server side too, so the app can fall back
   // to the API rather than leaving somebody watching a spinner.
   const why = run.err || (text ? `couldn't read the answer: ${text.slice(0, 200)}` : "said nothing");
-  say(`Couldn't answer (${secs}s): ${why}`);
+  log(`Couldn't answer (${secs}s): ${why}`);
   await post(cfg, "/api/ca/item-smith/agent/answer", { id: job.id, error: why, version: VERSION }, 30_000);
 }
 
-async function main() {
-  const cfg = settings();
-  const once = process.argv.includes("--once");
-  const checkOnly = process.argv.includes("--check");
-
-  console.log(`\n  Arcana item smith, running on this computer.`);
-  await check(cfg);
-  if (checkOnly) { say("All good. Start it for real without --check."); return; }
-  say(`Waiting for work. Leave this window open. Ctrl+C to stop.`);
-
+async function loop(cfg, { once = false } = {}) {
+  log(`Connected to ${cfg.url}. Waiting for work.`);
   let quietFor = 0;
   for (;;) {
     try {
       const { job } = await post(cfg, "/api/ca/item-smith/agent/claim", { waitMs: 25_000, version: VERSION }, 40_000);
       quietFor = 0;
       if (job) await handle(cfg, job);
-      if (once && job) return say("Done (--once).");
+      if (once && job) return log("Done (--once).");
     } catch (e) {
       // A dropped connection or a sleeping server. Back off gently rather
       // than hammering, and say so once rather than every two seconds.
       quietFor++;
-      if (quietFor === 1 || quietFor % 10 === 0) say(`Can't reach the server (${e.message}). Still trying.`);
+      if (quietFor === 1 || quietFor % 10 === 0) log(`Can't reach the server (${e.message}). Still trying.`);
       await new Promise((r) => setTimeout(r, Math.min(2000 * quietFor, 30_000)));
     }
   }
 }
 
-// Importable for its two parsers without starting the loop.
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// --- which of those to do -------------------------------------------------------
+
+async function main() {
+  const arg = (name) => process.argv.includes(name);
+
+  // Started by the operating system at log in. No prompts, no window, and the
+  // log is wherever it was pointed.
+  if (arg("--service")) {
+    const cfg = settingsIn(HOME) ?? settingsIn(HERE);
+    if (!cfg) { console.error(`${stamp()}Not set up (no config.json in ${HOME}).`); process.exit(1); }
+    trimLog();
+    return loop(cfg);
+  }
+
+  if (arg("--check")) {
+    const cfg = settingsIn(HOME) ?? settingsIn(HERE);
+    if (!cfg) return die(`Not set up yet. Double-click this with no options and it'll ask.`);
+    say();
+    const ok = showChecks(await checks(cfg));
+    return hold(ok ? 0 : 1);
+  }
+
+  if (arg("--once")) {
+    const cfg = settingsIn(HOME) ?? settingsIn(HERE);
+    if (!cfg) return die("Not set up yet.");
+    return loop(cfg, { once: true });
+  }
+
+  if (arg("--setup")) return firstRun();
+  if (arg("--uninstall")) { stopNow(); await removeAutostart(); say("Removed."); return hold(0); }
+
+  // Double-clicked: set it up, or offer what to do with it.
+  return settingsIn(HOME) ? menu() : firstRun();
+}
+
+// Importable for its parsers without starting anything.
+if (process.argv[1] && resolve(SELF) === resolve(process.argv[1])) {
   main().catch((e) => die(e?.stack || String(e)));
 }

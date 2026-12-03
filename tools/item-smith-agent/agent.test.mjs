@@ -11,7 +11,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync, chmodSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, chmodSync, rmSync, mkdirSync, existsSync, readFileSync as read } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,21 +87,53 @@ process.exit(${exitCode});
   return sh;
 }
 
-/** Run the real agent once against the stand-ins. */
-function runAgent(dir, claudeBin, extra = []) {
-  writeFileSync(join(dir, "config.json"), JSON.stringify({
+/**
+ * A sandbox that stands in for the whole machine.
+ *
+ * The agent installs itself into the operating system's own folders and
+ * writes to the one that starts things at log in, so a test of it has to put
+ * both somewhere it can look at afterwards and throw away.
+ */
+function machine() {
+  const dir = mkdtempSync(join(tmpdir(), "smith-"));
+  const env = {
+    ...process.env,
+    XDG_DATA_HOME: join(dir, "data"),
+    XDG_CONFIG_HOME: join(dir, "config"),
+    HOME: dir,
+    ARCANA_URL: "", ITEM_SMITH_AGENT_SECRET: "",
+  };
+  // Where the agent will decide it lives, on this platform.
+  const installed = join(dir, "data", "arcana-ai");
+  return { dir, env, installed, agent: join(dir, "agent.mjs") };
+}
+
+/** Put the agent on the fake machine, already set up. */
+function alreadySetUp(m, claudeBin) {
+  mkdirSync(m.installed, { recursive: true });
+  writeFileSync(join(m.installed, "config.json"), JSON.stringify({
     url: `http://localhost:${port}`, secret: SECRET, claudeBin, thinkMs: 20_000,
   }), "utf8");
-  // config.json has to sit next to the agent, so the agent is copied in.
-  const agent = join(dir, "agent.mjs");
-  writeFileSync(agent, require$(join(HERE, "agent.mjs")), "utf8");
+  writeFileSync(m.agent, require$(join(HERE, "agent.mjs")), "utf8");
+  writeFileSync(join(m.installed, "arcana-ai.mjs"), require$(join(HERE, "agent.mjs")), "utf8");
+}
+
+function run(m, args, { input = "" } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [agent, "--once", ...extra], { cwd: dir });
+    const child = spawn(process.execPath, [m.agent, ...args], { cwd: m.dir, env: m.env });
     let out = "", err = "";
     child.stdout.on("data", (d) => { out += d; });
     child.stderr.on("data", (d) => { err += d; });
     child.on("close", (code) => resolve({ code, out, err }));
+    child.stdin.end(input);
   });
+}
+
+/** Run the real agent once against the stand-ins. */
+function runAgent(dir, claudeBin, extra = []) {
+  const m = { dir, env: { ...process.env, XDG_DATA_HOME: join(dir, "data"), XDG_CONFIG_HOME: join(dir, "config"), HOME: dir }, installed: join(dir, "data", "arcana-ai"), agent: join(dir, "agent.mjs") };
+  alreadySetUp(m, claudeBin);
+  return run(m, ["--once", ...extra]);
 }
 import { readFileSync } from "node:fs";
 const require$ = (p) => readFileSync(p, "utf8");
@@ -184,60 +216,168 @@ describe("one turn, end to end", () => {
   }, 30_000);
 });
 
-describe("refusing to start when something is wrong", () => {
-  const start = (dir, args) => new Promise((resolve) => {
-    const agent = join(dir, "agent.mjs");
-    writeFileSync(agent, require$(join(HERE, "agent.mjs")), "utf8");
-    const child = spawn(process.execPath, [agent, "--check", ...args], { cwd: dir, env: { ...process.env, ARCANA_URL: "", ITEM_SMITH_AGENT_SECRET: "" } });
-    let out = "", err = "";
-    child.stdout.on("data", (d) => { out += d; });
-    child.stderr.on("data", (d) => { err += d; });
-    child.on("close", (code) => resolve({ code, out, err }));
-  });
+describe("the one double-click that sets it all up", () => {
+  /**
+   * A claude that only answers the two checks, which is all setup needs.
+   *
+   * Pointed at through CLAUDE_BIN rather than the PATH, because this machine
+   * has a real `claude` on it and the checks would find that instead.
+   */
+  const checkableClaude = (m, { how = "claude.ai", loggedIn = true } = {}) => {
+    const dir = m.dir;
+    const js = join(dir, "check-claude.mjs");
+    writeFileSync(js, `const a = process.argv.slice(2);
+if (a[0] === "--version") { console.log("2.1.400 (fake)"); process.exit(0); }
+console.log(JSON.stringify({ authMethod: ${JSON.stringify(how)} })); process.exit(${loggedIn ? 0 : 1});`, "utf8");
+    const sh = join(dir, "claude");
+    writeFileSync(sh, `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`, "utf8");
+    chmodSync(sh, 0o755);
+    m.env.CLAUDE_BIN = sh;
+    return sh;
+  };
 
-  it("says what is missing rather than failing obscurely later", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "smith-"));
+  /** Stop whatever the setup left running, so a test doesn't leak a process. */
+  const cleanUp = (m) => {
     try {
-      const r = await start(dir, []);
+      const pid = Number(read(join(m.installed, "running.pid"), "utf8").trim());
+      if (pid) process.kill(pid);
+    } catch { /* nothing running */ }
+    rmSync(m.dir, { recursive: true, force: true });
+  };
+
+  it("asks for one thing only, when the app wrote the address in for you", async () => {
+    // The claim the app makes to the person: paste the secret, that's it. The
+    // address is written into the download by the server, so there is nothing
+    // else to type and nothing else to get wrong.
+    const m = machine();
+    try {
+      const baked = require$(join(HERE, "agent.mjs"))
+        .replace('const BAKED_URL = "";', `const BAKED_URL = "http://localhost:${port}";`);
+      writeFileSync(m.agent, baked, "utf8");
+      checkableClaude(m);
+      // One line of input: the secret. Nothing else.
+      const r = await run(m, ["--setup"], { input: `${SECRET}\n` });
+      expect(r.code, r.err).toBe(0);
+      expect(r.out).not.toMatch(/Arcana address/);
+      expect(r.out).toContain(`Your Arcana: http://localhost:${port}`);
+      expect(JSON.parse(read(join(m.installed, "config.json"), "utf8")).url).toBe(`http://localhost:${port}`);
+      expect(r.out).toMatch(/Running now/);
+    } finally { cleanUp(m); }
+  }, 40_000);
+
+  it("installs itself, saves the settings, sets itself to start at log in, and runs", async () => {
+    // The whole point of the rewrite. Everything a person used to have to do
+    // by hand — a folder, a config file, an autostart entry, starting it —
+    // happens here, from one secret pasted in.
+    const m = machine();
+    try {
+      writeFileSync(m.agent, require$(join(HERE, "agent.mjs")), "utf8");
+      const bin = checkableClaude(m);
+      // Address, then secret, then Enter to close. The repo copy has no
+      // address baked in, so it asks for both.
+      const r = await run(m, ["--setup"], { input: `http://localhost:${port}\n${SECRET}\n\n` });
+
+      expect(r.code, r.err).toBe(0);
+      // Copied itself out of wherever it was downloaded to.
+      expect(existsSync(join(m.installed, "arcana-ai.mjs"))).toBe(true);
+      // Wrote its own settings, with the address and secret it was given.
+      const cfg = JSON.parse(read(join(m.installed, "config.json"), "utf8"));
+      expect(cfg.url).toBe(`http://localhost:${port}`);
+      expect(cfg.secret).toBe(SECRET);
+      // Asked the operating system to start it at log in.
+      const unit = join(m.dir, "config", "systemd", "user", "arcana-item-smith.service");
+      expect(existsSync(unit), "should have written a startup entry").toBe(true);
+      expect(read(unit, "utf8")).toContain("--service");
+      expect(read(unit, "utf8")).toContain("Restart=always");
+      // And started, right now, without being asked twice.
+      const pid = Number(read(join(m.installed, "running.pid"), "utf8").trim());
+      expect(pid).toBeGreaterThan(0);
+      expect(() => process.kill(pid, 0)).not.toThrow();
+      expect(r.out).toMatch(/Running now/);
+      void bin;
+    } finally { cleanUp(m); }
+  }, 40_000);
+
+  it("changes nothing at all when a check fails", async () => {
+    // Half-installed is the worst outcome: it looks set up and never works.
+    const m = machine();
+    try {
+      writeFileSync(m.agent, require$(join(HERE, "agent.mjs")), "utf8");
+      checkableClaude(m, { loggedIn: false });
+      const r = await run(m, ["--setup"], { input: `http://localhost:${port}\n${SECRET}\n\n` });
       expect(r.code).toBe(1);
-      expect(r.err).toContain("config.json");
-    } finally { rmSync(dir, { recursive: true, force: true }); }
-  }, 20_000);
+      expect(r.err).toMatch(/Nothing was changed/);
+      expect(existsSync(join(m.installed, "config.json"))).toBe(false);
+      expect(existsSync(join(m.dir, "config", "systemd", "user", "arcana-item-smith.service"))).toBe(false);
+    } finally { cleanUp(m); }
+  }, 40_000);
 
   it("refuses a plain http address, so the secret can't go out in the clear", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "smith-"));
+    const m = machine();
     try {
-      writeFileSync(join(dir, "config.json"), JSON.stringify({ url: "http://example.com", secret: SECRET }), "utf8");
-      const r = await start(dir, []);
+      writeFileSync(m.agent, require$(join(HERE, "agent.mjs")), "utf8");
+      const r = await run(m, ["--setup"], { input: `http://example.com\n${SECRET}\n\n` });
       expect(r.code).toBe(1);
       expect(r.err).toContain("https://");
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    } finally { cleanUp(m); }
   }, 20_000);
 
-  it("says plainly when claude isn't installed", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "smith-"));
+  it("says plainly when claude isn't installed, rather than half-working", async () => {
+    const m = machine();
     try {
-      writeFileSync(join(dir, "config.json"), JSON.stringify({ url: `http://localhost:${port}`, secret: SECRET, claudeBin: join(dir, "not-here") }), "utf8");
-      const r = await start(dir, []);
+      writeFileSync(m.agent, require$(join(HERE, "agent.mjs")), "utf8");
+      // No claude on this fake machine at all.
+      m.env.CLAUDE_BIN = join(m.dir, "there-is-no-claude-here");
+      const r = await run(m, ["--setup"], { input: `http://localhost:${port}\n${SECRET}\n\n` });
+      expect(r.out).toMatch(/XX {2}Claude Code/);
+      expect(r.out).toMatch(/Install Claude Code/);
       expect(r.code).toBe(1);
-      expect(r.err).toMatch(/Install Claude Code/);
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+    } finally { cleanUp(m); }
   }, 20_000);
 
-  it("says plainly when claude isn't logged in", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "smith-"));
+  it("warns when claude would bill an API key instead of the subscription", async () => {
+    // The one way this can silently cost money, so it gets said out loud.
+    const m = machine();
     try {
-      const js = join(dir, "no-login.mjs");
-      writeFileSync(js, `const a = process.argv.slice(2);
-if (a[0] === "--version") { console.log("2.1.400"); process.exit(0); }
-console.log(JSON.stringify({ authMethod: "none" })); process.exit(1);`, "utf8");
-      const sh = join(dir, "claude");
-      writeFileSync(sh, `#!/bin/sh\nexec "${process.execPath}" "${js}" "$@"\n`, "utf8");
-      chmodSync(sh, 0o755);
-      writeFileSync(join(dir, "config.json"), JSON.stringify({ url: `http://localhost:${port}`, secret: SECRET, claudeBin: sh }), "utf8");
-      const r = await start(dir, []);
+      writeFileSync(m.agent, require$(join(HERE, "agent.mjs")), "utf8");
+      checkableClaude(m, { how: "api_key" });
+      const r = await run(m, ["--setup"], { input: `http://localhost:${port}\n${SECRET}\n\n` });
+      expect(r.out).toMatch(/not your subscription/);
+      expect(r.out).toMatch(/bills tokens/);
+    } finally { cleanUp(m); }
+  }, 40_000);
+
+  it("offers to stop, start or remove it the second time it is run", async () => {
+    const m = machine();
+    try {
+      alreadySetUp(m, checkableClaude(m));
+      const r = await run(m, [], { input: "6\n\n" });
+      expect(r.code, r.err).toBe(0);
+      expect(r.out).toMatch(/already set up/);
+      expect(r.out).toMatch(/Remove it from this computer/);
+    } finally { cleanUp(m); }
+  }, 20_000);
+
+  it("takes itself off the computer when asked, and says the API takes over", async () => {
+    const m = machine();
+    try {
+      alreadySetUp(m, checkableClaude(m));
+      mkdirSync(join(m.dir, "config", "systemd", "user"), { recursive: true });
+      writeFileSync(join(m.dir, "config", "systemd", "user", "arcana-item-smith.service"), "x", "utf8");
+      const r = await run(m, ["5"], { input: "5\n\n" });
+      expect(existsSync(join(m.dir, "config", "systemd", "user", "arcana-item-smith.service"))).toBe(false);
+      expect(existsSync(join(m.installed, "config.json"))).toBe(false);
+      expect(r.out).toMatch(/use the API/);
+    } finally { cleanUp(m); }
+  }, 20_000);
+
+  it("says it isn't set up rather than running with nothing", async () => {
+    const m = machine();
+    try {
+      writeFileSync(m.agent, require$(join(HERE, "agent.mjs")), "utf8");
+      const r = await run(m, ["--check"], { input: "\n" });
       expect(r.code).toBe(1);
-      expect(r.err).toContain("auth login");
-    } finally { rmSync(dir, { recursive: true, force: true }); }
+      expect(r.err).toMatch(/Not set up/);
+    } finally { cleanUp(m); }
   }, 20_000);
 });
