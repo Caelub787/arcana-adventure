@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, timestamp, boolean, jsonb, real, json, index, uniqueIndex, primaryKey, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, timestamp, boolean, jsonb, real, doublePrecision, json, index, uniqueIndex, primaryKey, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import type { V3SpellComposition } from "./v3spells";
@@ -123,6 +123,10 @@ export const campaigns = pgTable("campaigns", {
   // on. Each calendar carries its own date, so switching between them and
   // back doesn't lose where you were on either.
   activeCalendarId: varchar("active_calendar_id"),
+  // The table's one "now": a real-world day number with the time of day as a
+  // fraction of it. A calendar is a way of reading this, not a place the date
+  // lives, which is what lets the GM switch calendars without losing a day.
+  calendarInstant: doublePrecision("calendar_instant"),
   // Swampy only: the GM's Fear pool, the other half of the Duality Dice. It
   // belongs to the table rather than to any character, so it lives here.
   swampyFear: integer("swampy_fear").notNull().default(0),
@@ -2579,6 +2583,11 @@ export const worldCalendars = pgTable("world_calendars", {
   // Which weekday the first day of year 1 lands on, so a GM can line the
   // week up with whatever their world already says it is.
   firstWeekday: integer("first_weekday").default(0).notNull(),
+  // What this calendar is pinned to, so two of them can agree on when "now"
+  // is: a real date, and the date on this calendar that falls on it. A real
+  // date is the baseline because it's the one everybody already has.
+  anchorIso: text("anchor_iso").default("2000-01-01").notNull(),
+  anchorDate: jsonb("anchor_date").notNull().default(sql`'{"year":1,"month":0,"day":0,"hour":0}'::jsonb`),
   yearSuffix: text("year_suffix").default(""),
   notes: jsonb("notes").default(sql`'{}'::jsonb`),
   events: jsonb("events").default(sql`'[]'::jsonb`),

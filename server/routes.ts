@@ -22103,6 +22103,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   /**
+   * Move the table's clock.
+   *
+   * One instant for the campaign, not a date per calendar: the GM switching
+   * from the dwarven reckoning to the elven one is changing what today is
+   * called, never when it is. Every calendar reads this same number through
+   * its own anchor.
+   */
+  app.put("/api/campaigns/:campaignId/calendar-clock", requireAuth, async (req, res) => {
+    try {
+      const { campaignId } = req.params;
+      const campaign = await storage.getCampaign(campaignId);
+      if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+      const isGM = await hasGmAccess(req.session.userId!, campaignId, campaign.gmUserId, req);
+      if (!isGM) return res.status(403).json({ error: "Only GMs can change the date" });
+
+      const instant = Number(req.body?.instant);
+      // A NaN here would be stored and then read back by every client as a
+      // date that cannot be rendered, so it never gets past this line.
+      if (!Number.isFinite(instant)) return res.status(400).json({ error: "That isn't a moment" });
+      // Roughly plus or minus a million years, which is far more room than
+      // any campaign needs and still inside what a double counts exactly.
+      if (Math.abs(instant) > 400_000_000) return res.status(400).json({ error: "That's outside any calendar" });
+
+      await storage.updateCampaign(campaignId, { calendarInstant: instant } as any);
+      broadcastToCampaign(campaignId, { type: "calendar_clock_changed", campaignId, instant });
+      res.json({ instant });
+    } catch (e) {
+      console.error("Failed to set the calendar clock:", e);
+      res.status(500).json({ error: "Failed to set the date" });
+    }
+  });
+
+  /**
    * The calendars this user could copy in from their other campaigns.
    *
    * Only campaigns they GM: a calendar is world-building, and being a player

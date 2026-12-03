@@ -22,7 +22,8 @@ import { useCampaignCalendars, useImportableCalendars } from "@/lib/campaignCale
 import { CalendarMonthGrid } from "./CalendarMonthGrid";
 import {
   type GameCalendar, type GameDate,
-  addDays, addHours, daysInMonth, formatDate, formatTime, normalize, weekdayName,
+  addDays, addHours, dayToIso, daysInMonth, formatDate, formatTime, instantOf,
+  normalize, realDateOf, todayDay, weekdayName,
 } from "@shared/calendar";
 
 const num = (v: string, fallback: number) => {
@@ -72,7 +73,7 @@ export function CalendarPanel({ campaignId, isGM, onClose }: {
             campaignId={campaignId} onProblem={(e) => toast({ title: "That didn't work", description: e, variant: "destructive" })}
           />
 
-          {isGM && active && <ShapeSection cal={cal} calendar={active} />}
+          {isGM && active && <ShapeSection cal={cal} calendar={active} now={date} />}
         </div>
       </div>
     </FloatingPanel>
@@ -266,7 +267,70 @@ function CalendarsSection({ cal, calendars, activeId, isGM, campaignId, onProble
 
 // --------------------------------------------------------------------------- the shape of it
 
-function ShapeSection({ cal, calendar }: { cal: ReturnType<typeof useCampaignCalendars>; calendar: GameCalendar }) {
+/**
+ * What this calendar is pinned to.
+ *
+ * The thing that lets two calendars agree about when "now" is. A real date
+ * is the reference because it is the one everybody at the table already has,
+ * and because it means a GM can say "the campaign started the weekend we
+ * actually started it" and have the sums work.
+ */
+function AnchorRows({ cal, draft, save, commit, now }: {
+  cal: ReturnType<typeof useCampaignCalendars>;
+  draft: GameCalendar;
+  save: (next: GameCalendar) => void;
+  commit: (next?: GameCalendar) => void;
+  now: GameDate | null;
+}) {
+  const pinToNow = () => {
+    if (!now) return;
+    commit({ ...draft, anchorIso: dayToIso(todayDay()), anchorDate: { ...now } });
+  };
+  return (
+    <div className="space-y-1.5 rounded border border-stone-800 bg-stone-950/40 p-2">
+      <div className="text-[10px] uppercase tracking-wide text-stone-500">Lines up with</div>
+      <div className="grid grid-cols-2 gap-2">
+        <label>
+          <span className="block text-[10px] text-stone-500 mb-0.5">Real date</span>
+          <input className={field} type="date" value={draft.anchorIso}
+            onChange={(e) => commit({ ...draft, anchorIso: e.target.value })}
+            data-testid="calendar-anchor-iso" />
+        </label>
+        <label>
+          <span className="block text-[10px] text-stone-500 mb-0.5">Year here</span>
+          <input className={field} type="number" value={draft.anchorDate.year} onBlur={() => commit()}
+            onChange={(e) => save({ ...draft, anchorDate: { ...draft.anchorDate, year: num(e.target.value, 1) } })}
+            data-testid="calendar-anchor-year" />
+        </label>
+        <label>
+          <span className="block text-[10px] text-stone-500 mb-0.5">Month here</span>
+          <select className={field} value={draft.anchorDate.month}
+            onChange={(e) => commit({ ...draft, anchorDate: { ...draft.anchorDate, month: num(e.target.value, 0) } })}
+            data-testid="calendar-anchor-month">
+            {draft.months.map((m, i) => <option key={i} value={i}>{m.name}</option>)}
+          </select>
+        </label>
+        <label>
+          <span className="block text-[10px] text-stone-500 mb-0.5">Day here</span>
+          <input className={field} type="number" min={1} max={daysInMonth(draft, draft.anchorDate.month)}
+            value={draft.anchorDate.day + 1} onBlur={() => commit()}
+            onChange={(e) => save({ ...draft, anchorDate: { ...draft.anchorDate, day: Math.max(0, num(e.target.value, 1) - 1) } })}
+            data-testid="calendar-anchor-day" />
+        </label>
+      </div>
+      <button type="button" className={`${small} w-full`} onClick={pinToNow} disabled={!now} data-testid="calendar-anchor-today">
+        Pin today to the date we're on
+      </button>
+      <p className="text-[11px] text-stone-500">
+        {now
+          ? <>Right now is {realDateOf(draft, now)} in the real world. Switching calendars keeps this moment and changes what it's called.</>
+          : <>Two calendars pinned to the same real date agree about when "now" is.</>}
+      </p>
+    </div>
+  );
+}
+
+function ShapeSection({ cal, calendar, now }: { cal: ReturnType<typeof useCampaignCalendars>; calendar: GameCalendar; now: GameDate | null }) {
   // Edited locally and saved on blur: a calendar with twelve months is a lot
   // of keystrokes, and sending one per character would be a request per
   // letter and a broadcast to every player with it.
@@ -312,6 +376,8 @@ function ShapeSection({ cal, calendar }: { cal: ReturnType<typeof useCampaignCal
           </select>
         </label>
       </div>
+
+      <AnchorRows cal={cal} draft={draft} save={save} commit={commit} now={now} />
 
       <Rows
         label="Months" testId="months"

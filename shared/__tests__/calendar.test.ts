@@ -15,6 +15,7 @@ import {
   weekdayOf, weekdayName, weekAround, dayPartOf, formatTime, formatDate,
   formatDayAndMonth, ageOn, daysBetween, ordinal, parseBirthday, sanitizeState,
   calendarFromRow, dateFromRow, rowFromCalendar, rowFromDate, shouldBecomeDateField,
+  instantOf, dateAtInstant, convert, realDateOf, isoToDay, dayToIso, cleanIso,
 } from "../calendar";
 
 /** Three months, 10 + 1 + 5 = 16 days a year. Four day week. Ten hour day. */
@@ -399,5 +400,119 @@ describe("turning an old birthday field into a date picker", () => {
   it("leaves text that only looks like a date alone", () => {
     expect(shouldBecomeDateField('{"year":1450}')).toBe(false);
     expect(shouldBecomeDateField("{not json")).toBe(false);
+  });
+});
+
+/**
+ * Two calendars, one "now".
+ *
+ * The thing that would make this feature useless: switching calendars and
+ * landing on whatever date that calendar happened to be left on last time,
+ * so the table loses a day — or, with a thousand-year-old elf's calendar, a
+ * century. A real date is the shared reference because it's the one
+ * everybody at the table already has.
+ */
+describe("keeping two calendars in step", () => {
+  /** 16 days a year, 10 hour days, pinned to a real new year. */
+  const a: GameCalendar = { ...odd, anchorIso: "2000-01-01", anchorDate: at(1, 0, 0) };
+  /** 24 hour days, 20 days a year, pinned to the same morning. */
+  const b: GameCalendar = {
+    id: "b", name: "Other", months: [{ name: "Alpha", days: 20 }], weekdays: [],
+    hoursPerDay: 24, dayParts: [], yearSuffix: "", firstWeekday: 0,
+    anchorIso: "2000-01-01", anchorDate: { year: 500, month: 0, day: 0, hour: 0 },
+  };
+
+  it("puts the anchor date itself at the anchor day", () => {
+    expect(instantOf(a, at(1, 0, 0))).toBe(isoToDay("2000-01-01"));
+  });
+
+  it("round-trips a date through the clock and back", () => {
+    for (const d of [at(1, 0, 0), at(1, 1, 0, 5), at(47, 2, 4, 9), at(-3, 0, 2)]) {
+      expect(dateAtInstant(a, instantOf(a, d)), JSON.stringify(d)).toEqual(d);
+    }
+  });
+
+  it("lands on the same morning when you switch calendars", () => {
+    // Both are pinned to 2000-01-01, so their anchor dates are the same day.
+    expect(convert(a, at(1, 0, 0), b)).toEqual({ year: 500, month: 0, day: 0, hour: 0 });
+    expect(convert(b, { year: 500, month: 0, day: 0, hour: 0 }, a)).toEqual(at(1, 0, 0));
+  });
+
+  it("keeps the same number of days between the two readings", () => {
+    const start = at(1, 0, 0);
+    const later = addDays(a, start, 37);
+    const there = convert(a, later, b);
+    expect(daysBetween(b, convert(a, start, b), there)).toBe(37);
+  });
+
+  it("translates the time of day as a share of it, not as an hour count", () => {
+    // Hour 5 of 10 is halfway through the day, which on a 24 hour day is
+    // noon — not five in the morning.
+    expect(convert(a, at(1, 0, 0, 5), b).hour).toBe(12);
+    expect(convert(b, { year: 500, month: 0, day: 0, hour: 12 }, a).hour).toBe(5);
+  });
+
+  it("survives a round trip through the awkward fractions", () => {
+    // 9/24 and 7/10 don't land exactly in binary, and a day slipping
+    // backwards at the boundary is exactly how this would break.
+    for (let hour = 0; hour < a.hoursPerDay; hour++) {
+      const there = convert(a, at(9, 2, 3, hour), b);
+      expect(convert(b, there, a), `hour ${hour}`).toEqual(at(9, 2, 3, hour));
+    }
+  });
+
+  it("agrees across a whole year of days", () => {
+    let day = at(1, 0, 0);
+    for (let i = 0; i < 40; i++) {
+      expect(convert(b, convert(a, day, b), a), `day ${i}`).toEqual(day);
+      day = addDays(a, day, 1);
+    }
+  });
+
+  it("lets two calendars be pinned to different real dates", () => {
+    // Somebody's second calendar starts its year 1 a decade later.
+    const late = { ...b, anchorIso: "2010-01-01" };
+    const shift = isoToDay("2010-01-01") - isoToDay("2000-01-01");
+    expect(convert(a, at(1, 0, 0), late))
+      .toEqual(dateFromAbsoluteDay(late, absoluteDay(late, late.anchorDate) - shift, 0));
+  });
+
+  it("says what real date a game date falls on", () => {
+    expect(realDateOf(a, at(1, 0, 0))).toBe("2000-01-01");
+    expect(realDateOf(a, addDays(a, at(1, 0, 0), 31))).toBe("2000-02-01");
+  });
+});
+
+describe("real dates", () => {
+  it("round-trips through the day number", () => {
+    for (const iso of ["1970-01-01", "2000-01-01", "2026-12-03", "1899-12-31", "2400-02-29"]) {
+      expect(dayToIso(isoToDay(iso)), iso).toBe(iso);
+    }
+  });
+
+  it("counts from the epoch", () => {
+    expect(isoToDay("1970-01-01")).toBe(0);
+    expect(isoToDay("1970-01-02")).toBe(1);
+    expect(isoToDay("1969-12-31")).toBe(-1);
+  });
+
+  it("doesn't drag an early year into the 1900s", () => {
+    // Date.UTC(50, ...) means 1950, which would quietly move an anchor
+    // somebody typed as year 50 by nineteen centuries.
+    expect(dayToIso(isoToDay("0050-06-15"))).toBe("0050-06-15");
+  });
+
+  it("falls back to the shared default rather than NaN", () => {
+    for (const bad of ["", "not a date", "2026-13-99x", null, 7]) {
+      expect(cleanIso(bad as any), String(bad)).toBe("2000-01-01");
+    }
+    expect(cleanIso("2026-12-03")).toBe("2026-12-03");
+  });
+
+  it("leaves two unpinned calendars agreeing with each other", () => {
+    const one = starterCalendar("one");
+    const two = { ...starterCalendar("two"), months: [{ name: "Only", days: 7 }] };
+    expect(convert(one, { year: 1, month: 0, day: 0, hour: 0 }, two))
+      .toEqual({ year: 1, month: 0, day: 0, hour: 0 });
   });
 });

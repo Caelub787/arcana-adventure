@@ -250,6 +250,12 @@ async function ensureKnowledgeSystemSchema() {
     `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS day_parts jsonb NOT NULL DEFAULT '[]'::jsonb`,
     `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS first_weekday integer NOT NULL DEFAULT 0`,
     `ALTER TABLE IF EXISTS campaigns ADD COLUMN IF NOT EXISTS active_calendar_id varchar`,
+    // Calendars pin themselves to a real date, and the campaign keeps one
+    // instant that every calendar reads. Without it, switching calendars
+    // showed each one's own remembered date and the table lost a day.
+    `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS anchor_iso text NOT NULL DEFAULT '2000-01-01'`,
+    `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS anchor_date jsonb NOT NULL DEFAULT '{"year":1,"month":0,"day":0,"hour":0}'::jsonb`,
+    `ALTER TABLE IF EXISTS campaigns ADD COLUMN IF NOT EXISTS calendar_instant double precision`,
     `ALTER TABLE IF EXISTS characters ADD COLUMN IF NOT EXISTS ca_languages text`,
     `ALTER TABLE IF EXISTS characters ADD COLUMN IF NOT EXISTS ca_aura_color text`,
     `ALTER TABLE IF EXISTS characters ADD COLUMN IF NOT EXISTS ca_aura_shape text`,

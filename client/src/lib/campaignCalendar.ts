@@ -16,7 +16,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { gameWs } from "@/lib/api";
 import {
   type CalendarRow, type GameCalendar, type GameDate,
-  calendarFromRow, dateFromRow, rowFromCalendar, rowFromDate, starterCalendar,
+  calendarFromRow, dateAtInstant, dateFromRow, instantOf, rowFromCalendar, rowFromDate, starterCalendar,
 } from "@shared/calendar";
 
 async function send(url: string, options?: RequestInit) {
@@ -49,6 +49,7 @@ const CALENDAR_EVENTS = new Set([
   "world_calendar_updated",
   "world_calendar_deleted",
   "calendar_active_changed",
+  "calendar_clock_changed",
 ]);
 
 export function useCampaignCalendars(campaignId: string | undefined) {
@@ -60,7 +61,7 @@ export function useCampaignCalendars(campaignId: string | undefined) {
     enabled: !!campaignId,
   });
 
-  const { data: campaign } = useQuery<{ activeCalendarId?: string | null }>({
+  const { data: campaign } = useQuery<{ activeCalendarId?: string | null; calendarInstant?: number | null }>({
     queryKey: [`/api/campaigns/${campaignId}`],
     enabled: !!campaignId,
   });
@@ -71,7 +72,7 @@ export function useCampaignCalendars(campaignId: string | undefined) {
     const off = gameWs.onMessage((msg: any) => {
       if (!msg || !CALENDAR_EVENTS.has(msg.type)) return;
       qc.invalidateQueries({ queryKey: calendarsKey(campaignId) });
-      if (msg.type === "calendar_active_changed") {
+      if (msg.type === "calendar_active_changed" || msg.type === "calendar_clock_changed") {
         qc.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] });
       }
     });
@@ -92,10 +93,22 @@ export function useCampaignCalendars(campaignId: string | undefined) {
     () => rows.find((r) => r.id === active?.id) ?? null,
     [rows, active],
   );
-  const date: GameDate | null = useMemo(
-    () => (active && activeRow ? dateFromRow(active, activeRow) : null),
-    [active, activeRow],
-  );
+  /**
+   * One clock, read through whichever calendar is in use.
+   *
+   * The per-calendar current* columns are still written so anything else
+   * reading a calendar row keeps working, but they are not the truth: a
+   * campaign that has never had its clock set falls back to them once, and
+   * from then on the shared instant is what everybody reads. That is what
+   * makes switching calendars land on the same morning instead of on
+   * whatever date that calendar was last left on.
+   */
+  const instant = campaign?.calendarInstant ?? null;
+  const date: GameDate | null = useMemo(() => {
+    if (!active) return null;
+    if (instant !== null && Number.isFinite(instant)) return dateAtInstant(active, instant);
+    return activeRow ? dateFromRow(active, activeRow) : null;
+  }, [active, activeRow, instant]);
 
   const patch = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
@@ -138,20 +151,36 @@ export function useCampaignCalendars(campaignId: string | undefined) {
     [patch],
   );
 
-  /** Move the date or the clock on a calendar. */
+  const setClock = useMutation({
+    mutationFn: (value: number) =>
+      send(`/api/campaigns/${campaignId}/calendar-clock`, { method: "PUT", body: JSON.stringify({ instant: value }) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] }),
+  });
+
+  /**
+   * Move the date.
+   *
+   * Writes the shared instant, which is what everyone reads, and the
+   * calendar's own columns alongside it so a row read on its own still says
+   * something sensible.
+   */
   const saveDate = useCallback(
-    (calendarId: string, when: GameDate) => patch.mutateAsync({ id: calendarId, body: rowFromDate(when) }),
-    [patch],
+    async (calendarId: string, when: GameDate) => {
+      const on = calendars.find((c) => c.id === calendarId);
+      if (on) await setClock.mutateAsync(instantOf(on, when));
+      await patch.mutateAsync({ id: calendarId, body: rowFromDate(when) });
+    },
+    [patch, setClock, calendars],
   );
 
   return {
-    rows, calendars, active, date, activeId, isLoading,
+    rows, calendars, active, date, activeId, instant, isLoading,
     saveCalendar, saveDate,
     createCalendar: create.mutateAsync,
     deleteCalendar: remove.mutateAsync,
     chooseCalendar: choose.mutateAsync,
     importCalendar: importFrom.mutateAsync,
-    busy: patch.isPending || create.isPending || remove.isPending || choose.isPending || importFrom.isPending,
+    busy: patch.isPending || create.isPending || remove.isPending || choose.isPending || importFrom.isPending || setClock.isPending,
   };
 }
 

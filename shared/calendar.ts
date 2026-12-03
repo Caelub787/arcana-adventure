@@ -42,6 +42,17 @@ export interface GameCalendar {
   yearSuffix: string;
   /** Which weekday the very first day of year 1 lands on. */
   firstWeekday: number;
+  /**
+   * What this calendar is pinned to, so two of them can agree on when "now"
+   * is. A real date (YYYY-MM-DD) and the date on THIS calendar that falls on
+   * it. Without a shared reference, switching calendars would only ever show
+   * each one's own remembered date and the table would lose a day or a
+   * century crossing over.
+   *
+   * A real date is the baseline because it is the one everybody already has.
+   */
+  anchorIso: string;
+  anchorDate: GameDate;
 }
 
 /** A moment on a calendar. `month` and `day` are 0-based; `year` may be negative. */
@@ -53,6 +64,16 @@ export interface GameDate {
 }
 
 export const DEFAULT_HOURS_PER_DAY = 24;
+
+/**
+ * Where an unpinned calendar is assumed to start.
+ *
+ * Two calendars nobody has pinned still have to agree with each other, so
+ * they share this: year 1 day 1 on each of them is the same morning. It is a
+ * round real date with nothing special about it, chosen so the arithmetic
+ * never goes near a year that needs explaining.
+ */
+export const DEFAULT_ANCHOR_ISO = "2000-01-01";
 
 /**
  * What a brand new calendar looks like before anybody renames anything.
@@ -88,6 +109,8 @@ export function starterCalendar(id: string, name = "Campaign Calendar"): GameCal
     dayParts: [],
     yearSuffix: "",
     firstWeekday: 0,
+    anchorIso: DEFAULT_ANCHOR_ISO,
+    anchorDate: { year: 1, month: 0, day: 0, hour: 0 },
   };
 }
 
@@ -135,7 +158,30 @@ export function sanitizeCalendar(raw: unknown, id: string): GameCalendar {
     dayParts,
     yearSuffix: typeof r.yearSuffix === "string" ? r.yearSuffix.trim().slice(0, 40) : "",
     firstWeekday: weekdays.length ? Math.min(weekdays.length - 1, Math.max(0, whole(r.firstWeekday, 0))) : 0,
+    anchorIso: cleanIso(r.anchorIso),
+    anchorDate: {
+      year: whole((r.anchorDate as Partial<GameDate> | undefined)?.year, 1),
+      month: Math.max(0, whole((r.anchorDate as Partial<GameDate> | undefined)?.month, 0)),
+      day: Math.max(0, whole((r.anchorDate as Partial<GameDate> | undefined)?.day, 0)),
+      hour: Math.max(0, whole((r.anchorDate as Partial<GameDate> | undefined)?.hour, 0)),
+    },
   };
+}
+
+/**
+ * A real date as YYYY-MM-DD, or the shared default if it isn't one.
+ *
+ * Checked by converting and converting back, not by the shape of the string.
+ * Date.UTC happily rolls a 13th month into next January and a 99th day into
+ * the month after that, so "2026-13-99" is a finite number and looks fine
+ * right up until the anchor is three months off.
+ */
+export function cleanIso(raw: unknown): string {
+  const s = typeof raw === "string" ? raw.trim() : "";
+  if (!/^-?\d{4,6}-\d{2}-\d{2}$/.test(s)) return DEFAULT_ANCHOR_ISO;
+  const day = isoToDay(s);
+  if (!Number.isFinite(day) || dayToIso(day) !== s) return DEFAULT_ANCHOR_ISO;
+  return s;
 }
 
 /** Every year is this long, which is what makes the rest of the file simple. */
@@ -391,6 +437,8 @@ export interface CalendarRow {
   dayParts?: unknown;
   firstWeekday?: number | null;
   yearSuffix?: string | null;
+  anchorIso?: string | null;
+  anchorDate?: unknown;
 }
 
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -412,6 +460,8 @@ export function calendarFromRow(row: CalendarRow): GameCalendar {
       dayParts: list(row.dayParts),
       yearSuffix: row.yearSuffix ?? "",
       firstWeekday: row.firstWeekday ?? 0,
+      anchorIso: row.anchorIso ?? DEFAULT_ANCHOR_ISO,
+      anchorDate: row.anchorDate ?? { year: 1, month: 0, day: 0, hour: 0 },
     },
     row.id,
   );
@@ -439,6 +489,8 @@ export function rowFromCalendar(cal: GameCalendar): Record<string, unknown> {
     dayParts: cal.dayParts.map((p) => ({ ...p })),
     yearSuffix: cal.yearSuffix,
     firstWeekday: cal.firstWeekday,
+    anchorIso: cal.anchorIso,
+    anchorDate: { ...cal.anchorDate },
   };
 }
 
@@ -469,3 +521,76 @@ export function shouldBecomeDateField(value: unknown): boolean {
   if (!s) return true;
   return !!parseBirthday(s);
 }
+
+// --------------------------------------------------------------------------- one clock, many faces
+
+/**
+ * The shared instant: a real-world day number, with the time of day as a
+ * fraction of it.
+ *
+ * This is what the campaign actually stores. A calendar is a way of reading
+ * it, not a place the date lives, which is the whole point — the table has
+ * one "now", and switching from one calendar to another changes what it is
+ * called, never when it is.
+ *
+ * Time of day is a fraction rather than an hour count because calendars
+ * disagree about how many hours a day has. Nine in the morning on a 24 hour
+ * day is 0.375 of the way through it, which on a 10 hour day is hour 4 — the
+ * same part of the same morning, which is the honest answer.
+ */
+export type Instant = number;
+
+const MS_PER_DAY = 86_400_000;
+
+/** Days since 1970-01-01, from a YYYY-MM-DD real date. */
+export function isoToDay(iso: string): number {
+  const m = /^(-?\d{4,6})-(\d{2})-(\d{2})$/.exec(iso.trim());
+  if (!m) return NaN;
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  // Date.UTC maps years 0-99 into the 1900s, which would silently move an
+  // anchor somebody typed as "0050-01-01" by nineteen centuries.
+  const d = new Date(ms);
+  if (Number(m[1]) >= 0 && Number(m[1]) <= 99) d.setUTCFullYear(Number(m[1]));
+  const fixed = d.getTime();
+  return Number.isFinite(fixed) ? Math.round(fixed / MS_PER_DAY) : NaN;
+}
+
+/** The YYYY-MM-DD real date for a day number. */
+export function dayToIso(day: number): string {
+  const d = new Date(Math.round(day) * MS_PER_DAY);
+  const year = d.getUTCFullYear();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const y = year < 0 ? `-${String(-year).padStart(4, "0")}` : String(year).padStart(4, "0");
+  return `${y}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+/** Today, as a real day number. */
+export const todayDay = (): number => Math.floor(Date.now() / MS_PER_DAY);
+
+/** Where a date on this calendar sits on the shared clock. */
+export function instantOf(cal: GameCalendar, date: GameDate): Instant {
+  const d = normalize(cal, date);
+  const offset = absoluteDay(cal, d) - absoluteDay(cal, normalize(cal, cal.anchorDate));
+  return isoToDay(cal.anchorIso) + offset + d.hour / cal.hoursPerDay;
+}
+
+/** What this calendar calls a moment on the shared clock. */
+export function dateAtInstant(cal: GameCalendar, instant: Instant): GameDate {
+  const base = isoToDay(cal.anchorIso);
+  // The epsilon is for the fractions: 9/24 and friends don't land exactly,
+  // and without it a date can slip back a whole day at the boundary.
+  const shift = instant - base;
+  const days = Math.floor(shift + 1e-9);
+  const frac = Math.max(0, Math.min(1 - 1e-12, shift - days));
+  const hour = Math.min(cal.hoursPerDay - 1, Math.max(0, Math.round(frac * cal.hoursPerDay)));
+  return dateFromAbsoluteDay(cal, absoluteDay(cal, normalize(cal, cal.anchorDate)) + days, hour);
+}
+
+/** The same moment, read off a different calendar. */
+export function convert(from: GameCalendar, date: GameDate, to: GameCalendar): GameDate {
+  return dateAtInstant(to, instantOf(from, date));
+}
+
+/** The real-world date a moment on this calendar falls on. */
+export const realDateOf = (cal: GameCalendar, date: GameDate): string =>
+  dayToIso(Math.floor(instantOf(cal, date) + 1e-9));
