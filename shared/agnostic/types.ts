@@ -297,6 +297,14 @@ export interface AgFieldOptions {
   /** Text that is a colour ("#a78bfa"): edited with a colour picker; tags showing this sheet use it. */
   isColor?: boolean;
   /**
+   * Text that is a date on one of the campaign's calendars, stored as
+   * {"calendarId","year","month","day"}. Picked off a month rather than
+   * typed, and a birthday field works out an age from it. Anything already
+   * written as prose is left alone — plenty of sheets say "late summer" and
+   * mean it.
+   */
+  isDate?: boolean;
+  /**
    * What a worked-out value is made of, for the panel that opens when it's
    * double-clicked. `reads` are shown as they are (a skill's attribute, which
    * is set with the others); `opens` can be changed there (the skill's own

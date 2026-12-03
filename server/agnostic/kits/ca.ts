@@ -513,7 +513,7 @@ function characterTemplate(beast = false): AgSnapshot {
   s.choice(SPECIES_FIELD, "Species", [NO_SPECIES], NO_SPECIES).tip(SPECIES_FIELD, SPECIES_FIELD_HELP)
     .choice("size", "Size", ["Tiny", "Small", "Medium", "Large", "Huge"], "Medium")
     .num("speed", "Speed", 30).num("fly_speed", "Fly Speed", 0).num("swim_speed", "Swim Speed", 15)
-    .num("age", "Age", 20).text("birthday", "Birthday").text("languages", "Languages", "Common");
+    .num("age", "Age", 20).text("birthday", "Birthday", "", { isDate: true }).text("languages", "Languages", "Common");
   // Rank — read straight off the Energy Pool, never set by hand.
   s.num("energy_pool", "Energy Pool", 0, { min: 0 })
     .calc("rank_index", "Rank step", RANK_FORMULAS.rank_index)

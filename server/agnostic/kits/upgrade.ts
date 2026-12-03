@@ -18,6 +18,7 @@ import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
 import { ensureCraftGuide } from "./caGuide";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
+import { shouldBecomeDateField } from "@shared/calendar";
 import { skillRollName, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE, LEGACY_WEAPON_TYPES, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD } from "@shared/agnostic/caSkills";
 import type { AgField } from "@shared/agnostic/types";
 import {
@@ -62,7 +63,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 68;
+export const CA_KIT_LEVEL = 69;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -155,6 +156,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 66) await upgrade66(store);
   if (level < 67) await upgrade67(store);
   if (level < 68) await upgrade68(store);
+  if (level < 69) await upgrade69(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3491,4 +3493,24 @@ async function upgrade68(store: ScopeStore) {
       }
     });
   }
+}
+
+/**
+ * Birthday becomes a date on the campaign's calendar.
+ *
+ * Only the ones still holding what the kit put there, which is nothing at
+ * all. A birthday somebody has typed into is theirs: plenty of sheets say
+ * "late summer, nobody wrote it down", and that is a better answer than any
+ * date, so those are left as plain text for their owner to convert or not.
+ */
+async function upgrade69(store: ScopeStore) {
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      if (n.type !== "character" && n.type !== "npc" && n.type !== "beast") continue;
+      const f = store.fieldsByNote.get(n.id)?.get("birthday");
+      if (!f || f.options.isDate) continue;
+      if (!shouldBecomeDateField(f.value)) continue;
+      await store.putField({ ...f, options: { ...f.options, isDate: true } }, cs);
+    }
+  });
 }

@@ -14,7 +14,7 @@ import {
   absoluteDay, dateFromAbsoluteDay, normalize, addDays, addHours, compareDates,
   weekdayOf, weekdayName, weekAround, dayPartOf, formatTime, formatDate,
   formatDayAndMonth, ageOn, daysBetween, ordinal, parseBirthday, sanitizeState,
-  calendarFromRow, dateFromRow, rowFromCalendar, rowFromDate,
+  calendarFromRow, dateFromRow, rowFromCalendar, rowFromDate, shouldBecomeDateField,
 } from "../calendar";
 
 /** Three months, 10 + 1 + 5 = 16 days a year. Four day week. Ten hour day. */
@@ -373,5 +373,31 @@ describe("translating the stored row", () => {
     const cal = calendarFromRow(row);
     const date = { year: 1492, month: 2, day: 0, hour: 3 };
     expect(dateFromRow(cal, { ...row, ...(rowFromDate(date) as any) })).toEqual(date);
+  });
+});
+
+describe("turning an old birthday field into a date picker", () => {
+  it("converts one nobody has filled in", () => {
+    expect(shouldBecomeDateField("")).toBe(true);
+    expect(shouldBecomeDateField("   ")).toBe(true);
+    expect(shouldBecomeDateField(null)).toBe(true);
+    expect(shouldBecomeDateField(undefined)).toBe(true);
+  });
+
+  it("converts one that is already a date", () => {
+    expect(shouldBecomeDateField('{"calendarId":"c1","year":1450,"month":2,"day":3}')).toBe(true);
+  });
+
+  it("leaves prose alone", () => {
+    // "late summer, nobody wrote it down" is a better answer than any date,
+    // and a grid cannot hold it. Converting would throw it away.
+    expect(shouldBecomeDateField("3rd of Frostfall")).toBe(false);
+    expect(shouldBecomeDateField("late summer, nobody wrote it down")).toBe(false);
+    expect(shouldBecomeDateField("unknown")).toBe(false);
+  });
+
+  it("leaves text that only looks like a date alone", () => {
+    expect(shouldBecomeDateField('{"year":1450}')).toBe(false);
+    expect(shouldBecomeDateField("{not json")).toBe(false);
   });
 });

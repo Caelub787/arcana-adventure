@@ -21,6 +21,7 @@ import { LinksTable } from "./links";
 import { AgIcon } from "./icons";
 import { TipIcon } from "./tips";
 import { RollIcon } from "./rollIcons";
+import { BirthdayEditor, BirthdayValue } from "./BirthdayField";
 
 // --- battlemap / tracker targets ("@target" in actions) -----------------------------
 let currentTargets: string[] = [];
@@ -322,8 +323,12 @@ export function EditOnDoubleClick({ field, children, empty }: { field?: AgField;
         onTouchEnd={cancel} onTouchMove={cancel} onTouchCancel={cancel}
         data-testid={`ag-dbledit-${field!.key}`}>{children}</span>
       {panel.open && (
-        <AgPanel title={field!.label} onClose={panel.hide} panelKey={panel.panelKey} width={field!.type === "text" && !field!.options.isColor ? 460 : 300} height={field!.type === "text" && !field!.options.isColor ? 320 : field!.type === "dice" ? 200 : parts ? 210 : 180} testId="ag-value-edit">
+        <AgPanel title={field!.label} onClose={panel.hide} panelKey={panel.panelKey}
+          width={field!.options.isDate ? 360 : field!.type === "text" && !field!.options.isColor ? 460 : 300}
+          height={field!.options.isDate ? 520 : field!.type === "text" && !field!.options.isColor ? 320 : field!.type === "dice" ? 200 : parts ? 210 : 180}
+          testId="ag-value-edit">
           {parts ? <PartsEditor field={field!} />
+            : field!.options.isDate ? <BirthdayEditor field={field!} />
             : field!.type === "dice" ? <DiceFormulaInput field={field!} />
             : field!.type === "text" && !field!.options.isColor ? <TextAreaInput field={field!} />
             : <FieldInput field={field!} className={field!.type === "number" ? "w-full" : ""} />}
@@ -410,6 +415,7 @@ export function FieldInput({ field, className = "" }: { field: AgField; classNam
     if (field.type === "image") return v ? <img src={String(v)} alt={field.label} className={`max-w-full rounded ${className}`} /> : <span className="text-stone-500">—</span>;
     if (field.type === "boolean") return <span className={className}>{v ? "✓" : "✗"}</span>;
     if (field.options.isColor && typeof v === "string") return <span className={`inline-block h-4 w-6 rounded border border-stone-700 align-middle ${className}`} style={{ background: v }} title={v} />;
+    if (field.options.isDate) return <span className={className}><BirthdayValue field={field} /></span>;
     return <span className={className}>{formatValue(v, field.options.decimals)}</span>;
   }
   switch (field.type) {
@@ -441,6 +447,7 @@ export function FieldInput({ field, className = "" }: { field: AgField; classNam
     case "image":
       return <ImageFieldInput field={field} className={className} />;
     case "text":
+      if (field.options.isDate) return <span className={className}><BirthdayValue field={field} /></span>;
       if (field.options.isColor) {
         const c = typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : "#d4a24c";
         return <input type="color" value={c} onChange={(e) => w.set(field, e.target.value)} className={`h-7 w-10 bg-transparent border border-stone-700 rounded cursor-pointer ${className}`} aria-label={field.label} title={field.label} />;

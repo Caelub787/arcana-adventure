@@ -451,3 +451,21 @@ export function rowFromDate(date: GameDate): Record<string, unknown> {
     currentHour: date.hour,
   };
 }
+
+/**
+ * Should this birthday become a pickable date?
+ *
+ * The rule the kit upgrade follows, pulled out here so it can be tested
+ * rather than read. Empty means nobody has answered the question yet, so it
+ * may as well become a date picker. Something already stored as a date
+ * obviously is one. Anything else is prose somebody wrote on purpose — "late
+ * summer, nobody wrote it down" is a better answer than any date, and
+ * turning it into a grid would throw it away.
+ */
+export function shouldBecomeDateField(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value !== "string") return false;
+  const s = value.trim();
+  if (!s) return true;
+  return !!parseBirthday(s);
+}
