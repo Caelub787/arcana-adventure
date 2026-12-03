@@ -1289,9 +1289,21 @@ export default function AdminSettings({ embedded = false, forcePersonal = false,
           {renderLibraryModeTabs()}
         </div>
 
-        {/* Agnostic (and each system built on it) keeps its own, entirely separate libraries. */}
-        {isAgnosticSystem(systemSlug) && user && (
-          <AgLibrary key={systemSlug} system={systemSlug} scope={agLibraryScope(personalMode ? 'library' : 'admin', user.id, systemSlug)} />
+        {/* Agnostic (and each system built on it) keeps one library per system:
+            admin's, which is the master copy every campaign starts from. There
+            is no personal one any more — a GM brings sheets straight into their
+            campaign from here or from another campaign of their own, which is
+            the thing a personal library was a long way round to. */}
+        {isAgnosticSystem(systemSlug) && user && isAdmin && (
+          <AgLibrary key={systemSlug} system={systemSlug} scope={agLibraryScope('admin', user.id, systemSlug)} />
+        )}
+        {isAgnosticSystem(systemSlug) && user && !isAdmin && (
+          <div className="p-6 text-sm text-stone-400">
+            This system's library is the admin one, and it's the master copy every campaign starts from.
+            To reuse something, open a campaign you run and press <b className="text-stone-200">Bring sheets in</b> in
+            the Sheets panel: you can take anything from here, or from another campaign of your own, and it comes in
+            as a copy of its own.
+          </div>
         )}
 
         {currentView === 'dashboard' && !isAgnosticSystem(systemSlug) && (

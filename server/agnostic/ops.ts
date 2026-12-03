@@ -631,6 +631,47 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         return { noteId: copy.id };
       });
     }
+    /**
+     * Bring sheets in from somewhere else: the system's admin library, or
+     * another campaign of your own.
+     *
+     * Three promises, in order of how badly breaking them would hurt:
+     *
+     * It is a copy and nothing else. No template link, no owners, no trace of
+     * where it came from — the two campaigns know nothing of each other
+     * afterwards, and editing one can never touch the other. That is checked
+     * twice: the snapshot copy clears the template link, and the connections
+     * are rebuilt only among the sheets that came along, so nothing can end
+     * up pointing into another campaign.
+     *
+     * You can only take from somewhere you run. The source is checked against
+     * the asking person's own access, not against anything the browser said.
+     *
+     * It brings what the sheet holds. An ability without its aspects is a
+     * title; a species without its traits is a name.
+     */
+    case "note.importFrom": {
+      requireGM(viewer);
+      const src = body.sourceScope;
+      const srcViewer = await resolveScopeAccess(viewer.userId, src);
+      if (!srcViewer?.isGM) fail("You can't bring anything in from there");
+      const srcStore = await getStore(src);
+      if (srcStore === store) fail("That's this campaign");
+      const asked = (Array.isArray(body.noteIds) ? body.noteIds : []).map(String).filter((id) => srcStore.notes.has(id));
+      if (!asked.length) fail("Nothing to bring in");
+      // What it holds comes too, unless the caller says otherwise.
+      const ids = body.withRelated === false ? asked : snap.relatedTo(srcStore, asked);
+      return store.run(async (cs) => {
+        const idMap = await snap.copyNotes(srcStore, store, ids, cs);
+        const links = await snap.relinkCopies(srcStore, store, idMap, cs);
+        return {
+          copied: ids.length,
+          extra: ids.length - asked.length,
+          links,
+          noteIds: asked.map((id) => idMap.get(id)).filter(Boolean) as string[],
+        };
+      });
+    }
     case "kit.apply": {
       requireGM(viewer);
       if (body.kit !== "ca") fail("Unknown kit");

@@ -172,10 +172,10 @@ const TOPICS: Topic[] = [
         </Bullets>
         <H>Where things are</H>
         <Bullets>
-          <li><b>Sheets panel</b>: the <Ui>Characters</Ui>, <Ui>Abilities</Ui>, <Ui>Items</Ui> and <Ui>Beasts</Ui> tabs with your folders in them, the <Ui>Components</Ui> and import/export buttons, <Ui>Bring in from My Library / Admin</Ui> and <Ui>Design the player tracker</Ui>. Notes have a panel of their own.</li>
+          <li><b>Sheets panel</b>: the <Ui>Characters</Ui>, <Ui>Abilities</Ui>, <Ui>Items</Ui> and <Ui>Beasts</Ui> tabs with your folders in them, the <Ui>Components</Ui> and import/export buttons, <Ui>Bring sheets in</Ui> and <Ui>Design the player tracker</Ui>. Notes have a panel of their own.</li>
           <li><b>Folders</b>: the folder button next to <Ui>Search</Ui> makes one, and so does a right-click on the list. Drag sheets onto a folder to file them, and folders onto each other to nest them — a folder of weapons with a folder of weapon templates inside it, say. Drop a sheet on the empty space below the list to take it out again.</li>
           <li><b>A sheet</b>: the <Ui>Sheet</Ui> page, the <Ui>Values</Ui> tab and, for the GM, <Ui>Links</Ui> (connections) and <Ui>Settings</Ui> (who sees it, owners, token bars, buttons, template, history).</li>
-          <li><b>Admin → Agnostic</b> and <b>My Library → Agnostic</b>: your own Characters, Items and Species, kept apart from every other system.</li>
+          <li><b>Admin → Agnostic</b>: the system's master copy of its Characters, Items and Species, kept apart from every other system. There is no personal library any more — bring things straight into a campaign instead.</li>
         </Bullets>
       </>
     ),
@@ -329,7 +329,7 @@ const TOPICS: Topic[] = [
           ["Inside a free canvas", <>Arrange the canvas → <Ui>+ Add</Ui> → <Ui>Component</Ui>, then select it to connect parameters. Its box sets its size.</>],
           ["On player tracker cards", <><Ui>Design the player tracker</Ui> → a card → <Ui>+ Add</Ui> → <Ui>Component</Ui>. One card design then works for every pinned sheet.</>],
           ["Inside another component", <>Build a big “Character card” out of smaller ones like “HP bar” and “Stat block”. Change the small one and the big one updates.</>],
-          ["In other campaigns", <>Export it (import/export button) and import it elsewhere, or copy a sheet that uses it from My Library and the component comes along.</>],
+          ["In other campaigns", <>Export it (import/export button) and import it elsewhere, or bring a sheet that uses it in from another campaign and the component comes along.</>],
         ]} />
 
         <H>Ideas</H>
@@ -460,7 +460,7 @@ const TOPICS: Topic[] = [
     id: "kits", title: "Starter kits (C.A.)", icon: <Package className="h-4 w-4" />, words: "starter kit cultivator adventure ca rank wounds items potion rune backpack example",
     body: (
       <>
-        <P><b>CA Agnostic</b> is also a system of its own: choose it when creating a campaign and the campaign starts with all of these templates. It has its own Admin and My Library (pick “CA Agnostic” there), separate from plain Agnostic. The CA Agnostic <b>admin library</b> is the system's master copy: change a template there and campaigns made afterwards start with your version.</P>
+        <P><b>CA Agnostic</b> is also a system of its own: choose it when creating a campaign and the campaign starts with all of these templates. It has its own Admin library (pick “CA Agnostic” there), separate from plain Agnostic. The CA Agnostic <b>admin library</b> is the system's master copy: change a template there and campaigns made afterwards start with your version.</P>
         <P>A starter kit drops a complete, ready-to-play game into the campaign, built from ordinary Agnostic pieces, so every part of it can be opened, changed or copied. Find kits at the bottom of the <Ui>Characters</Ui> tab (GM only).</P>
         <H>Cultivator's Adventure</H>
         <Table rows={[
@@ -568,8 +568,8 @@ const TOPICS: Topic[] = [
     body: (
       <>
         <Bullets>
-          <li><b>My Library → Agnostic</b>: your own Characters, Items and Species to reuse in any of your Agnostic campaigns. <b>Admin → Agnostic</b> is the site-wide one.</li>
-          <li>In a campaign, <Ui>Bring in from My Library / Admin</Ui> copies a sheet or template in, along with the components it uses. The copy is independent: editing it never changes the library or other campaigns.</li>
+          <li><b>Admin → Agnostic</b>: the site-wide master copy. To reuse something of your own, bring it straight in from another campaign you run.</li>
+          <li>In a campaign, <Ui>Bring sheets in</Ui> copies sheets or whole sections in — from the admin library of any Agnostic system, or from another campaign you run. What a sheet holds comes with it (an ability's aspects, a species' traits), along with the components it uses. Every one is a copy and nothing is linked back: editing it never touches where it came from, and it warns you first if the two campaigns are on different systems.</li>
           <li>The import/export button (⬇ next to the tabs) shares templates, components and player tracker cards as a file between campaigns or with friends.</li>
           <li>Agnostic content is completely separate from the other systems, and everything the GM edits stays in the campaign it was made in.</li>
         </Bullets>

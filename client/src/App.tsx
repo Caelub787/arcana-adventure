@@ -20,8 +20,13 @@ import AdminSettings from "@/pages/AdminSettings";
 import Maps from "@/pages/Maps";
 import MapEditor from "@/pages/MapEditor";
 
-// Dedicated "My Library" surface: same page as Admin Settings but always in
-// personal (owner-scoped) mode, independent of URL query params or admin status.
+// The older systems' personal library (v3 items, spells, species, classes):
+// the Admin Settings page, always in personal mode.
+//
+// Agnostic no longer has one. A GM brings sheets straight into their campaign
+// from the admin library or from another campaign of their own, which is what
+// a personal library was a long way round to — so this page's Agnostic tab
+// points them at that instead.
 function MyLibraryPage() {
   return <AdminSettings forcePersonal />;
 }

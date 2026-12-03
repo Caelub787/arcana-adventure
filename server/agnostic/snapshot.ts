@@ -356,3 +356,73 @@ export async function copyNotes(
   }
   return idMap;
 }
+
+/**
+ * Everything hanging off these sheets.
+ *
+ * Importing an ability without its aspects gives you a title; importing a
+ * species without its traits gives you a name. So an import brings what the
+ * sheet holds, found by walking outward along the connections a sheet's own
+ * lists make.
+ *
+ * Outward only, and that direction matters: a sheet's lists hold the sheets
+ * connected TO it, so walking that way gathers what it contains. Walking the
+ * other way would climb from a sword to the character carrying it, to that
+ * character's whole inventory, to the campaign.
+ *
+ * Bounded twice over, by depth and by count, because a cycle somebody made by
+ * hand or a sheet that holds two hundred things should cost a sensible import
+ * rather than the whole campaign.
+ */
+export function relatedTo(store: ScopeStore, rootIds: string[], depth = 4, cap = 400): string[] {
+  const found = new Set<string>();
+  let edge = rootIds.filter((id) => store.notes.has(id));
+  for (const id of edge) found.add(id);
+  for (let step = 0; step < depth && edge.length && found.size < cap; step++) {
+    const next: string[] = [];
+    for (const id of edge) {
+      for (const l of store.linksOf(id)) {
+        // What this sheet holds: the other end of a link pointing AT it.
+        if (l.toNoteId !== id) continue;
+        const child = l.fromNoteId;
+        if (found.has(child) || !store.notes.has(child)) continue;
+        if (found.size >= cap) break;
+        found.add(child);
+        next.push(child);
+      }
+    }
+    edge = next;
+  }
+  return Array.from(found);
+}
+
+/**
+ * Put the connections back between sheets that were copied together.
+ *
+ * Only among the copies: a link to something that did not come along would
+ * point at a sheet in another campaign, which is exactly the thing an import
+ * must never make. The copies know nothing of where they came from.
+ */
+export async function relinkCopies(
+  source: ScopeStore, store: ScopeStore, idMap: Map<string, string>, cs: ChangeSet,
+): Promise<number> {
+  const seen = new Set<string>();
+  let made = 0;
+  for (const oldId of Array.from(idMap.keys())) {
+    for (const l of Array.from(source.links.values())) {
+      if (l.fromNoteId !== oldId) continue;
+      const from = idMap.get(l.fromNoteId), to = idMap.get(l.toNoteId);
+      if (!from || !to || from === to) continue;
+      const key = `${from}>${to}>${l.label}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      await store.putLink({
+        id: randomUUID(), fromNoteId: from, toNoteId: to,
+        label: l.label, reverseLabel: l.reverseLabel,
+        acl: { ...l.acl }, createdAt: Date.now(),
+      }, cs);
+      made++;
+    }
+  }
+  return made;
+}

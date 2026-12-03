@@ -28,6 +28,12 @@ export type AgOp =
    */
   | { op: "note.shift"; fromId: string; toId: string }
   | { op: "note.copyFrom"; sourceNoteId: string; sourceScope: AgScope; asTemplate?: boolean }
+  /**
+   * Bring sheets in from the admin library or another campaign of your own.
+   * `withRelated` false takes only what was named; left alone it brings what
+   * each sheet holds — an ability's aspects, a species' traits.
+   */
+  | { op: "note.importFrom"; sourceScope: AgScope; noteIds: string[]; withRelated?: boolean }
   | { op: "note.switchTemplate"; id: string; templateId: string | null }
   /** Add a new sheet (from a template) connected to a host sheet — an item into an inventory. */
   | { op: "note.createLinked"; hostNoteId: string; templateId?: string | null; type?: string; name?: string; label: string; reverseLabel: string }

@@ -18,7 +18,7 @@ function Inner({ scope }: { scope: AgScope }) {
   return (
     <AgScopeProvider scope={scope} onOpenNote={win?.open}>
       <div className="h-full min-h-[60vh] rounded-lg border border-stone-800 bg-stone-950/60 overflow-hidden">
-        <AgNotesBrowser opts={{ types: AG_LIBRARY_TYPES, tools: true }} />
+        <AgNotesBrowser opts={{ types: AG_LIBRARY_TYPES, tools: true, importSources: true }} />
       </div>
       <AgWindowStack />
       <AgGuideHost />

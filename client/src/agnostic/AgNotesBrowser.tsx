@@ -2,6 +2,7 @@
 // side panel, My Library and the Admin library.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertTriangle,
   Plus, Search, Folder, FolderOpen, FolderPlus, Blocks, Pin, PinOff, MapPin, Download, Library, ChevronRight, ChevronDown,
   Lock, Flame, Loader2, MoreVertical, ExternalLink, Share2, Pencil, Copy, Trash2, UserCheck, Wand2, HelpCircle,
 } from "lucide-react";
@@ -13,6 +14,7 @@ import { ItemSmithDialog, useItemSmith } from "./ItemSmith";
 import type { AgAcl } from "@shared/agnostic/types";
 import type { AgNote, AgScope } from "@shared/agnostic/types";
 import { AG_BUILTIN_TYPES, agTypeLabel, agLibraryScope } from "@shared/agnostic/types";
+import { systemLabel } from "@shared/systems";
 import { canEditNoteHeader } from "@shared/agnostic/acl";
 import {
   buildFolderTree, canMoveFolder, childFolder, cleanFolderName, countIn, folderName, inFolder, movedFolder,
@@ -319,7 +321,7 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
           {mayFolder && <button type="button" onClick={() => setNaming({ parent: "" })} className="h-9 w-9 grid place-items-center rounded bg-stone-800 hover:bg-stone-700 text-stone-200" title="New folder" aria-label="New folder" data-testid="ag-new-folder"><FolderPlus className="h-4 w-4" /></button>}
           {mayCreate && <button type="button" onClick={() => setCreating({ template: false, folder: "", type: tabTypes.length === 1 ? tabTypes[0] : undefined })} className="h-9 px-3 rounded bg-amber-600 hover:bg-amber-500 text-white text-sm inline-flex items-center gap-1" data-testid="ag-new"><Plus className="h-4 w-4" /> New</button>}
         </div>
-        {isGM && !play && opts.importSources && <button type="button" onClick={() => setImporting(true)} className="h-8 w-full rounded border border-dashed border-stone-700 text-xs text-stone-300 hover:border-amber-600 inline-flex items-center justify-center gap-1.5" data-testid="ag-import-from-library"><Library className="h-3.5 w-3.5" /> Bring in from My Library / Admin</button>}
+        {isGM && !play && opts.importSources && <button type="button" onClick={() => setImporting(true)} className="h-8 w-full rounded border border-dashed border-stone-700 text-xs text-stone-300 hover:border-amber-600 inline-flex items-center justify-center gap-1.5" data-testid="ag-import-from-library"><Library className="h-3.5 w-3.5" /> Bring sheets in</button>}
       </div>
       {/* Drop a sheet out here and it leaves whatever folder it was in, and
           right-click for the things you can make. */}
@@ -351,7 +353,7 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
           } as MenuItem] : []),
           ...(mayFolder ? [{ icon: <FolderPlus className="h-4 w-4" />, label: "New folder", run: () => setNaming({ parent: "" }), testId: "new-folder" } as MenuItem] : []),
           ...(isGM && !play && opts.importSources ? ["sep" as MenuItem,
-            { icon: <Library className="h-4 w-4" />, label: "Bring in from My Library / Admin", run: () => setImporting(true), testId: "import" } as MenuItem] : []),
+            { icon: <Library className="h-4 w-4" />, label: "Bring sheets in", run: () => setImporting(true), testId: "import" } as MenuItem] : []),
         ]} />
       )}
       {creating && <CreateDialog template={creating.template} types={tabTypes} startType={creating.type} folder={creating.folder} onClose={() => setCreating(null)} />}
@@ -760,42 +762,136 @@ function CreateDialog({ template: startTemplate, types, startType, folder, onClo
 }
 
 /** Copy sheets/templates from My Library or Admin into this campaign. */
+/** Somewhere sheets can be brought in from. */
+interface Source { kind: "admin" | "campaign"; id: string; system: string | null; name: string }
+
+/**
+ * Bringing sheets in from somewhere else.
+ *
+ * Any GM, from the admin library of any Agnostic system or from any campaign
+ * they run themselves. Whole sections at a time or one sheet at a time, and
+ * what each sheet holds comes with it — an ability without its aspects is a
+ * title.
+ *
+ * Every one is a copy and nothing more. The two campaigns know nothing of
+ * each other afterwards: no template link, no owners, no trace of where it
+ * came from, and the connections are rebuilt only among the sheets that came
+ * along, so nothing can end up pointing into another campaign.
+ */
 function ImportFromLibraryDialog({ onClose }: { onClose: () => void }) {
   const { scope, system } = useAg();
-  const { user, isAdmin } = useAuth() as any;
-  // This system's own libraries (CA Agnostic's are separate from plain Agnostic's).
-  const lib = (kind: "library" | "admin") => agLibraryScope(kind, user?.id ?? "", system);
-  const [source, setSource] = useState<AgScope>(lib("library"));
+  const [sources, setSources] = useState<Source[] | null>(null);
+  const [source, setSource] = useState<Source | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    fetch("/api/ag/import-sources", { credentials: "include" })
+      .then((r) => (r.ok ? r.json() : { sources: [] }))
+      .then((d) => {
+        if (!live) return;
+        // Not this campaign: there is nothing to bring in from yourself.
+        const here = (d.sources ?? []).filter((x: Source) => !(x.kind === scope.kind && x.id === scope.id));
+        setSources(here);
+        setSource(here.find((x: Source) => x.kind === "admin" && x.system === system) ?? here[0] ?? null);
+      })
+      .catch(() => { if (live) setSources([]); });
+    return () => { live = false; };
+  }, [scope.kind, scope.id, system]);
+
+  const mismatch = !!source && !!source.system && !!system && source.system !== system;
+  const asScope = (x: Source): AgScope => (x.kind === "admin" ? agLibraryScope("admin", "", x.system ?? undefined) : { kind: "campaign", id: x.id });
+
   return (
-    <AgPanel title="Bring in from My Library / Admin" onClose={onClose} width={480} height={620} testId="ag-bring-in">
-        <div className="flex gap-1">
-          <button type="button" onClick={() => setSource(lib("library"))} className={`h-8 px-3 rounded text-xs ${source.kind === "library" ? "bg-amber-600 text-white" : "bg-stone-800 text-stone-300"}`}>My Library</button>
-          {isAdmin && <button type="button" onClick={() => setSource(lib("admin"))} className={`h-8 px-3 rounded text-xs ${source.kind === "admin" ? "bg-amber-600 text-white" : "bg-stone-800 text-stone-300"}`}>Admin</button>}
+    <AgPanel title="Bring sheets in" onClose={onClose} width={520} height={660} testId="ag-bring-in">
+      {sources === null && <div className="p-3 text-sm text-stone-500">Looking…</div>}
+      {sources !== null && !sources.length && (
+        <div className="p-3 text-sm text-stone-500">Nowhere to bring anything in from yet — you'd need another campaign of your own.</div>
+      )}
+      {!!sources?.length && (
+        <div className="space-y-2">
+          <label className="block">
+            <span className="mb-1 block text-[10px] uppercase tracking-wide text-amber-400/80">From</span>
+            <select
+              value={`${source?.kind}:${source?.id}:${source?.system ?? ""}`}
+              onChange={(e) => setSource(sources.find((x) => `${x.kind}:${x.id}:${x.system ?? ""}` === e.target.value) ?? null)}
+              className="h-9 w-full rounded border border-stone-700 bg-stone-900 px-2 text-sm text-stone-100"
+              data-testid="ag-bring-in-source"
+            >
+              {sources.map((x) => (
+                <option key={`${x.kind}:${x.id}:${x.system ?? ""}`} value={`${x.kind}:${x.id}:${x.system ?? ""}`}>{x.name}</option>
+              ))}
+            </select>
+          </label>
+
+          {mismatch && (
+            <div className="flex items-start gap-1.5 rounded border border-amber-700/50 bg-amber-950/25 px-2 py-1.5 text-[11px] text-amber-200" data-testid="ag-bring-in-mismatch">
+              <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+              <span>
+                That's a <b>{systemLabel(source!.system)}</b> campaign and this is <b>{systemLabel(system)}</b>. A sheet
+                is a sheet, so it'll come across and work — but anything it leans on that only the other system has
+                (a value, a roll's attribute) won't mean the same here. Worth a look once it's in.
+              </span>
+            </div>
+          )}
+
+          {source && (
+            <AgScopeProvider key={`${source.kind}:${source.id}:${source.system}`} scope={asScope(source)}>
+              <SourceList target={scope} source={asScope(source)} />
+            </AgScopeProvider>
+          )}
         </div>
-        <div>
-          <AgScopeProvider key={`${source.kind}:${source.id}`} scope={source}>
-            <SourceList target={scope} source={source} />
-          </AgScopeProvider>
-        </div>
+      )}
     </AgPanel>
   );
 }
 
+/**
+ * What is in the chosen place, and what to bring over.
+ *
+ * Sections first, because "all the item templates" is what somebody usually
+ * means, and picking forty things one at a time to express it is a worse way
+ * to say the same thing.
+ */
 function SourceList({ target, source }: { target: AgScope; source: AgScope }) {
   const { state } = useAg();
   const { toast } = useToast();
   const [done, setDone] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("");
+  const [busy, setBusy] = useState(false);
+
   const all = Array.from(state.notes.values()).sort((a, b) => Number(b.isTemplate) - Number(a.isTemplate) || a.name.localeCompare(b.name));
-  const kinds = Array.from(new Set(all.map((n) => (n.isTemplate ? "Templates" : agTypeLabel(n.type)))));
-  const notes = all.filter((n) => (!kind || (n.isTemplate ? "Templates" : agTypeLabel(n.type)) === kind) && (!q.trim() || n.name.toLowerCase().includes(q.trim().toLowerCase())));
-  const copy = async (n: AgNote) => {
+  const sectionOf = (n: AgNote) => (n.isTemplate ? "Templates" : agTypeLabel(n.type));
+  const kinds = Array.from(new Set(all.map(sectionOf)));
+  const notes = all.filter((n) => (!kind || sectionOf(n) === kind) && (!q.trim() || n.name.toLowerCase().includes(q.trim().toLowerCase())));
+
+  const bring = async (ids: string[], what: string) => {
+    if (!ids.length || busy) return;
+    setBusy(true);
     try {
-      await agClient.request(target, { op: "note.copyFrom", sourceNoteId: n.id, sourceScope: source });
-      setDone(new Set([...Array.from(done), n.id]));
-    } catch (e: any) { toast({ title: "Couldn't copy", description: e.message, variant: "destructive" }); }
+      const r = await agClient.request<{ copied: number; extra: number; links: number }>(
+        target, { op: "note.importFrom", sourceScope: source, noteIds: ids },
+      );
+      setDone(new Set([...Array.from(done), ...ids]));
+      setPicked(new Set());
+      toast({
+        title: `Brought in ${what}`,
+        description: r.extra > 0
+          ? `${r.copied} sheets in all — ${r.extra} that these hold came along too. Copies: nothing is linked back.`
+          : "Copies: nothing is linked back to where they came from.",
+      });
+    } catch (e: any) {
+      toast({ title: "Couldn't bring that in", description: e.message, variant: "destructive" });
+    } finally { setBusy(false); }
   };
+
+  const toggle = (id: string) => {
+    const next = new Set(picked);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    setPicked(next);
+  };
+
   return (
     <div className="space-y-2 py-1">
       <div className="relative">
@@ -807,12 +903,42 @@ function SourceList({ target, source }: { target: AgScope; source: AgScope }) {
           {["", ...kinds].map((k) => <button key={k || "all"} type="button" onClick={() => setKind(k)} className={`h-7 px-2.5 rounded-full text-[11px] border shrink-0 ${kind === k ? "border-amber-500 text-amber-300 bg-amber-500/10" : "border-stone-700 text-stone-400"}`}>{k || "All"}</button>)}
         </div>
       )}
-      <div className="text-[11px] text-stone-500">Each one is copied into this campaign (with the components it uses). The copy is yours to change; the library stays as it is.</div>
+
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button" disabled={busy || !notes.length}
+          onClick={() => bring(notes.map((n) => n.id), kind ? `all of ${kind}` : "everything shown")}
+          className="h-8 flex-1 rounded border border-dashed border-stone-700 text-[11px] text-stone-300 hover:border-amber-600 disabled:opacity-40"
+          data-testid="ag-bring-in-section"
+        >
+          {busy ? "Bringing…" : `Bring in ${kind ? `all ${notes.length} of ${kind}` : `all ${notes.length} shown`}`}
+        </button>
+        {!!picked.size && (
+          <button
+            type="button" disabled={busy}
+            onClick={() => bring(Array.from(picked), `${picked.size} sheet${picked.size === 1 ? "" : "s"}`)}
+            className="h-8 shrink-0 rounded bg-amber-600 px-3 text-[11px] text-white hover:bg-amber-500 disabled:opacity-40"
+            data-testid="ag-bring-in-picked"
+          >
+            Bring in {picked.size} picked
+          </button>
+        )}
+      </div>
+
+      <div className="text-[11px] text-stone-500">
+        Each one is copied in, along with what it holds and the components it uses. The copy is yours to change, and
+        nothing is linked back: editing it never touches where it came from.
+      </div>
+
       {notes.map((n) => (
-        <div key={n.id} className="flex items-center gap-3 p-2.5 rounded-lg bg-stone-800 border border-stone-700">
+        <div key={n.id} className={`flex items-center gap-3 p-2.5 rounded-lg border ${picked.has(n.id) ? "border-amber-600 bg-amber-950/20" : "bg-stone-800 border-stone-700"}`}>
+          <input
+            type="checkbox" className="accent-amber-500" checked={picked.has(n.id)}
+            onChange={() => toggle(n.id)} aria-label={`Pick ${n.name}`} data-testid={`ag-pick-${n.name}`}
+          />
           <Portrait note={n} size={36} radius={6} />
-          <span className="flex-1 min-w-0"><span className="block text-sm font-medium text-stone-100 truncate">{n.name}</span><span className="block text-xs text-stone-400">{agTypeLabel(n.type)}{n.isTemplate ? " template" : ""}</span></span>
-          <button type="button" disabled={done.has(n.id)} onClick={() => copy(n)} className="h-8 px-3 rounded bg-amber-600 hover:bg-amber-500 text-white text-xs inline-flex items-center gap-1 disabled:bg-emerald-800" data-testid={`ag-copy-${n.name}`}>{done.has(n.id) ? "Added" : <><Plus className="h-3.5 w-3.5" /> Add</>}</button>
+          <span className="flex-1 min-w-0"><span className="block text-sm font-medium text-stone-100 truncate">{n.name}</span><span className="block text-xs text-stone-400">{agTypeLabel(n.type)}{n.isTemplate ? " template" : ""}{n.folder ? ` · ${n.folder}` : ""}</span></span>
+          <button type="button" disabled={done.has(n.id) || busy} onClick={() => bring([n.id], n.name)} className="h-8 px-3 rounded bg-amber-600 hover:bg-amber-500 text-white text-xs inline-flex items-center gap-1 disabled:bg-emerald-800" data-testid={`ag-copy-${n.name}`}>{done.has(n.id) ? "Added" : <><Plus className="h-3.5 w-3.5" /> Add</>}</button>
         </div>
       ))}
       {!notes.length && <div className="text-sm text-stone-500 p-3 text-center">{q || kind ? "Nothing matches." : "Nothing there yet."}</div>}

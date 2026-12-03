@@ -18,7 +18,7 @@ import { createRollResult, createWebSocketDiceRollMessage, type RollRequest } fr
 import { listFolders, listImages, getImageBase64, searchImages, getGoogleDriveStatus } from "./googleDrive";
 import { registerCanvasRealmsRoutes } from "./canvasrealms";
 import { isAdminUser } from "./lib/library-acl";
-import { systemLabel, isPublicSystem, DEFAULT_SYSTEM_SLUG, isAgnosticSystem } from "@shared/systems";
+import { systemLabel, isPublicSystem, DEFAULT_SYSTEM_SLUG, isAgnosticSystem, AGNOSTIC_SYSTEM_SLUGS } from "@shared/systems";
 import { SWAMPY_WARREN_CONDITION_KEYS, swampyReadingSpread, clampSwampyFear } from "@shared/swampy";
 import { isWoundSystem } from "@shared/systemRules";
 import { caAuraOf, isCASkillKey, normalizeCAWounds, normalizeCAConsumableWoundOptions, makeCAWound, CA_WOUND_SEVERITY_RANK, caNormalizeItemType, normalizeCASocketedRunes, normalizeCARuneBoosts, caMaxFocus } from "@shared/ca";
@@ -18249,6 +18249,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (e: any) {
       console.error("Item smith approve failed:", e?.message || e);
       res.status(500).json({ error: "Couldn't approve those" });
+    }
+  });
+
+  /**
+   * Where a GM can bring sheets in FROM.
+   *
+   * Their own campaigns — the ones they run, never ones they merely play in —
+   * and the admin library of each Agnostic system. Each one says which system
+   * it is, so the browser can warn before copying a sheet built for one
+   * ruleset into another: it mostly works, and "mostly" is worth saying out
+   * loud.
+   */
+  app.get("/api/ag/import-sources", requireAuth, async (req, res) => {
+    try {
+      const me = req.session.userId!;
+      const { created } = await storage.getUserCampaigns(me);
+      const mine = created
+        .filter((c: any) => isAgnosticSystem(c.system))
+        .map((c: any) => ({ kind: "campaign" as const, id: c.id, name: c.name, system: c.system ?? null }))
+        .sort((a: any, b: any) => a.name.localeCompare(b.name));
+      // The master copy of each system: everybody's, and read-only in effect
+      // since bringing something in only ever copies.
+      const libraries = AGNOSTIC_SYSTEM_SLUGS.map((system) => ({
+        kind: "admin" as const, id: "", system, name: `${systemLabel(system)} — admin library`,
+      }));
+      res.json({ sources: [...libraries, ...mine] });
+    } catch (e: any) {
+      console.error("Couldn't list import sources:", e?.message || e);
+      res.status(500).json({ error: "Couldn't work out where you can bring things in from" });
     }
   });
 
