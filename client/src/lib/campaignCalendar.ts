@@ -1,0 +1,166 @@
+/**
+ * The campaign's calendars, live.
+ *
+ * One hook everything calendar-shaped reads from: the tracker along the top,
+ * the editor, and the birthday picker on a character sheet. They all need the
+ * same three things — which calendars exist, which one the table is keeping
+ * time on, and what the date is — and they all need them to change the moment
+ * the GM changes them, on everybody's screen, without anyone refreshing.
+ *
+ * The date lives on the calendar row rather than on the campaign, so each
+ * calendar remembers where it was. Switching to a second calendar and back
+ * lands you where you left off on the first instead of resetting it.
+ */
+import { useCallback, useEffect, useMemo } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { gameWs } from "@/lib/api";
+import {
+  type CalendarRow, type GameCalendar, type GameDate,
+  calendarFromRow, dateFromRow, rowFromCalendar, rowFromDate, starterCalendar,
+} from "@shared/calendar";
+
+async function send(url: string, options?: RequestInit) {
+  const res = await fetch(url, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    credentials: "include",
+  });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+  return res.status === 204 ? null : res.json();
+}
+
+const calendarsKey = (campaignId: string | undefined) => ["campaign-calendars", campaignId];
+
+/** Which other campaigns of this GM's have calendars worth copying. */
+export interface ImportableCalendars {
+  campaignId: string;
+  campaignName: string;
+  calendars: { id: string; name: string }[];
+}
+
+/**
+ * Every message that means the calendars changed.
+ *
+ * Listed out rather than matched loosely, so a new unrelated message type
+ * can't quietly start refetching calendars on every tick of something else.
+ */
+const CALENDAR_EVENTS = new Set([
+  "world_calendar_created",
+  "world_calendar_updated",
+  "world_calendar_deleted",
+  "calendar_active_changed",
+]);
+
+export function useCampaignCalendars(campaignId: string | undefined) {
+  const qc = useQueryClient();
+
+  const { data: rows = [], isLoading } = useQuery<CalendarRow[]>({
+    queryKey: calendarsKey(campaignId),
+    queryFn: () => send(`/api/campaigns/${campaignId}/calendars`),
+    enabled: !!campaignId,
+  });
+
+  const { data: campaign } = useQuery<{ activeCalendarId?: string | null }>({
+    queryKey: [`/api/campaigns/${campaignId}`],
+    enabled: !!campaignId,
+  });
+
+  // The GM moves the date; everyone else finds out here. No refresh, no poll.
+  useEffect(() => {
+    if (!campaignId) return;
+    const off = gameWs.onMessage((msg: any) => {
+      if (!msg || !CALENDAR_EVENTS.has(msg.type)) return;
+      qc.invalidateQueries({ queryKey: calendarsKey(campaignId) });
+      if (msg.type === "calendar_active_changed") {
+        qc.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] });
+      }
+    });
+    return () => { off?.(); };
+  }, [campaignId, qc]);
+
+  const calendars = useMemo(() => rows.map(calendarFromRow), [rows]);
+
+  const activeId = campaign?.activeCalendarId ?? null;
+  // Falling back to the first calendar matters: a GM who has made exactly one
+  // calendar has obviously chosen it, and making them also press "use this
+  // one" before anything appears reads as the feature being broken.
+  const active = useMemo(
+    () => calendars.find((c) => c.id === activeId) ?? calendars[0] ?? null,
+    [calendars, activeId],
+  );
+  const activeRow = useMemo(
+    () => rows.find((r) => r.id === active?.id) ?? null,
+    [rows, active],
+  );
+  const date: GameDate | null = useMemo(
+    () => (active && activeRow ? dateFromRow(active, activeRow) : null),
+    [active, activeRow],
+  );
+
+  const patch = useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
+      send(`/api/campaigns/${campaignId}/calendars/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: calendarsKey(campaignId) }),
+  });
+
+  const create = useMutation({
+    mutationFn: (name: string) =>
+      send(`/api/campaigns/${campaignId}/calendars`, {
+        method: "POST",
+        body: JSON.stringify({ ...rowFromCalendar(starterCalendar("new", name)), ...rowFromDate({ year: 1, month: 0, day: 0, hour: 0 }) }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: calendarsKey(campaignId) }),
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: string) => send(`/api/campaigns/${campaignId}/calendars/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: calendarsKey(campaignId) });
+      qc.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] });
+    },
+  });
+
+  const choose = useMutation({
+    mutationFn: (id: string | null) =>
+      send(`/api/campaigns/${campaignId}/active-calendar`, { method: "PUT", body: JSON.stringify({ calendarId: id }) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] }),
+  });
+
+  const importFrom = useMutation({
+    mutationFn: (calendarId: string) =>
+      send(`/api/campaigns/${campaignId}/calendars/import`, { method: "POST", body: JSON.stringify({ calendarId }) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: calendarsKey(campaignId) }),
+  });
+
+  /** Save the shape of a calendar: months, weekdays, hours, the lot. */
+  const saveCalendar = useCallback(
+    (cal: GameCalendar) => patch.mutateAsync({ id: cal.id, body: rowFromCalendar(cal) }),
+    [patch],
+  );
+
+  /** Move the date or the clock on a calendar. */
+  const saveDate = useCallback(
+    (calendarId: string, when: GameDate) => patch.mutateAsync({ id: calendarId, body: rowFromDate(when) }),
+    [patch],
+  );
+
+  return {
+    rows, calendars, active, date, activeId, isLoading,
+    saveCalendar, saveDate,
+    createCalendar: create.mutateAsync,
+    deleteCalendar: remove.mutateAsync,
+    chooseCalendar: choose.mutateAsync,
+    importCalendar: importFrom.mutateAsync,
+    busy: patch.isPending || create.isPending || remove.isPending || choose.isPending || importFrom.isPending,
+  };
+}
+
+/** Only asked for when the import picker is actually open. */
+export function useImportableCalendars(campaignId: string | undefined, enabled: boolean) {
+  return useQuery<ImportableCalendars[]>({
+    queryKey: ["campaign-calendars-importable", campaignId],
+    queryFn: () => send(`/api/campaigns/${campaignId}/calendars/importable`),
+    enabled: !!campaignId && enabled,
+    staleTime: 30_000,
+  });
+}

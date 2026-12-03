@@ -32,6 +32,7 @@ import { V3SpeciesDefaultsEditor } from "@/components/game/V3SpeciesDefaultsEdit
 import { V3SpellAuthoringListener, V3SpellLiveSync, V3GmSpellManager } from "@/components/game/V3SpellCrafter";
 import { V3FreeHotbar } from "@/components/game/V3FreeHotbar";
 import { SoundscapePanel } from "@/components/game/SoundscapePanel";
+import { CalendarTracker } from "@/components/game/CalendarTracker";
 import { CraftChatCard, parseCraftChat } from "@/agnostic/craft/CraftHost";
 import { AgRoot } from "@/agnostic/AgRoot";
 import { AgCampaignPanel } from "@/agnostic/AgCampaignPanel";
@@ -73,7 +74,7 @@ import type { TutorialSection } from "@/components/tutorial/tutorialTypes";
 import { TimelinePanel } from "@/components/notes/TimelinePanel";
 import { FloatingPanel, bringFloatingPanelToFront, TopLayerOverlay } from "@/components/ui/floating-panel";
 import { getCharacterSheetPosition, setCharacterSheetPosition } from "@/lib/characterSheetPosition";
-import { Folder, FolderOpen, FolderPlus, Plus, GripVertical, Eye, Radio, ChevronDown, ChevronRight, Pencil, Minus, Copy, Palette, Coffee } from "lucide-react";
+import { Folder, FolderOpen, FolderPlus, Plus, GripVertical, Eye, Radio, ChevronDown, ChevronRight, Pencil, Minus, Copy, Palette, Coffee, Music } from "lucide-react";
 import { splitRollLine } from "@/lib/rollLine";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, ContextMenuSub, ContextMenuSubTrigger, ContextMenuSubContent } from "@/components/ui/context-menu";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -10819,6 +10820,10 @@ export default function Campaign() {
   // Every main panel can be opened from a key the user picks in
   // Settings > Keyboard shortcuts; the choices follow them to every campaign.
   const [keybindsOpen, setKeybindsOpen] = useState(false);
+  // The mixer lost its tab at the top of the table to the calendar, so the
+  // buttons that open it now live in Scene Settings and in Settings, and the
+  // open state has to be up here where both of them can reach it.
+  const [soundscapeOpen, setSoundscapeOpen] = useState(false);
   const toggleSidePanel = useCallback((panel: SidePanelTab) => {
     if (panel === 'notes' && isMobile) { setMobileNotesNav(prev => prev ? null : { noteId: null }); return; }
     if (activeSidePanel === panel && !sidePanelMinimized) setSidePanelMinimized(true);
@@ -14604,6 +14609,22 @@ export default function Campaign() {
                     <span className="flex-1">Keyboard shortcuts</span>
                     <span className="text-[11px] text-stone-500">{keybindsShortcut || 'Edit'}</span>
                   </button>
+                  {/* The GM reaches the mixer from Scene Settings, with the
+                      rest of what a scene is made of. Everyone else needs it
+                      for their own volume, and Settings is where they already
+                      come to turn things down. */}
+                  {!spectatorMode && (
+                    <button
+                      type="button"
+                      onClick={() => setSoundscapeOpen(v => !v)}
+                      className="w-full mb-3 flex items-center gap-2 rounded-lg border border-stone-700 bg-stone-900/70 px-3 py-2 text-left text-sm text-stone-200 hover:border-amber-500/60 hover:bg-stone-800"
+                      data-testid="button-open-soundscape"
+                    >
+                      <Music className="h-4 w-4 text-amber-400" />
+                      <span className="flex-1">Soundscape</span>
+                      <span className="text-[11px] text-stone-500">{role === 'gm' ? 'Mixer' : 'Volume'}</span>
+                    </button>
+                  )}
                   <CampaignMenu 
                     campaignId={effectiveCampaignId}
                     role={role} 
@@ -14890,6 +14911,15 @@ export default function Campaign() {
                             <Layers className="h-3.5 w-3.5 mr-1.5" />
                             {fogToolActive ? 'Exit Fog Tool' : 'Open Fog Tool'}
                           </Button>
+                          <Button
+                            variant="outline"
+                            onClick={() => setSoundscapeOpen(v => !v)}
+                            className={`w-full h-8 text-xs ${soundscapeOpen ? 'bg-amber-900/30 border-amber-600 text-amber-300' : 'bg-stone-800 border-stone-700 text-stone-200 hover:bg-stone-700'}`}
+                            data-testid="button-scene-soundscape"
+                          >
+                            <Music className="h-3.5 w-3.5 mr-1.5" />
+                            {soundscapeOpen ? 'Close Soundscape' : 'Soundscape'}
+                          </Button>
                         </>}
                       />
                     ) : (
@@ -14943,13 +14973,24 @@ export default function Campaign() {
         </div>
       )}
 
-      {/* Soundscape — the GM's shared music/ambience/effects mixer, as a tab at
-          the top-centre. Everyone mounts it (it's what plays the audio);
-          spectator/cast views hear the mix without the controls. */}
+      {/* The week, top-centre, where the Soundscape tab used to be. What day
+          it is gets looked at every few minutes of play; the music mixer gets
+          opened about once an evening, so it gave up the spot. */}
+      {campaignId && <CalendarTracker campaignId={campaignId} isGM={role === 'gm'} hidden={spectatorMode} />}
+
+      {/* Soundscape — the GM's shared music/ambience/effects mixer. Everyone
+          mounts it (it's what plays the audio); spectator/cast views hear the
+          mix without the controls. Opened from Scene Settings or Settings. */}
       {campaignId && (
-        <SoundscapePanel campaignId={campaignId} isGM={role === 'gm'} hideControls={spectatorMode} />
+        <SoundscapePanel
+          campaignId={campaignId}
+          isGM={role === 'gm'}
+          hideControls={spectatorMode}
+          open={soundscapeOpen}
+          onOpenChange={setSoundscapeOpen}
+        />
       )}
-      {/* The GM's last line, under the Soundscape button, for everyone. */}
+      {/* The GM's last line, under the top bar, for everyone. */}
       {campaignId && isAgnostic && <GmSpeechBubble />}
       {/* Settings > Keyboard shortcuts (per user, same in every campaign). */}
       {keybindsOpen && <KeybindsPanel onClose={() => setKeybindsOpen(false)} isGM={role === 'gm'} />}

@@ -88,12 +88,27 @@ interface Props {
   isGM: boolean;
   /** Spectator/cast views still hear the mix but show no controls. */
   hideControls?: boolean;
+  /**
+   * Opened from elsewhere now: Scene Settings for the GM, Settings for
+   * everyone else. The tab this used to have at the top of the table went to
+   * the calendar, which gets looked at every few minutes of play, where the
+   * mixer gets opened about once an evening.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
-export function SoundscapePanel({ campaignId, isGM, hideControls }: Props) {
+export function SoundscapePanel({ campaignId, isGM, hideControls, open: openProp, onOpenChange }: Props) {
   useSoundscapeVersion();
   const isMobile = useIsMobile();
-  const [open, setOpen] = useState(false);
+  // Still works standalone if nobody hands it a state to drive.
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openProp ?? ownOpen;
+  const setOpen = (next: boolean | ((was: boolean) => boolean)) => {
+    const value = typeof next === "function" ? next(open) : next;
+    if (onOpenChange) onOpenChange(value);
+    else setOwnOpen(value);
+  };
   // Bindable in Settings > Keyboard shortcuts.
   useKeybind("panel.soundscape", () => setOpen((o) => !o), !hideControls);
 
@@ -166,38 +181,24 @@ export function SoundscapePanel({ campaignId, isGM, hideControls }: Props) {
 
   return (
     <>
-      <div
-        className="fixed top-[calc(0.75rem+var(--sa-t))] left-1/2 -translate-x-1/2 z-40 pointer-events-auto flex flex-col items-center"
-        data-testid="soundscape-panel"
-      >
-        <button
-          type="button"
-          onClick={() => { soundscape.unlock(); setOpen((o) => !o); }}
-          className={`chrome-frame chrome-btn flex items-center gap-2 h-10 sm:h-9 px-3 rounded-md border backdrop-blur-sm shadow-lg text-sm transition-colors ${
-            open ? "bg-stone-900/90 border-amber-500 text-amber-300" : "bg-stone-900/70 hover:bg-stone-800/90 border-stone-600/60 hover:border-amber-500/60 text-white/85"
-          }`}
-          aria-label="Soundscape"
-          aria-expanded={open}
-          data-testid="button-soundscape-tab"
-        >
-          <Music className="h-4 w-4" />
-          {/* On a phone the top bar is crowded — the icon and the live bars say enough. */}
-          <span className="hidden sm:inline font-medium tracking-wide">Soundscape</span>
-          {eqBars}
-          {prefs.muted && <VolumeX className="h-4 w-4 text-red-400" />}
-        </button>
-        <style>{`@keyframes soundscape-eq { from { transform: scaleY(0.25) } to { transform: scaleY(1) } }`}</style>
+      <style>{`@keyframes soundscape-eq { from { transform: scaleY(0.25) } to { transform: scaleY(1) } }`}</style>
 
-        {locked && playingCount > 0 && !open && (
+      {/* The one thing that still has to interrupt: a browser will not play
+          anything until somebody touches the page, so a table where the GM
+          has started music and a player hears silence needs saying out loud.
+          It sits under the calendar rather than over it. */}
+      {locked && playingCount > 0 && !open && (
+        <div className="fixed top-[calc(4.25rem+var(--sa-t))] left-1/2 -translate-x-1/2 z-40 pointer-events-auto" data-testid="soundscape-panel">
           <button
             type="button"
             onClick={() => soundscape.unlock()}
-            className="mt-1 text-xs px-3 py-1.5 rounded bg-amber-600/90 text-white shadow animate-pulse"
+            className="text-xs px-3 py-1.5 rounded bg-amber-600/90 text-white shadow animate-pulse"
+            data-testid="button-soundscape-unlock"
           >
             Tap to enable sound
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <FloatingPanel
         open={open}
