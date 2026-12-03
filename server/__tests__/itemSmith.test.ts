@@ -152,23 +152,23 @@ describe("turning what the model wrote into what the field wants", () => {
 // --------------------------------------------------------------------------- the tools
 
 describe("the tools the smith is given", () => {
-  it("offers making and changing, and nothing else", () => {
-    expect(SMITH_TOOLS.map((t) => t.name).sort()).toEqual(["draft", "revise"]);
+  it("offers making, giving and changing, and nothing else", () => {
+    expect(SMITH_TOOLS.map((t) => t.name).sort()).toEqual(["draft", "give", "revise"]);
   });
 
   it("holds to a strict schema, so the arguments are always the right shape", () => {
+    // Every tool takes one list, of one kind of thing, with every property
+    // required all the way down — which is what strict mode needs.
     for (const tool of SMITH_TOOLS) {
       expect((tool as any).strict).toBe(true);
       const schema: any = tool.input_schema;
       expect(schema.additionalProperties).toBe(false);
-      expect(schema.required).toContain("sheets");
-      const sheet = schema.properties.sheets.items;
-      expect(sheet.additionalProperties).toBe(false);
-      // Strict mode needs every property required, all the way down.
-      expect(Object.keys(sheet.properties).sort()).toEqual([...sheet.required].sort());
-      const pair = sheet.properties.values.items;
-      expect(pair.additionalProperties).toBe(false);
-      expect(Object.keys(pair.properties).sort()).toEqual(["key", "value"]);
+      expect(schema.required.length, `${tool.name} should take one list`).toBe(1);
+      const list = schema.properties[schema.required[0]];
+      expect(list.type).toBe("array");
+      const item = list.items;
+      expect(item.additionalProperties).toBe(false);
+      expect(Object.keys(item.properties).sort()).toEqual([...item.required].sort());
     }
   });
 
@@ -177,9 +177,38 @@ describe("the tools the smith is given", () => {
     // and taking everything as a string lets the server coerce using the
     // type the field actually declares instead of trusting the model.
     for (const tool of SMITH_TOOLS) {
-      const values: any = (tool.input_schema as any).properties.sheets.items.properties.values;
+      const sheets: any = (tool.input_schema as any).properties.sheets;
+      if (!sheets) continue;   // `give` names two sheets rather than filling one in
+      const values = sheets.items.properties.values;
       expect(values.type).toBe("array");
       expect(values.items.properties.value.type).toBe("string");
+      expect(values.items.additionalProperties).toBe(false);
+      expect(Object.keys(values.items.properties).sort()).toEqual(["key", "value"]);
+    }
+  });
+
+  it("gives everything as a string there too, so nothing skips the server's coercion", () => {
+    const give: any = SMITH_TOOLS.find((t) => t.name === "give")!.input_schema;
+    for (const prop of Object.values<any>(give.properties.gifts.items.properties)) {
+      expect(prop.type).toBe("string");
+    }
+  });
+
+  it("doesn't let the model choose where on a sheet something lands", () => {
+    // That is the receiving sheet's own business — its lists say what they
+    // take. A label the model picked would be a second, worse idea of where
+    // things go, sat next to the real one.
+    const give = SMITH_TOOLS.find((t) => t.name === "give")!;
+    const props = Object.keys((give.input_schema as any).properties.gifts.items.properties).sort();
+    expect(props).toEqual(["note", "qty", "sheet", "to"]);
+    expect(JSON.stringify(give.input_schema)).not.toMatch(/label|list|section|tab/i);
+  });
+
+  it("says plainly that giving changes the campaign, unlike the other two", () => {
+    const give = SMITH_TOOLS.find((t) => t.name === "give")!;
+    expect(give.description).toMatch(/changes the campaign/i);
+    for (const safe of ["draft", "revise"]) {
+      expect(SMITH_TOOLS.find((t) => t.name === safe)!.description).not.toMatch(/changes the campaign/i);
     }
   });
 

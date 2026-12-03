@@ -431,7 +431,9 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
               <p className="text-stone-400">Say what you want and it gets made.</p>
               <p>“A cursed iron sword, d6 damage, hurts the wielder a bit when it hits.”</p>
               <p>“Three healing potions at low, middling and high strength, and a brewing recipe for each.”</p>
+              <p>“Make a plain steel dagger and put two in Ragnar's inventory.”</p>
               <p>It'll ask if something's missing. Everything it makes waits in <b className="text-stone-400">{SMITH_ROOT}</b> until you approve it, and stays there until you file it yourself.</p>
+              <p>Ask it to add something to a character and it does that for real, straight away — that's the one thing it does outside the review folder, and it tells you each time.</p>
             </div>
           )}
           {turns.map((t, i) => (
@@ -440,6 +442,22 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
                 t.role === "user" ? "bg-stone-800 text-stone-200" : "bg-stone-900 border border-stone-800 text-stone-300"}`}>
                 {t.text}
               </div>
+              {/* Where this one was answered. Shown on every turn rather than
+                  only when something went wrong, because "is this really using
+                  my subscription and not my API key" is a fair question to
+                  want answered by looking, not by being told. */}
+              {t.role === "assistant" && t.source === "pc" && !t.fellBack && (
+                <div className="mt-1 text-[10px] text-emerald-500/80 inline-flex items-start gap-1" data-testid="ag-smith-answered-pc">
+                  <Laptop className="h-3 w-3 mt-px shrink-0" />
+                  <span>your PC · no API tokens</span>
+                </div>
+              )}
+              {t.role === "assistant" && t.source === "api" && !t.fellBack && (
+                <div className="mt-1 text-[10px] text-stone-500 inline-flex items-start gap-1" data-testid="ag-smith-answered-api">
+                  <Cloud className="h-3 w-3 mt-px shrink-0" />
+                  <span>the API{typeof t.cost === "number" && t.cost > 0 ? ` · $${t.cost.toFixed(3)}` : ""}</span>
+                </div>
+              )}
               {t.fellBack && (
                 <div className="mt-1 text-[10px] text-amber-500/80 inline-flex items-start gap-1" data-testid="ag-smith-fellback">
                   <Cloud className="h-3 w-3 mt-px shrink-0" />

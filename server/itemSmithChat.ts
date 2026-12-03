@@ -30,6 +30,18 @@ import {
 import { APP_KNOWLEDGE, campaignKnowledge, SMITH_TYPES } from "./itemSmithKnowledge";
 import * as ledger from "./itemSmithBudget";
 import * as pc from "./itemSmithPc";
+import type { AgViewer } from "@shared/agnostic/types";
+import type { HostHooks } from "./agnostic/ops";
+
+/**
+ * The ops layer, reached for when a sheet is about to change rather than when
+ * this file loads.
+ *
+ * It pulls in the database, and a module that insists on a database
+ * connection to be imported cannot be tested without one — which would make
+ * every test of a conversation need a Postgres.
+ */
+const opsOf = async () => (await import("./agnostic/ops")).runOp;
 
 /** Everything currently waiting, oldest first. */
 // Filing is defined next to the folder itself; re-exported so callers have
@@ -147,6 +159,91 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
   return { made, failed };
 }
 
+/**
+ * Putting a sheet onto another sheet.
+ *
+ * The one thing the smith does that changes the campaign rather than the
+ * review folder, which is why it is worth being clear about how little of it
+ * is new. Where a sheet goes on another sheet is already decided, by that
+ * sheet's own lists: a character's Inventory says it takes items, its
+ * Abilities list says it takes abilities. So this does not choose a place, or
+ * know the name of one. It names two sheets and hands them to `note.attach`,
+ * the same op the Add button on those lists calls — which means copying an
+ * original rather than moving it, stacking what is already there, refusing a
+ * sheet that would end up inside itself, and saying "that sheet has no list
+ * for item sheets" are all behaviour the smith inherits rather than
+ * reimplements. A second idea of where things go is how the two drift apart.
+ */
+export interface Gift { sheet: string; to: string; qty?: string; note?: string }
+
+/**
+ * The one sheet that name means.
+ *
+ * An id, then an exact name, then a name ignoring case and spacing. Never a
+ * guess at a near miss: two swords called nearly the same thing and a wrong
+ * pick is a wrong sheet in somebody's bag, so an ambiguous name is reported
+ * rather than resolved.
+ */
+export function findSheet(store: ScopeStore, who: string): { note?: AgNote; why?: string } {
+  const want = String(who ?? "").trim();
+  if (!want) return { why: "no sheet was named" };
+  const byId = store.notes.get(want);
+  if (byId && !byId.isTemplate) return { note: byId };
+
+  const real = Array.from(store.notes.values()).filter((n) => !n.isTemplate);
+  const loose = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  for (const match of [
+    real.filter((n) => n.name === want),
+    real.filter((n) => loose(n.name) === loose(want)),
+  ]) {
+    if (match.length === 1) return { note: match[0] };
+    if (match.length > 1) {
+      return { why: `"${want}" is the name of ${match.length} sheets — say which by id: ${match.slice(0, 6).map((n) => `${n.name} (${n.id})`).join(", ")}` };
+    }
+  }
+  const near = real.filter((n) => loose(n.name).includes(loose(want))).slice(0, 4);
+  return { why: `there is no sheet called "${want}"${near.length ? `. Did you mean: ${near.map((n) => n.name).join(", ")}?` : ""}` };
+}
+
+/** Hand sheets over. Only ever called when the caller passed someone to act as. */
+async function runGive(store: ScopeStore, act: Acting, gifts: Gift[]): Promise<{ made: DraftResult[]; failed: string[] }> {
+  const made: DraftResult[] = [];
+  const failed: string[] = [];
+
+  for (const g of gifts.slice(0, 25)) {
+    const what = findSheet(store, g?.sheet);
+    const who = findSheet(store, g?.to);
+    if (!what.note) { failed.push(`Couldn't give "${g?.sheet}": ${what.why}`); continue; }
+    if (!who.note) { failed.push(`Couldn't give "${what.note.name}" to "${g?.to}": ${who.why}`); continue; }
+
+    const n = Math.max(1, Math.min(1000, Math.round(Number(g?.qty) || 1)));
+    try {
+      // Still waiting for review? Giving it IS approving it: otherwise
+      // "waiting" would stop meaning "not in play yet", which is the only
+      // thing it means.
+      if (isPending(what.note)) {
+        await store.run(async (cs) => { await store.putNote({ ...what.note!, folder: approvedFolderFor(what.note!.type) }, cs); });
+      }
+      const runOp = await opsOf();
+      const out = await runOp({ store, viewer: act.viewer, host: act.host }, {
+        op: "note.attach", hostNoteId: who.note.id, noteId: what.note.id, qty: n,
+      } as any) as any;
+      const how = out?.already ? "was already there" : out?.how === "stacked" ? `stacked — now ×${out.qty}`
+        : out?.how === "moved" ? "moved there" : out?.how === "copied" ? "a copy of it" : "added";
+      made.push({
+        id: String(out?.noteId || what.note.id), name: what.note.name, type: what.note.type,
+        template: "", note: `${g?.note ? `${String(g.note).slice(0, 250)} — ` : ""}on ${who.note.name}${n > 1 ? ` ×${n}` : ""} (${how})`,
+        ignored: [],
+      });
+    } catch (e: any) {
+      // note.attach says exactly why in words worth passing on, e.g. that the
+      // receiving sheet has no list for that kind of sheet.
+      failed.push(`Couldn't put "${what.note.name}" on "${who.note.name}": ${String(e?.message || e).slice(0, 200)}`);
+    }
+  }
+  return { made, failed };
+}
+
 /** What a tool call did, written for the model to read on the next step. */
 function resultText(made: DraftResult[], failed: string[]): string {
   const lines: string[] = [];
@@ -169,7 +266,19 @@ export interface TurnInput {
   prefer?: pc.Brain;
   /** Whether the owner's computer is there right now. Passed in so a turn can be tested without one. */
   pcOn?: boolean;
+  /**
+   * Who to act as when the smith changes the campaign itself.
+   *
+   * Left out, and the smith can still make and revise sheets in the review
+   * folder but cannot put anything onto a character. That is the shape on
+   * purpose: the power to change the campaign arrives with somebody to
+   * exercise it as, rather than being the smith's by default.
+   */
+  act?: Acting;
 }
+
+/** Someone to act as, and the host's hooks, so sheets change exactly as they would by hand. */
+export interface Acting { viewer: AgViewer; host: HostHooks }
 
 export interface TurnOutput {
   reply: string;
@@ -184,6 +293,29 @@ export interface TurnOutput {
   /** Why the preferred brain didn't, when something else had to step in. */
   fellBack?: string;
 }
+
+/**
+ * The sheets that can be given things, with their ids.
+ *
+ * In the message rather than the cached blocks, like what is waiting: a new
+ * character would otherwise throw away the whole cached prefix, and the
+ * cheap-read cache is the only reason a conversation costs pennies.
+ */
+function receiversText(store: ScopeStore): string {
+  const takers = Array.from(store.notes.values())
+    .filter((n) => !n.isTemplate && !isPending(n) && TAKES_SHEETS.has(n.type))
+    .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
+  if (!takers.length) return "There are no characters or species in this campaign yet.";
+  const shown = takers.slice(0, 80);
+  return [
+    "Sheets you can put things onto (name, then id):",
+    ...shown.map((n) => `- ${n.name} (${agTypeLabel(n.type)}, id ${n.id})`),
+    takers.length > shown.length ? `- ...and ${takers.length - shown.length} more; ask the GM for the name if you need one.` : "",
+  ].filter(Boolean).join("\n");
+}
+
+/** The kinds of sheet that hold other sheets. */
+const TAKES_SHEETS = new Set(["character", "npc", "beast", "species"]);
 
 /**
  * What is waiting for review, written for the model.
@@ -233,17 +365,35 @@ markdown fence. This exact shape:
       "values": [ { "key": "weight", "value": "3" } ],
       "note": "one short line on what you changed"
     }
+  ],
+  "give": [
+    {
+      "sheet": "the exact name (or id) of the sheet to hand over",
+      "to": "the exact name (or id) of the sheet it goes onto",
+      "qty": "1",
+      "note": "one short line on what you did"
+    }
   ]
 }
 
 Rules:
 
-- "reply" is always there. "make" and "change" are [] when there is nothing
-  to make or change — which is the right answer when you need to ask the GM
-  something first. Ask in "reply" and leave both empty.
+- "reply" is always there. "make", "change" and "give" are [] when there is
+  nothing to do — which is the right answer when you need to ask the GM
+  something first. Ask in "reply" and leave all three empty.
 - Put EVERY sheet the GM asked for in the one "make" list.
 - "change" is only ever for sheets already waiting for review. You cannot
   touch anything else, and trying is dropped.
+- "give" puts a sheet onto another sheet: an item into a character's
+  inventory, an ability onto a character, a trait onto a species. Use it
+  whenever the GM asks for something to be added to, given to or put on a
+  sheet. You do NOT say where on the sheet it goes — that is worked out from
+  the receiving sheet's own lists.
+- You can make something and give it in the same answer: put it in "make",
+  then name it by the same name in "give". Something still waiting for review
+  is approved on its way over.
+- "give" changes the campaign itself rather than the review folder, so only do
+  it when the GM asked for it.
 - Every value is a string, even a number ("2", not 2), even a tick box
   ("true", not true).
 - Only use value keys the chosen template actually lists. A key it hasn't got
@@ -256,6 +406,7 @@ function askText(store: ScopeStore, history: TurnInput["history"], message: stri
     ? ["# The conversation so far", ...history.map((h) => `${h.role === "user" ? "GM" : "You"}: ${h.text}`)].join("\n\n")
     : "# The conversation so far\n\n(this is the first thing said)";
   return [
+    receiversText(store),
     waitingText(store),
     said,
     `# The GM has just said\n\n${message}`,
@@ -263,15 +414,29 @@ function askText(store: ScopeStore, history: TurnInput["history"], message: stri
   ].join("\n\n---\n\n");
 }
 
-/** Make and change what one answer asked for, whichever brain produced it. */
+/**
+ * Do what one answer asked for, whichever brain produced it.
+ *
+ * In this order on purpose: a sheet has to exist before it can be given, and
+ * "make me a sword and put it in Ragnar's bag" is one answer, not two turns.
+ */
 async function runBoth(
   store: ScopeStore,
   make: PcLikeMake[],
   change: PcLikeChange[],
+  gifts: Gift[],
+  act?: Acting,
 ): Promise<{ made: DraftResult[]; failed: string[] }> {
   const a = await runDraft(store, { sheets: make });
   const b = await runRevise(store, { sheets: change });
-  return { made: [...a.made, ...b.made], failed: [...a.failed, ...b.failed] };
+  // Belt and braces: this list comes from another process on the PC path, and
+  // a missing one should mean "nothing to give", not a crashed turn.
+  gifts = Array.isArray(gifts) ? gifts : [];
+  const c = gifts.length
+    ? act ? await runGive(store, act, gifts)
+      : { made: [], failed: ["Couldn't put anything on a sheet: this conversation isn't allowed to change the campaign."] }
+    : { made: [], failed: [] };
+  return { made: [...a.made, ...b.made, ...c.made], failed: [...a.failed, ...b.failed, ...c.failed] };
 }
 type PcLikeMake = pc.PcAnswer["make"][number];
 type PcLikeChange = pc.PcAnswer["change"][number];
@@ -285,12 +450,12 @@ type PcLikeChange = pc.PcAnswer["change"][number];
  * sheet is still built by the server from a real template into the review
  * folder, so the computer cannot reach past what it is for.
  */
-export async function runPcTurn({ store, history, message }: TurnInput): Promise<TurnOutput> {
+export async function runPcTurn({ store, history, message, act }: TurnInput): Promise<TurnOutput> {
   const answer = await pc.ask({
     system: `${APP_KNOWLEDGE}\n\n${campaignKnowledge(store)}`,
     ask: askText(store, history, message),
   });
-  const { made, failed } = await runBoth(store, answer.make, answer.change);
+  const { made, failed } = await runBoth(store, answer.make, answer.change, answer.give, act);
   const notes = failed.length ? `\n\n${failed.map((f) => `- ${f}`).join("\n")}` : "";
   return {
     reply: (answer.reply || "(nothing said)") + notes,
@@ -344,7 +509,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutput> {
  * every single call rather than once at the top — a turn can make several,
  * and the cap has to hold in the middle of one as firmly as at the start.
  */
-export async function runApiTurn({ smith, store, history, message }: TurnInput): Promise<TurnOutput> {
+export async function runApiTurn({ smith, store, history, message, act }: TurnInput): Promise<TurnOutput> {
   if (!smith.api) throw new Error("No API key is set up");
   const budget = await ledger.budget();
   if (!budget.room) {
@@ -365,7 +530,7 @@ export async function runApiTurn({ smith, store, history, message }: TurnInput):
   // Everything that changes goes here, after the last cached block.
   const messages: Anthropic.MessageParam[] = [
     ...history.map((h) => ({ role: h.role, content: h.text } as Anthropic.MessageParam)),
-    { role: "user", content: `${waitingText(store)}\n\n---\n\n${message}` },
+    { role: "user", content: `${receiversText(store)}\n\n${waitingText(store)}\n\n---\n\n${message}` },
   ];
 
   const drafted: DraftResult[] = [];
@@ -402,9 +567,11 @@ export async function runApiTurn({ smith, store, history, message }: TurnInput):
     // parallel.
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const call of calls) {
+      const input = call.input as any;
       const { made, failed } =
-        call.name === "draft" ? await runDraft(store, call.input)
-        : call.name === "revise" ? await runRevise(store, call.input)
+        call.name === "draft" ? await runDraft(store, input)
+        : call.name === "revise" ? await runRevise(store, input)
+        : call.name === "give" ? await runBoth(store, [], [], Array.isArray(input?.gifts) ? input.gifts : [], act)
         : { made: [], failed: [`There is no tool called "${call.name}".`] };
       drafted.push(...made);
       results.push({ type: "tool_result", tool_use_id: call.id, content: resultText(made, failed), is_error: !made.length && !!failed.length });

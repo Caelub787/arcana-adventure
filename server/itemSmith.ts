@@ -160,6 +160,38 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
     strict: true,
   },
   {
+    name: "give",
+    description:
+      "Put a sheet onto another sheet: an item into a character's inventory, an ability onto a character, a trait " +
+      "onto a species. Use this when the GM asks for something to be added to, given to, or put on a sheet — " +
+      "including a sheet you have only just made. Say which sheet and which sheet it goes on, by name; where " +
+      "exactly it lands is worked out from the receiving sheet's own lists, so you do not choose that. " +
+      "Unlike draft and revise, this changes the campaign itself.",
+    input_schema: {
+      type: "object",
+      properties: {
+        gifts: {
+          type: "array",
+          description: "Everything to hand over in this turn.",
+          items: {
+            type: "object",
+            properties: {
+              sheet: { type: "string", description: "The sheet to give, by its exact name or its id." },
+              to: { type: "string", description: "The sheet it goes onto, by its exact name or its id." },
+              qty: { type: "string", description: "How many, as digits. \"1\" unless the GM said otherwise." },
+              note: { type: "string", description: "One short line for the GM on what you did." },
+            },
+            required: ["sheet", "to", "qty", "note"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["gifts"],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
+  {
     name: "revise",
     description:
       "Change sheets already waiting in the review folder, when the GM asks for an edit rather than something new. " +

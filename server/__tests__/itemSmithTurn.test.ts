@@ -27,6 +27,21 @@ vi.mock("../agnostic/snapshot", () => ({
   }),
 }));
 
+/**
+ * The ops layer, which is where "put this sheet on that sheet" really
+ * happens. Stubbed so these tests say which sheets were named and leave what
+ * note.attach does with them — copies, stacks, which list — to that op's own
+ * tests, where it belongs.
+ */
+vi.mock("../agnostic/ops", () => ({
+  runOp: vi.fn(async (ctx: any, body: any) => {
+    if (body.op !== "note.attach") throw new Error(`unexpected op ${body.op}`);
+    if (ctx.store.__attachThrows) throw ctx.store.__attachThrows;
+    ctx.store.__attached.push({ hostNoteId: body.hostNoteId, noteId: body.noteId, qty: body.qty });
+    return { ok: true, label: "items", how: "copied", noteId: `copy-of-${body.noteId}` };
+  }),
+}));
+
 vi.mock("../itemSmithBudget", async (orig) => {
   const real = await orig<typeof import("../itemSmithBudget")>();
   return {
@@ -38,7 +53,7 @@ vi.mock("../itemSmithBudget", async (orig) => {
 
 import { runTurn, pendingOf, pendingFolderFor, approvedFolderFor, isPending, isSmithMade, approve } from "../itemSmithChat";
 import * as ledger from "../itemSmithBudget";
-import { runPcTurn } from "../itemSmithChat";
+import { runPcTurn, findSheet } from "../itemSmithChat";
 import * as pc from "../itemSmithPc";
 
 function store() {
@@ -56,6 +71,9 @@ function store() {
     putField: vi.fn(async (f: any) => { fieldsByNote.get(f.noteId ?? "")?.set(f.key, f); s.__written.push(f); }),
     putNote: vi.fn(async (n: any) => { notes.set(n.id, n); }),
     __written: [] as any[],
+    // What note.attach was asked to do, and what it should do about it.
+    __attached: [] as any[],
+    __attachThrows: null as Error | null,
   };
   return s;
 }
@@ -130,12 +148,12 @@ describe("the request that goes up", () => {
     expect(sent[1].system[1].text).toBe(sent[0].system[1].text);
   });
 
-  it("offers both tools and forces neither", async () => {
+  it("offers all three tools and forces none", async () => {
     // Nothing may force a tool call: the smith has to be free to answer with
     // a question instead, which is what makes it a conversation.
     const { smith, sent } = smithThatSays(text("Which kind of damage?"));
     await runTurn({ smith, store: store(), history: [], message: "make a sword" });
-    expect(sent[0].tools.map((t: any) => t.name).sort()).toEqual(["draft", "revise"]);
+    expect(sent[0].tools.map((t: any) => t.name).sort()).toEqual(["draft", "give", "revise"]);
     expect(sent[0].tool_choice).toBeUndefined();
   });
 
@@ -596,5 +614,219 @@ describe("falling back when the computer can't", () => {
     const { smith } = smithThatSays(text("never reached"));
     const out = await runTurn({ smith, store: store(), history: [], message: "hi", prefer: "api", pcOn: false });
     expect(out.reply).toMatch(/your own computer doesn't touch this budget/);
+  });
+});
+
+// --------------------------------------------------------------------------- putting things on sheets
+
+/**
+ * The one thing the smith does that changes the campaign rather than the
+ * review folder, so the things worth pinning are the ones that would put a
+ * wrong sheet in somebody's bag: naming the wrong sheet, naming an ambiguous
+ * one, or being allowed to do it at all without somebody to act as.
+ */
+describe("naming the sheet somebody meant", () => {
+  const withSheets = (...names: string[]) => {
+    const s = store();
+    names.forEach((name, i) => s.notes.set(`n${i}`, { id: `n${i}`, name, type: "item", isTemplate: false, folder: null }));
+    return s;
+  };
+
+  it("finds a sheet by its exact name", () => {
+    const s = withSheets("Iron Sword", "Oak Bow");
+    expect(findSheet(s, "Iron Sword").note?.id).toBe("n0");
+  });
+
+  it("finds one by its id", () => {
+    expect(findSheet(withSheets("Iron Sword"), "n0").note?.name).toBe("Iron Sword");
+  });
+
+  it("forgives case and spacing, which is how people type", () => {
+    const s = withSheets("Iron Sword");
+    for (const said of ["iron sword", "  Iron   Sword ", "IRON SWORD"]) {
+      expect(findSheet(s, said).note?.id, said).toBe("n0");
+    }
+  });
+
+  it("refuses to pick between two sheets with the same name", () => {
+    // Two swords called the same thing and a guess is a wrong sheet in
+    // somebody's bag. Say so and name the ids instead.
+    const s = withSheets("Iron Sword", "Iron Sword");
+    const out = findSheet(s, "Iron Sword");
+    expect(out.note).toBeUndefined();
+    expect(out.why).toMatch(/2 sheets/);
+    expect(out.why).toContain("n0");
+    expect(out.why).toContain("n1");
+  });
+
+  it("prefers an exact name over one that only differs by case", () => {
+    const s = withSheets("Iron Sword", "IRON SWORD");
+    expect(findSheet(s, "Iron Sword").note?.id).toBe("n0");
+  });
+
+  it("suggests what was probably meant when nothing matches", () => {
+    const out = findSheet(withSheets("Iron Sword", "Iron Shield"), "Iron");
+    expect(out.note).toBeUndefined();
+    expect(out.why).toMatch(/Iron Sword/);
+    expect(out.why).toMatch(/Iron Shield/);
+  });
+
+  it("never hands back a template", () => {
+    // "Weapon" is a template. Giving somebody the template rather than a
+    // sheet made from it would be a mess to undo.
+    const s = withSheets("Iron Sword");
+    expect(findSheet(s, "Weapon").note).toBeUndefined();
+    expect(findSheet(s, "t1").note).toBeUndefined();
+  });
+
+  it("says so plainly when nothing was named at all", () => {
+    for (const nothing of ["", "   ", undefined as any, null as any]) {
+      expect(findSheet(withSheets("A"), nothing).why).toBeTruthy();
+    }
+  });
+});
+
+describe("giving a sheet to a character", () => {
+  beforeEach(() => { pc.clearQueue(); pc.forgetPc(); });
+
+  /** A store with a character to give things to, and an attach that records what it was asked. */
+  function withCharacter() {
+    const s = store();
+    s.notes.set("c1", { id: "c1", name: "Ragnar", type: "character", isTemplate: false, folder: "Party" });
+    s.notes.set("i1", { id: "i1", name: "Iron Sword", type: "item", isTemplate: false, folder: "Gear" });
+    return s;
+  }
+  const acting = { viewer: { userId: "u1", isGM: true } as any, host: {} as any };
+
+  /** Answer with one gift and nothing else. */
+  const gift = (g: any) => ({ reply: "there you go", make: [], change: [], give: [g] });
+
+  it("puts the named sheet onto the named character", async () => {
+    const s = withCharacter();
+    const { serve } = pcThatSays(gift({ sheet: "Iron Sword", to: "Ragnar", qty: "1", note: "his sword" }));
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "give ragnar the sword", act: acting });
+    await serve();
+    const out = await turn;
+    expect(s.__attached).toEqual([{ hostNoteId: "c1", noteId: "i1", qty: 1 }]);
+    expect(out.drafted[0].note).toContain("on Ragnar");
+  });
+
+  it("does nothing at all when there is nobody to act as", async () => {
+    // The power to change the campaign arrives with somebody to exercise it
+    // as. Without that the smith is back to the review folder and says so.
+    const s = withCharacter();
+    const { serve } = pcThatSays(gift({ sheet: "Iron Sword", to: "Ragnar", qty: "1", note: "" }));
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "give it", act: undefined });
+    await serve();
+    const out = await turn;
+    expect(s.__attached).toEqual([]);
+    expect(out.reply).toMatch(/isn't allowed to change the campaign/);
+  });
+
+  it("tells the GM which sheet it couldn't find, rather than guessing", async () => {
+    const s = withCharacter();
+    const { serve } = pcThatSays(gift({ sheet: "Steel Sword", to: "Ragnar", qty: "1", note: "" }));
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "give it", act: acting });
+    await serve();
+    const out = await turn;
+    expect(s.__attached).toEqual([]);
+    expect(out.reply).toMatch(/no sheet called "Steel Sword"/);
+  });
+
+  it("approves something still waiting on its way over", async () => {
+    // Otherwise "waiting" stops meaning "not in play yet", which is the only
+    // thing it means.
+    const s = withCharacter();
+    s.notes.set("p1", { id: "p1", name: "New Dagger", type: "item", isTemplate: false, folder: pendingFolderFor("item") });
+    const { serve } = pcThatSays(gift({ sheet: "New Dagger", to: "Ragnar", qty: "1", note: "" }));
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "give it", act: acting });
+    await serve();
+    await turn;
+    expect(s.notes.get("p1").folder).toBe(approvedFolderFor("item"));
+    expect(pendingOf(s)).toEqual([]);
+    expect(s.__attached[0].noteId).toBe("p1");
+  });
+
+  it("makes something and gives it in the same turn", async () => {
+    // "Make a sword and give it to Ragnar" is one answer, not two turns —
+    // which only works because making happens before giving.
+    const s = withCharacter();
+    const { serve } = pcThatSays({
+      reply: "made and given",
+      make: [{ template: "Weapon", name: "Flame Brand", values: [], note: "a sword" }],
+      change: [],
+      give: [{ sheet: "Flame Brand", to: "Ragnar", qty: "1", note: "handed over" }],
+    });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "make a sword for ragnar", act: acting });
+    await serve();
+    const out = await turn;
+    expect(out.drafted.map((d) => d.name)).toEqual(["Flame Brand", "Flame Brand"]);
+    expect(s.__attached.length).toBe(1);
+    expect(s.__attached[0].hostNoteId).toBe("c1");
+  });
+
+  it("passes on how many, rounded to something sane", async () => {
+    const s = withCharacter();
+    for (const [said, want] of [["3", 3], ["0", 1], ["-2", 1], ["2.6", 3], ["lots", 1], ["99999", 1000]] as const) {
+      s.__attached.length = 0;
+      const { serve } = pcThatSays(gift({ sheet: "Iron Sword", to: "Ragnar", qty: said, note: "" }));
+      const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "give", act: acting });
+      await serve();
+      await turn;
+      expect(s.__attached[0]?.qty, said).toBe(want);
+    }
+  });
+
+  it("carries on with the rest when one gift fails", async () => {
+    const s = withCharacter();
+    const { serve } = pcThatSays({
+      reply: "did what I could", make: [], change: [],
+      give: [{ sheet: "Nonsense", to: "Ragnar", qty: "1", note: "" }, { sheet: "Iron Sword", to: "Ragnar", qty: "1", note: "" }],
+    });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "give", act: acting });
+    await serve();
+    const out = await turn;
+    expect(s.__attached.length).toBe(1);
+    expect(out.reply).toMatch(/Nonsense/);
+    expect(out.drafted.length).toBe(1);
+  });
+
+  it("passes on what the app says when a sheet has no list for that kind", async () => {
+    // note.attach already knows that a character has no list for, say, a
+    // species sheet. Its words are better than any this file could invent.
+    const s = withCharacter();
+    s.__attachThrows = new Error("Ragnar has no list for species sheets");
+    const { serve } = pcThatSays(gift({ sheet: "Iron Sword", to: "Ragnar", qty: "1", note: "" }));
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "give", act: acting });
+    await serve();
+    const out = await turn;
+    expect(out.reply).toMatch(/no list for species sheets/);
+  });
+
+  it("tells the brain who it can give things to, without spending the cache on it", async () => {
+    // The names change whenever a character is added, so they go in the
+    // message. In the cached blocks they would throw away the whole prefix.
+    const s = withCharacter();
+    const { asked, serve } = pcThatSays({ reply: "ok", make: [], change: [], give: [] });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "hi", act: acting });
+    await serve();
+    await turn;
+    expect(asked[0].ask).toContain("Ragnar");
+    expect(asked[0].ask).toContain("c1");
+    // The id especially: that is what lets it name a sheet unambiguously, and
+    // a new character appearing in the cached prefix would throw the whole
+    // prefix away and charge full price for the lot.
+    expect(asked[0].system).not.toContain("c1");
+  });
+
+  it("doesn't offer a sheet that is still waiting as somewhere to put things", async () => {
+    const s = withCharacter();
+    s.notes.set("p9", { id: "p9", name: "Draft Person", type: "character", isTemplate: false, folder: pendingFolderFor("character") });
+    const { asked, serve } = pcThatSays({ reply: "ok", make: [], change: [], give: [] });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "hi", act: acting });
+    await serve();
+    await turn;
+    const list = asked[0].ask.slice(0, asked[0].ask.indexOf("Waiting for"));
+    expect(list).not.toContain("Draft Person");
   });
 });

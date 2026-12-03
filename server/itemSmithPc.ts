@@ -133,11 +133,13 @@ export interface PcAsk {
   ask: string;
 }
 
-/** What the computer hands back. The shapes match the API path's two tools exactly. */
+/** What the computer hands back. The shapes match the API path's three tools exactly. */
 export interface PcAnswer {
   reply: string;
   make: { template: string; name: string; values: { key: string; value: string }[]; note: string }[];
   change: { id: string; name: string; values: { key: string; value: string }[]; note: string }[];
+  /** Sheets to put onto other sheets. The one thing that changes the campaign itself. */
+  give: { sheet: string; to: string; qty: string; note: string }[];
 }
 
 interface Job {
@@ -165,6 +167,29 @@ export const CLAIM_MS = 8_000;
 export const ANSWER_MS = 240_000;
 
 let limits = { claimMs: CLAIM_MS, answerMs: ANSWER_MS };
+/** The longest the computer may be left holding one request open. */
+export const MAX_WAIT_MS = 55_000;
+/** What it gets when it doesn't say. */
+export const DEFAULT_WAIT_MS = 25_000;
+
+/**
+ * How long to hold this computer's request open, from what it asked for.
+ *
+ * A function with a test rather than one expression inline, because the
+ * obvious inline version is `Number(raw) || DEFAULT`, and zero is falsy — so
+ * the one caller that asks for an immediate answer, the check that runs
+ * before anything is set up, is held for twenty-five seconds and times out.
+ * Which is to say: every first run failed, on the one line nothing covered.
+ */
+export function waitMsFrom(raw: unknown): number {
+  // Nothing said at all. Checked before Number(), which reads null and the
+  // empty string as zero — the same trap one step along.
+  if (raw === null || raw === undefined || raw === "") return DEFAULT_WAIT_MS;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return DEFAULT_WAIT_MS;
+  return Math.min(Math.max(n, 0), MAX_WAIT_MS);
+}
+
 /** For tests, so a test of the giving-up path doesn't take eight seconds. */
 export function useDeadlines(claimMs: number, answerMs: number): () => void {
   const was = limits;
@@ -341,10 +366,21 @@ export function readAnswer(raw: unknown): PcAnswer | null {
       note: String(s.note ?? "").slice(0, 300),
     }))
     .filter((s: any) => s.id);
+  const give = (Array.isArray(o.give) ? o.give : [])
+    .filter((g: any) => g && typeof g === "object")
+    .slice(0, 25)
+    .map((g: any) => ({
+      sheet: String(g.sheet ?? "").slice(0, 200),
+      to: String(g.to ?? "").slice(0, 200),
+      qty: String(g.qty ?? "1").slice(0, 10),
+      note: String(g.note ?? "").slice(0, 300),
+    }))
+    // Both halves or nothing: a gift missing either end names no action at all.
+    .filter((g: any) => g.sheet && g.to);
   const reply = String(o.reply ?? "").slice(0, 8000);
   // A reply with nothing in it and nothing to do is not an answer.
-  if (!reply && !make.length && !change.length) return null;
-  return { reply, make, change };
+  if (!reply && !make.length && !change.length && !give.length) return null;
+  return { reply, make, change, give };
 }
 
 // --- the owner's preference ------------------------------------------------------

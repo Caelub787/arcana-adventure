@@ -34,6 +34,7 @@ import * as smithChat from "./itemSmithChat";
 import * as smithBudget from "./itemSmithBudget";
 import * as smithPc from "./itemSmithPc";
 import * as agentFiles from "./itemSmithAgentFiles";
+import { agHost } from "./agnostic/realtime";
 import * as agSnap from "./agnostic/snapshot";
 import { canViewNote as canViewAgNote, canSeeAction as canSeeAgAction } from "@shared/agnostic/acl";
 import multer from "multer";
@@ -18125,7 +18126,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     smithPc.seen(String(req.body?.version || ""));
     // Held open for a while rather than answered at once: the computer polls
     // rarely and still gets a job the moment it is made.
-    const wait = Math.min(Math.max(Number(req.body?.waitMs) || 25_000, 0), 55_000);
+    const wait = smithPc.waitMsFrom(req.body?.waitMs);
     try {
       const job = await smithPc.claimWaiting(wait);
       res.json({ job });
@@ -18170,7 +18171,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const store = await getAgnosticStore({ kind: "campaign", id: campaignId });
       const prefer = await smithPc.preferred(smith.ownerEmail);
-      const out = await smithChat.runTurn({ smith, store, history, message, prefer });
+      // Who the smith acts as when it puts something onto a character. Their
+      // own access, resolved on the server, so it can do exactly what they
+      // could do by hand and nothing more — and nothing at all if this
+      // campaign isn't theirs to change.
+      const viewer = await resolveAgnosticScopeAccess(req.session.userId!, { kind: "campaign", id: campaignId });
+      const act = viewer?.isGM ? { viewer, host: agHost() } : undefined;
+      const out = await smithChat.runTurn({ smith, store, history, message, prefer, act });
       res.json({
         reply: out.reply,
         drafted: out.drafted,

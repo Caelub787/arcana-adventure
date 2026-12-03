@@ -233,7 +233,7 @@ describe("reading what the computer said", () => {
     // Nothing forces the smith to build. A turn that just asks the GM
     // something is the whole reason the conversation works.
     const out = pc.readAnswer({ reply: "Which element?", make: [], change: [] });
-    expect(out).toEqual({ reply: "Which element?", make: [], change: [] });
+    expect(out).toEqual({ reply: "Which element?", make: [], change: [], give: [] });
   });
 
   it("refuses an answer that says nothing and does nothing", () => {
@@ -267,8 +267,8 @@ describe("reading what the computer said", () => {
   it("survives junk where a list should be", () => {
     // This is text from a process the server doesn't run, so nothing about
     // its shape can be assumed.
-    const out = pc.readAnswer({ reply: "r", make: "not a list", change: 7 });
-    expect(out).toEqual({ reply: "r", make: [], change: [] });
+    const out = pc.readAnswer({ reply: "r", make: "not a list", change: 7, give: "nope" });
+    expect(out).toEqual({ reply: "r", make: [], change: [], give: [] });
   });
 
   it("caps how much one answer can ask for", () => {
@@ -381,5 +381,67 @@ describe("how the routes are wired", () => {
       const around = smithRoutes.slice(Math.max(0, (leak.index ?? 0) - 40), (leak.index ?? 0) + 20);
       expect(around, "agentSecret() should only ever be asked as a boolean").toMatch(/!!smithPc\.agentSecret\(\)/);
     }
+  });
+});
+
+// --------------------------------------------------------------------------- how long to hold on
+
+describe("how long the computer is left holding on", () => {
+  it("answers at once when it asks for an immediate answer", () => {
+    // The check that runs before anything is set up asks for this. Written as
+    // `Number(raw) || 25_000` it came back as twenty-five seconds, because
+    // zero is falsy, and every first run timed out against it.
+    expect(pc.waitMsFrom(0)).toBe(0);
+    expect(pc.waitMsFrom("0")).toBe(0);
+  });
+
+  it("holds the usual while when nothing is asked for", () => {
+    for (const nothing of [undefined, null, "", "soon", {}, NaN]) {
+      expect(pc.waitMsFrom(nothing)).toBe(pc.DEFAULT_WAIT_MS);
+    }
+  });
+
+  it("takes what it is given, within reason", () => {
+    expect(pc.waitMsFrom(5_000)).toBe(5_000);
+    expect(pc.waitMsFrom(pc.MAX_WAIT_MS)).toBe(pc.MAX_WAIT_MS);
+  });
+
+  it("won't be held open forever, or for a negative while", () => {
+    expect(pc.waitMsFrom(10 * 60_000)).toBe(pc.MAX_WAIT_MS);
+    expect(pc.waitMsFrom(-5)).toBe(0);
+  });
+
+  it("stays under what a proxy will sit through", () => {
+    // Longer than about a minute and the connection is cut from outside, which
+    // reads to the computer as the server being down.
+    expect(pc.MAX_WAIT_MS).toBeLessThan(60_000);
+  });
+});
+
+// --------------------------------------------------------------------------- giving
+
+describe("reading what to put on a sheet", () => {
+  it("takes a gift with both ends named", () => {
+    const out = pc.readAnswer({ reply: "done", give: [{ sheet: "Iron Sword", to: "Ragnar", qty: "2", note: "a sword" }] });
+    expect(out!.give).toEqual([{ sheet: "Iron Sword", to: "Ragnar", qty: "2", note: "a sword" }]);
+  });
+
+  it("drops a gift missing either end, because it names no action", () => {
+    const out = pc.readAnswer({ reply: "r", give: [{ sheet: "Sword" }, { to: "Ragnar" }, { sheet: "Bow", to: "Ragnar" }] });
+    expect(out!.give.map((g) => g.sheet)).toEqual(["Bow"]);
+  });
+
+  it("defaults to one of something when no number is given", () => {
+    expect(pc.readAnswer({ reply: "r", give: [{ sheet: "Sword", to: "Ragnar" }] })!.give[0].qty).toBe("1");
+  });
+
+  it("takes a gift on its own as a real answer, with nothing made", () => {
+    // "Put the sword Ragnar already has onto Bren instead" makes nothing.
+    expect(pc.readAnswer({ reply: "", give: [{ sheet: "Sword", to: "Bren" }] })).not.toBe(null);
+  });
+
+  it("caps how much one answer can hand out", () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ sheet: `S${i}`, to: "Ragnar" }));
+    expect(pc.readAnswer({ reply: "r", give: many })!.give.length).toBe(25);
   });
 });

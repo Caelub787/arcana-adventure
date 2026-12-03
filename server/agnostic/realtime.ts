@@ -63,6 +63,13 @@ const conns = new Set<Conn>();
 let wss: WebSocketServer | null = null;
 let sessionMiddleware: any = null;
 let host: HostHooks = { deleteTokensForNote: async () => {} };
+/**
+ * The host's own hooks, for code that changes sheets outside a websocket
+ * message — the item smith, acting on the GM's behalf. Exposed so that path
+ * runs the same ops with the same side effects (tokens on the map keeping up
+ * with the sheets they stand for) rather than a second, quieter copy of them.
+ */
+export const agHost = (): HostHooks => host;
 
 const emptySent = (): Record<Kind, Set<string>> => ({
   note: new Set(), field: new Set(), region: new Set(), link: new Set(), modifier: new Set(), action: new Set(), component: new Set(),
