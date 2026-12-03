@@ -94,7 +94,7 @@ export interface SelItem {
 }
 
 /** The chooser: search, filter chips, a scrolling list of rows. Click a row to pick it. */
-export function AgSelector({ title, items, onPick, onClose, selectedId, keepOpen, noneLabel, actions, emptyText = "Nothing here yet.", searchPlaceholder = "Search…", freeText, testId = "ag-selector", hint, onHold, panelKey }: {
+export function AgSelector({ title, items, onPick, onClose, selectedId, keepOpen, noneLabel, actions, emptyText = "Nothing here yet.", searchPlaceholder = "Search…", freeText, testId = "ag-selector", hint, onHold, panelKey, header, bulk, width, height }: {
   title: React.ReactNode; items: SelItem[]; onPick: (id: string) => void; onClose: () => void;
   /** Lets the control that opened it bring it forward again when pressed. */
   panelKey?: string;
@@ -109,6 +109,14 @@ export function AgSelector({ title, items, onPick, onClose, selectedId, keepOpen
   testId?: string; hint?: React.ReactNode;
   /** Press and hold (or right-click) a row: e.g. choose how many before adding. */
   onHold?: (id: string) => void;
+  /** Above the filter chips: a source picker, a warning, whatever the chooser needs. */
+  header?: React.ReactNode;
+  /**
+   * Below the chips, given what is on show and which chip is picked: for
+   * doing the whole category at once rather than a row at a time.
+   */
+  bulk?: (shown: SelItem[], group: string) => React.ReactNode;
+  width?: number; height?: number;
 }) {
   const [q, setQ] = useState("");
   const [group, setGroup] = useState<string>("");
@@ -119,8 +127,9 @@ export function AgSelector({ title, items, onPick, onClose, selectedId, keepOpen
   const pick = (id: string) => { onPick(id); if (!keepOpen) onClose(); };
   const inputRef = useRef<HTMLInputElement>(null);
   return (
-    <AgPanel title={title} onClose={onClose} panelKey={panelKey} width={440} height={560} padded={false} testId={testId} footer={actions}>
+    <AgPanel title={title} onClose={onClose} panelKey={panelKey} width={width ?? 440} height={height ?? 560} padded={false} testId={testId} footer={actions}>
       <div className="sticky top-0 z-10 bg-stone-900 px-3 pt-3 pb-2 space-y-2 border-b border-stone-800">
+        {header}
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-500" />
           <input ref={inputRef} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder}
@@ -135,6 +144,7 @@ export function AgSelector({ title, items, onPick, onClose, selectedId, keepOpen
             ))}
           </div>
         )}
+        {bulk?.(shown, group)}
         {hint && <div className="text-[11px] text-stone-500">{hint}</div>}
       </div>
       <div className="p-3 space-y-1.5">

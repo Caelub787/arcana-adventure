@@ -978,6 +978,20 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
   const resizeHandleBase = "absolute bg-transparent hover:bg-amber-500/30 transition-colors";
   const cornerSize = 12;
   const edgeThickness = 6;
+  /**
+   * The left and right edges are thinner than the top and bottom.
+   *
+   * A scrollbar lives just inside the right edge and is about a dozen pixels
+   * wide, so a six-pixel grab strip over it meant reaching for the scrollbar
+   * and starting a resize instead — every time, because the scrollbar is
+   * where your hand goes. Three pixels is enough to find deliberately and
+   * thin enough that the scrollbar wins by default.
+   *
+   * The corner takes up the slack: bigger than the others, and marked, so
+   * resizing is still something you can do without aiming.
+   */
+  const sideThickness = 3;
+  const grabCorner = 20;
   const headerHeight = isMinimized ? 28 : 44;
   const minimizedMaxWidth = 120;
   const s = sizeRef.current;
@@ -1106,7 +1120,7 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
           />
           <div
             className={`${resizeHandleBase} bottom-0 cursor-s-resize`}
-            style={{ height: edgeThickness, left: cornerSize, right: cornerSize, bottom: 0, touchAction: 'none' }}
+            style={{ height: edgeThickness, left: cornerSize, right: grabCorner, bottom: 0, touchAction: 'none' }}
             onPointerDown={(e) => handleResizeStart(e, 's')}
             onPointerMove={handleResizeMove}
             onPointerUp={handleResizeEnd}
@@ -1114,7 +1128,7 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
           />
           <div
             className={lockWidthResize ? "absolute left-0 cursor-default" : `${resizeHandleBase} left-0 cursor-w-resize`}
-            style={{ width: edgeThickness, top: cornerSize, bottom: cornerSize, left: 0, touchAction: 'none' }}
+            style={{ width: sideThickness, top: cornerSize, bottom: grabCorner, left: 0, touchAction: 'none' }}
             onPointerDown={(e) => handleResizeStart(e, 'w')}
             onPointerMove={handleResizeMove}
             onPointerUp={handleResizeEnd}
@@ -1122,7 +1136,7 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
           />
           <div
             className={lockWidthResize ? "absolute right-0 cursor-default" : `${resizeHandleBase} right-0 cursor-e-resize`}
-            style={{ width: edgeThickness, top: cornerSize, bottom: cornerSize, right: 0, touchAction: 'none' }}
+            style={{ width: sideThickness, top: cornerSize, bottom: grabCorner, right: 0, touchAction: 'none' }}
             onPointerDown={(e) => handleResizeStart(e, 'e')}
             onPointerMove={handleResizeMove}
             onPointerUp={handleResizeEnd}
@@ -1152,14 +1166,20 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
             onPointerUp={handleResizeEnd}
             onPointerCancel={handleResizeEnd}
           />
+          {/* The one you aim for: bigger than the rest, and marked, because
+              the side edges are now too thin to find by accident. */}
           <div
-            className={`${resizeHandleBase} bottom-0 right-0 cursor-se-resize`}
-            style={{ width: cornerSize, height: cornerSize, touchAction: 'none' }}
+            className={`${resizeHandleBase} bottom-0 right-0 cursor-se-resize flex items-end justify-end p-[3px]`}
+            style={{ width: grabCorner, height: grabCorner, touchAction: 'none' }}
             onPointerDown={(e) => handleResizeStart(e, 'se')}
             onPointerMove={handleResizeMove}
             onPointerUp={handleResizeEnd}
             onPointerCancel={handleResizeEnd}
-          />
+          >
+            <svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true" className="pointer-events-none opacity-40">
+              <path d="M8 1 L1 8 M8 4.5 L4.5 8 M8 8 L8 8" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+            </svg>
+          </div>
         </>
       )}
     </div>

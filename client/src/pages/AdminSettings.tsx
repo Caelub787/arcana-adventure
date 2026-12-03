@@ -1199,6 +1199,10 @@ export default function AdminSettings({ embedded = false, forcePersonal = false,
   // reflects which one we're actually on.
   const renderLibraryModeTabs = () => {
     if (!isAdmin || embedded) return null;
+    // Agnostic systems have one library — admin's, the master copy every
+    // campaign starts from. There is nothing to switch to, so offering the
+    // switch is offering a door onto a wall.
+    if (isAgnosticSystem(systemSlug)) return null;
     // Carries `from`/`system` (see returnTo above) across the switch - without
     // this, an admin who opened My Library from a campaign and then hopped to
     // Admin mode lost the breadcrumb back to it, and Back fell through to home.

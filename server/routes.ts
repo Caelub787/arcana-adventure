@@ -27,6 +27,8 @@ import { initCanvasRealtime, handleRealtimeUpgrade } from "./canvasrealms/realti
 import { initAgnosticRealtime, handleAgnosticUpgrade, removeSpawnedNote, mayControlAgnosticToken } from "./agnostic/realtime";
 import { deleteAgnosticCampaignData } from "./agnostic/repo";
 import { resolveScopeAccessCached as resolveAgnosticScopeAccess } from "./agnostic/access";
+import { parseScopeKey as parseAgScope } from "@shared/agnostic/types";
+import { inFolder as inAgFolder } from "@shared/agnostic/folders";
 import { tokenGridSpan } from "@shared/tokenSize";
 import { getStore as getAgnosticStore } from "./agnostic/store";
 import { itemSmith, isSmithOwner, MODEL_FOR_SMITH } from "./itemSmith";
@@ -18279,6 +18281,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error("Couldn't list import sources:", e?.message || e);
       res.status(500).json({ error: "Couldn't work out where you can bring things in from" });
     }
+  });
+
+  /**
+   * What is in those places, in a list.
+   *
+   * A compact index rather than a live subscription to each campaign: the
+   * picker shows several campaigns' worth of sheets side by side, and opening
+   * a socket onto every campaign somebody runs to fill one dropdown is a
+   * steep price for a list of names.
+   *
+   * Only places the asker runs, checked here rather than taken from the
+   * query. A source they cannot read is skipped, not refused, so one stale
+   * id in the list doesn't lose them the rest.
+   */
+  app.get("/api/ag/import-index", requireAuth, async (req, res) => {
+    const me = req.session.userId!;
+    const want = String(req.query?.sources || "").split(",").map((x) => x.trim()).filter(Boolean).slice(0, 12);
+    if (!want.length) return res.json({ sheets: [] });
+    const out: any[] = [];
+    for (const key of want) {
+      const scope = parseAgScope(key);
+      if (!scope) continue;
+      try {
+        const viewer = await resolveAgnosticScopeAccess(me, scope);
+        if (!viewer?.isGM) continue;
+        const store = await getAgnosticStore(scope);
+        const notes = Array.from(store.notes.values())
+          .filter((n) => !n.folder || !inAgFolder(n.folder, "Item Smith/Waiting"))
+          .sort((a, b) => Number(b.isTemplate) - Number(a.isTemplate) || a.name.localeCompare(b.name))
+          .slice(0, 400);
+        for (const n of notes) {
+          out.push({ id: n.id, source: key, name: n.name, type: n.type, isTemplate: n.isTemplate, folder: n.folder ?? null, portrait: n.portrait ?? null });
+        }
+      } catch (e: any) {
+        console.error(`Couldn't read ${key} for the import picker:`, e?.message || e);
+      }
+    }
+    res.json({ sheets: out });
   });
 
   app.get("/api/google/auth-url", requireAuth, async (req, res) => {
