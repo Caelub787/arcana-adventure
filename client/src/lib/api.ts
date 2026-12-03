@@ -2753,10 +2753,16 @@ class ApiClient {
     return this.request(`/campaigns/${campaignId}/initiative`, { method: 'DELETE' });
   }
 
-  async updateCombatState(campaignId: string, inCombat: boolean, currentTurnCharacterId?: string): Promise<any> {
+  /**
+   * `turns` moves the campaign's clock: +1 for a turn taken, -1 for one
+   * stepped back. How long a turn is, is the server's business — a client
+   * that could name the number could move the date by a century by calling
+   * "next turn".
+   */
+  async updateCombatState(campaignId: string, inCombat: boolean, currentTurnCharacterId?: string, turns = 0): Promise<any> {
     return this.request(`/campaigns/${campaignId}/combat`, {
       method: 'POST',
-      body: JSON.stringify({ inCombat, currentTurnCharacterId }),
+      body: JSON.stringify({ inCombat, currentTurnCharacterId, turns }),
     });
   }
 

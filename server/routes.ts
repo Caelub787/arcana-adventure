@@ -13,7 +13,7 @@ import { WebSocketServer } from "ws";
 import { sendPasswordResetEmail } from "./email";
 import crypto from "crypto";
 import { db } from "./db";
-import { visibleEvents, gregorianCalendar, rowFromCalendar, rowFromDate, dateAtInstant, instantOf, todayDay } from "@shared/calendar";
+import { visibleEvents, gregorianCalendar, rowFromCalendar, rowFromDate, dateAtInstant, instantOf, todayDay, afterTurns } from "@shared/calendar";
 import { eq, sql, and, inArray, or, isNull } from "drizzle-orm";
 import { realmsTable } from "@shared/cr-schema";
 import { createRollResult, createWebSocketDiceRollMessage, type RollRequest } from "./dice/serverRollHandler";
@@ -17188,6 +17188,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
         inCombat, 
         currentTurnCharacterId 
       });
+
+      /*
+       * Time passes in a fight. Six seconds a turn, forwards when the GM
+       * moves on and backwards when they step back, so an hour of combat at
+       * the table doesn't leave the world standing at the same minute.
+       *
+       * Done here rather than in the browser because the clock is the
+       * campaign's, and the one person allowed to move it is the one person
+       * allowed to call the turn. The amount comes from the server's own
+       * constant, not from the request: a client that could name the number
+       * could move the date by a century by calling "next turn".
+       */
+      const turns = Math.trunc(Number(req.body?.turns ?? 0));
+      const nowAt = (campaign as any).calendarInstant;
+      if (turns !== 0 && Number.isFinite(turns) && Math.abs(turns) <= 1000 && typeof nowAt === "number") {
+        const moved = afterTurns(nowAt, turns);
+        await storage.updateCampaign(req.params.campaignId, { calendarInstant: moved } as any);
+        broadcastToCampaign(req.params.campaignId, {
+          type: "calendar_clock_changed", campaignId: req.params.campaignId, instant: moved,
+        });
+      }
+
+      // A fight is worth remembering afterwards, so starting one writes it
+      // down. Ending one doesn't: the GM already has the start, and a second
+      // row saying "that stopped" is noise on the day's list.
+      if (inCombat && !campaign.inCombat && typeof nowAt === "number") {
+        try {
+          await db.insert(calendarEvents).values({
+            campaignId: req.params.campaignId,
+            calendarId: (campaign as any).activeCalendarId ?? null,
+            instant: nowAt,
+            title: "Combat",
+            gmOnly: false,
+            yearly: false,
+            createdBy: req.session.userId!,
+          });
+          broadcastToCampaign(req.params.campaignId, { type: "calendar_events_changed", campaignId: req.params.campaignId });
+        } catch (noteErr) {
+          // Never let the calendar stop a fight from starting.
+          console.error("Couldn't note the combat on the calendar:", noteErr);
+        }
+      }
       
       // Broadcast combat state update
       const room = campaignRooms.get(req.params.campaignId);

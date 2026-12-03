@@ -181,9 +181,26 @@ export function useCampaignCalendars(campaignId: string | undefined) {
     [patch, setClock, calendars],
   );
 
+  /**
+   * Move the clock to an exact moment, minutes and all.
+   *
+   * saveDate goes through a GameDate, which only carries an hour, so it
+   * rounds the minutes off — fine when the GM is deliberately setting an
+   * hour, wrong for "let four hours pass" and very wrong for the six
+   * seconds a combat turn adds.
+   */
+  const setInstant = useCallback(
+    async (calendarId: string, to: number) => {
+      await setClock.mutateAsync(to);
+      const on = calendars.find((c) => c.id === calendarId);
+      if (on) await patch.mutateAsync({ id: calendarId, body: rowFromDate(dateAtInstant(on, to)) });
+    },
+    [patch, setClock, calendars],
+  );
+
   return {
     rows, calendars, active, date, activeId, instant, isLoading,
-    saveCalendar, saveDate,
+    saveCalendar, saveDate, setInstant,
     createCalendar: create.mutateAsync,
     deleteCalendar: remove.mutateAsync,
     chooseCalendar: choose.mutateAsync,

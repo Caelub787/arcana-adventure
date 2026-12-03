@@ -19,6 +19,7 @@ import {
   occurrences, eventsBetween, byDay, dayOf, visibleEvents,
   gregorianCalendar, isLeapYear, holidaysInYear, holidayDay, holidayEvents,
   GREGORIAN_WEEKDAYS, US_HOLIDAYS,
+  timeOfDay, formatClock, afterTurns, afterHours, afterMinutes,
 } from "../calendar";
 
 /** Three months, 10 + 1 + 5 = 16 days a year. Four day week. Ten hour day. */
@@ -807,5 +808,62 @@ describe("American holidays", () => {
   it("drops a leap rule that would divide by nothing", () => {
     expect(sanitizeCalendar({ leap: { month: 1, every: 0 } }, "x").leap).toBeNull();
     expect(sanitizeCalendar({ leap: { month: 1, every: -4 } }, "x").leap).toBeNull();
+  });
+});
+
+/**
+ * Minutes, which only started mattering when combat began moving the clock.
+ *
+ * Six seconds a turn means twenty turns is two minutes. An hour-granular
+ * display would say nothing had happened for the whole fight, which reads
+ * as the feature being broken rather than as the clock being coarse.
+ */
+describe("the time of day, to the minute", () => {
+  const g = gregorianCalendar("g");
+  const noon = instantOf(g, { year: 2026, month: 0, day: 0, hour: 12 });
+
+  it("reads the clock off the instant", () => {
+    expect(timeOfDay(g, noon)).toEqual({ hour: 12, minute: 0 });
+    expect(formatClock(g, noon)).toBe("12:00");
+  });
+
+  it("moves six seconds at a time without losing them", () => {
+    let at = noon;
+    for (let i = 0; i < 10; i++) at = afterTurns(at, 1);
+    expect(formatClock(g, at)).toBe("12:01");
+  });
+
+  it("comes back to where it started when the turns are stepped back", () => {
+    let at = noon;
+    for (let i = 0; i < 37; i++) at = afterTurns(at, 1);
+    for (let i = 0; i < 37; i++) at = afterTurns(at, -1);
+    expect(formatClock(g, at)).toBe("12:00");
+    expect(dateAtInstant(g, at)).toEqual({ year: 2026, month: 0, day: 0, hour: 12 });
+  });
+
+  it("rolls the day over when the clock passes midnight", () => {
+    const lateOn = instantOf(g, { year: 2026, month: 0, day: 0, hour: 23 });
+    const past = afterMinutes(lateOn, 61, g);
+    expect(dateAtInstant(g, past)).toMatchObject({ year: 2026, month: 0, day: 1, hour: 0 });
+    expect(formatClock(g, past)).toBe("00:01");
+  });
+
+  it("works before the epoch too", () => {
+    const old = instantOf(g, { year: 1910, month: 5, day: 4, hour: 9 });
+    expect(old).toBeLessThan(0);
+    expect(formatClock(g, old)).toBe("09:00");
+    expect(formatClock(g, afterMinutes(old, 45, g))).toBe("09:45");
+  });
+
+  it("says which hour of how many on a calendar that isn't Earth's", () => {
+    const ten = { ...odd, anchorIso: "2000-01-01", anchorDate: at(1, 0, 0) };
+    const when = instantOf(ten, at(1, 0, 0, 3));
+    expect(formatClock(ten, when)).toBe("4:00 of 10");
+  });
+
+  it("adds hours without disturbing the minutes", () => {
+    const quarterPast = afterMinutes(noon, 15, g);
+    expect(formatClock(g, afterHours(quarterPast, 3, g))).toBe("15:15");
+    expect(formatClock(g, afterHours(quarterPast, -3, g))).toBe("09:15");
   });
 });

@@ -10756,8 +10756,8 @@ const InitiativeTrackerInner = function InitiativeTracker({ open, onOpenChange, 
   });
 
   const combatMutation = useMutation({
-    mutationFn: ({ inCombat, currentTurnCharacterId }: { inCombat: boolean; currentTurnCharacterId?: string }) => 
-      api.updateCombatState(campaignId!, inCombat, currentTurnCharacterId),
+    mutationFn: ({ inCombat, currentTurnCharacterId, turns }: { inCombat: boolean; currentTurnCharacterId?: string; turns?: number }) => 
+      api.updateCombatState(campaignId!, inCombat, currentTurnCharacterId, turns ?? 0),
     onMutate: async ({ inCombat, currentTurnCharacterId }) => {
       await queryClient.cancelQueries({ queryKey: [`/api/campaigns/${campaignId}/initiative`] });
       const previousData = queryClient.getQueryData([`/api/campaigns/${campaignId}/initiative`]);
@@ -10848,7 +10848,9 @@ const InitiativeTrackerInner = function InitiativeTracker({ open, onOpenChange, 
     const nextCharacterId = sortedEntries[nextIndex].characterId;
     const isNewRound = nextIndex === 0;
     
-    combatMutation.mutate({ inCombat: true, currentTurnCharacterId: nextCharacterId });
+    // Six seconds pass; the server decides how many, so stepping back takes
+    // exactly as long off as going forward put on.
+    combatMutation.mutate({ inCombat: true, currentTurnCharacterId: nextCharacterId, turns: 1 });
     
     toast({
       title: isNewRound ? "New Round" : "Next Turn",
@@ -10858,6 +10860,16 @@ const InitiativeTrackerInner = function InitiativeTracker({ open, onOpenChange, 
     if (sceneId && nextCharacterId) {
       api.processEffectTriggers(sceneId, nextCharacterId, 'start_of_turn', isNewRound).catch(err => console.error('Failed to process effect triggers:', err));
     }
+  };
+
+  /** Back a turn, and back six seconds with it. */
+  const handlePreviousTurn = () => {
+    if (!sortedEntries.length) return;
+    const currentIndex = sortedEntries.findIndex(e => e.characterId === currentTurnCharacterId);
+    const backIndex = (currentIndex - 1 + sortedEntries.length) % sortedEntries.length;
+    const backCharacterId = sortedEntries[backIndex].characterId;
+    combatMutation.mutate({ inCombat: true, currentTurnCharacterId: backCharacterId, turns: -1 });
+    toast({ title: "Back a turn", description: `${getCharacterName(backCharacterId)}'s turn again.` });
   };
 
   const handleSaveEdit = (id: string) => {
@@ -11108,6 +11120,15 @@ const InitiativeTrackerInner = function InitiativeTracker({ open, onOpenChange, 
                 </Button>
               ) : (
                 <>
+                  <Button
+                    onClick={handlePreviousTurn}
+                    variant="outline"
+                    className="border-stone-600 hover:bg-stone-800 px-2"
+                    title="Back a turn (and back six seconds)"
+                    data-testid="button-previous-turn"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </Button>
                   <Button
                     onClick={handleNextTurn}
                     className="flex-1 bg-amber-700 hover:bg-amber-600 text-white"

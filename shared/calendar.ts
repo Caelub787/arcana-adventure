@@ -978,3 +978,65 @@ export function gregorianCalendar(id: string, name = "Earth Calendar"): GameCale
     holidays: US_HOLIDAYS.map((h) => ({ ...h })),
   };
 }
+
+// --------------------------------------------------------------------------- combat
+
+/**
+ * How long a turn in combat takes.
+ *
+ * Six seconds, the length everyone already assumes, so a fight that runs
+ * thirty turns moves the clock three minutes rather than leaving the table
+ * at the same minute it started a hour of play ago.
+ *
+ * Seconds of real time, not of calendar time: the instant counts real days,
+ * and a calendar only decides what to call them. A world with ten hours in
+ * its day still has a six second round.
+ */
+export const SECONDS_PER_TURN = 6;
+
+/** Seconds, as the fraction of a day the shared clock is measured in. */
+export const secondsAsDays = (seconds: number): number => seconds / 86_400;
+
+/** Move the clock on by some turns of combat. Negative goes back. */
+export const afterTurns = (instant: Instant, turns: number): Instant =>
+  instant + secondsAsDays(turns * SECONDS_PER_TURN);
+
+/**
+ * The time of day on the shared clock, down to the minute.
+ *
+ * A GameDate only carries an hour, which is all most of this file needs. The
+ * instant carries more, and once combat started moving the clock six seconds
+ * at a time it had to: a fight that runs twenty turns moves it two minutes,
+ * and an hour-granular display would say nothing happened.
+ *
+ * An instant is a whole day plus the fraction through it, so the fraction is
+ * the time of day directly. Math.floor is floor division, so this is right
+ * on the far side of the epoch too.
+ */
+export function timeOfDay(cal: GameCalendar, instant: Instant): { hour: number; minute: number } {
+  const frac = Math.min(1 - 1e-12, Math.max(0, instant - Math.floor(instant)));
+  const total = Math.round(frac * cal.hoursPerDay * 60);
+  const hour = Math.min(cal.hoursPerDay - 1, Math.floor(total / 60));
+  return { hour, minute: Math.min(59, total - hour * 60) };
+}
+
+/** The clock, with minutes. "09:34", or "4:12 of 10" on a stranger day. */
+export function formatClock(cal: GameCalendar, instant: Instant): string {
+  const { hour, minute } = timeOfDay(cal, instant);
+  const mm = String(minute).padStart(2, "0");
+  if (cal.hoursPerDay === 24) return `${String(hour).padStart(2, "0")}:${mm}`;
+  return `${hour + 1}:${mm} of ${cal.hoursPerDay}`;
+}
+
+/** The named part of the day for an instant, if the calendar names any. */
+export function dayPartAt(cal: GameCalendar, instant: Instant): string | null {
+  return dayPartOf(cal, { year: 1, month: 0, day: 0, hour: timeOfDay(cal, instant).hour });
+}
+
+/** Move the clock by some hours, keeping the minutes. */
+export const afterHours = (instant: Instant, hours: number, cal: GameCalendar): Instant =>
+  instant + hours / cal.hoursPerDay;
+
+/** Move the clock by some minutes. */
+export const afterMinutes = (instant: Instant, minutes: number, cal: GameCalendar): Instant =>
+  instant + minutes / (cal.hoursPerDay * 60);
