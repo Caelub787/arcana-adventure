@@ -61,6 +61,7 @@ const h = vi.hoisted(() => {
     getWorldCalendar: fn(),
     getWorldCalendars: fn(),
     getUserCampaigns: fn(),
+    updateCampaign: fn(),
     createWorldCalendar: fn(),
     updateWorldCalendar: fn(),
     deleteWorldCalendar: fn(),
@@ -1114,5 +1115,112 @@ describe("importing a calendar from another campaign", () => {
     const body = await res.json();
     expect(body.map((c: any) => c.campaignId)).toEqual([there]);
     expect(body[0].calendars).toEqual([{ id: "calThere", name: "Harptos" }]);
+  });
+});
+
+/**
+ * The date has to land on every screen in the campaign the moment the GM
+ * moves it. Nobody refreshes a browser mid-session to find out what time it
+ * is, so this checks the real route over a real socket to a real joined
+ * client, rather than trusting that the broadcast is in the handler.
+ */
+describe("the calendar clock reaching everyone", () => {
+  const campaignId = "campClock";
+  const gm = "gmClock";
+  const player = "playerClock";
+
+  function table() {
+    h.storage.getCampaign.mockImplementation(async (id: string) =>
+      id === campaignId ? { id: campaignId, name: "Table", gmUserId: gm, calendarInstant: 20000 } : undefined);
+    h.storage.getCampaignMembership.mockImplementation(
+      async (uid: string) => (uid === player ? { role: "player" } : null));
+    h.storage.isCampaignMember.mockImplementation(
+      async (_cid: string, uid: string) => uid === player);
+    h.storage.updateCampaign.mockResolvedValue({ id: campaignId });
+  }
+
+  it("tells a player when the GM moves the clock", async () => {
+    table();
+    const ws = await connectAndJoinCampaign(player, campaignId);
+    try {
+      const got = waitForMessage(ws, "calendar_clock_changed");
+      const res = await api(`/api/campaigns/${campaignId}/calendar-clock`, {
+        method: "PUT", user: gm, body: { instant: 20123.5 },
+      });
+      expect(res.status).toBe(200);
+      const msg = await got;
+      expect(msg.instant).toBe(20123.5);
+      expect(msg.campaignId).toBe(campaignId);
+    } finally {
+      closeAll(ws);
+    }
+  });
+
+  it("tells a player when the GM switches calendar", async () => {
+    table();
+    h.storage.getWorldCalendar.mockResolvedValue({ id: "cal9", campaignId });
+    const ws = await connectAndJoinCampaign(player, campaignId);
+    try {
+      const got = waitForMessage(ws, "calendar_active_changed");
+      const res = await api(`/api/campaigns/${campaignId}/active-calendar`, {
+        method: "PUT", user: gm, body: { calendarId: "cal9" },
+      });
+      expect(res.status).toBe(200);
+      expect((await got).calendarId).toBe("cal9");
+    } finally {
+      closeAll(ws);
+    }
+  });
+
+  it("tells a player when the GM edits the calendar itself", async () => {
+    table();
+    h.storage.getWorldCalendar.mockResolvedValue({ id: "cal9", campaignId });
+    h.storage.updateWorldCalendar.mockResolvedValue({ id: "cal9", campaignId, currentDay: 9 });
+    const ws = await connectAndJoinCampaign(player, campaignId);
+    try {
+      const got = waitForMessage(ws, "world_calendar_updated");
+      const res = await api(`/api/campaigns/${campaignId}/calendars/cal9`, {
+        method: "PATCH", user: gm, body: { currentDay: 9 },
+      });
+      expect(res.status).toBe(200);
+      expect((await got).calendar.currentDay).toBe(9);
+    } finally {
+      closeAll(ws);
+    }
+  });
+
+  it("moves the clock when a combat turn is taken, and tells everyone", async () => {
+    table();
+    const ws = await connectAndJoinCampaign(player, campaignId);
+    try {
+      const got = waitForMessage(ws, "calendar_clock_changed");
+      const res = await api(`/api/campaigns/${campaignId}/combat`, {
+        method: "POST", user: gm, body: { inCombat: true, currentTurnCharacterId: "c1", turns: 1 },
+      });
+      expect(res.status).toBe(200);
+      // Six seconds, as a fraction of a day.
+      expect((await got).instant).toBeCloseTo(20000 + 6 / 86400, 10);
+    } finally {
+      closeAll(ws);
+    }
+  });
+
+  it("refuses to let a player move the clock", async () => {
+    table();
+    const res = await api(`/api/campaigns/${campaignId}/calendar-clock`, {
+      method: "PUT", user: player, body: { instant: 99999 },
+    });
+    expect(res.status).toBe(403);
+    expect(h.storage.updateCampaign).not.toHaveBeenCalled();
+  });
+
+  it("refuses a moment that isn't a number", async () => {
+    table();
+    for (const bad of [null, "soon", NaN, 1e12]) {
+      const res = await api(`/api/campaigns/${campaignId}/calendar-clock`, {
+        method: "PUT", user: gm, body: { instant: bad },
+      });
+      expect(res.status, String(bad)).toBe(400);
+    }
   });
 });

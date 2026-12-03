@@ -22337,9 +22337,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const isGM = await hasGmAccess(req.session.userId!, campaignId, campaign.gmUserId, req);
       if (!isGM) return res.status(403).json({ error: "Only GMs can change the date" });
 
-      const instant = Number(req.body?.instant);
-      // A NaN here would be stored and then read back by every client as a
-      // date that cannot be rendered, so it never gets past this line.
+      // Number(null) is 0 and Number("") is 0, and day 0 is the 1st of
+      // January 1970 — so a malformed request would quietly teleport the
+      // whole campaign there rather than being refused. Check the type
+      // before the value.
+      const raw = req.body?.instant;
+      const instant = typeof raw === "number" ? raw : NaN;
       if (!Number.isFinite(instant)) return res.status(400).json({ error: "That isn't a moment" });
       // Roughly plus or minus a million years, which is far more room than
       // any campaign needs and still inside what a double counts exactly.

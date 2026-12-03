@@ -66,15 +66,38 @@ export function useCampaignCalendars(campaignId: string | undefined) {
     enabled: !!campaignId,
   });
 
-  // The GM moves the date; everyone else finds out here. No refresh, no poll.
+  /**
+   * The GM moves the date; everyone else finds out here. No refresh, no poll.
+   *
+   * Two things happen on every calendar message, and the order matters.
+   *
+   * First, when the message carries the new clock, it goes straight into the
+   * cache. That is what makes it instant: the screen changes on the message
+   * itself, with no round trip to wait for, which is the difference between
+   * "it updated" and "it updated a moment later" when a GM is stepping
+   * through combat six seconds at a time.
+   *
+   * Then both queries are invalidated — not just the one that obviously
+   * changed. Which key holds a given fact has moved twice while this was
+   * being built (the date used to live on the calendar row and now lives on
+   * the campaign), and each time, one message type was left invalidating the
+   * wrong half and the screen sat there looking stale. Refetching both costs
+   * two small requests on an event that happens when a person presses a
+   * button, and it cannot be wrong.
+   */
   useEffect(() => {
     if (!campaignId) return;
+    const key = `/api/campaigns/${campaignId}`;
     const off = gameWs.onMessage((msg: any) => {
       if (!msg || !CALENDAR_EVENTS.has(msg.type)) return;
-      qc.invalidateQueries({ queryKey: calendarsKey(campaignId) });
-      if (msg.type === "calendar_active_changed" || msg.type === "calendar_clock_changed") {
-        qc.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] });
+      if (msg.type === "calendar_clock_changed" && typeof msg.instant === "number") {
+        qc.setQueryData([key], (old: any) => (old ? { ...old, calendarInstant: msg.instant } : old));
       }
+      if (msg.type === "calendar_active_changed" && "calendarId" in msg) {
+        qc.setQueryData([key], (old: any) => (old ? { ...old, activeCalendarId: msg.calendarId } : old));
+      }
+      qc.invalidateQueries({ queryKey: calendarsKey(campaignId) });
+      qc.invalidateQueries({ queryKey: [key] });
     });
     return () => { off?.(); };
   }, [campaignId, qc]);
@@ -253,7 +276,13 @@ export function useCalendarEvents(campaignId: string | undefined) {
   useEffect(() => {
     if (!campaignId) return;
     const off = gameWs.onMessage((msg: any) => {
-      if (msg?.type === "calendar_events_changed") qc.invalidateQueries({ queryKey: eventsKey(campaignId) });
+      // Not just "events changed": deleting a calendar takes its holidays
+      // and orphans the events written on it, and switching calendars
+      // changes which ones are even showable. Same reasoning as above —
+      // one small request on a button press, and it cannot be wrong.
+      if (msg?.type === "calendar_events_changed" || CALENDAR_EVENTS.has(msg?.type)) {
+        qc.invalidateQueries({ queryKey: eventsKey(campaignId) });
+      }
     });
     return () => { off?.(); };
   }, [campaignId, qc]);
