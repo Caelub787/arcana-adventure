@@ -1,7 +1,12 @@
-// Soundscape: a tab at the top-centre of the table that opens a floating
-// panel — draggable/resizable on desktop, full-screen on mobile (both via
-// FloatingPanel). GMs get the full mixer (library, layers, scenes); players
-// get their own volume controls for whatever the GM is playing.
+// Soundscape: the GM's shared music/ambience/effects mixer. It lives in the
+// side panel, opened from the button on the side toolbar with Notes and
+// Scenes. GMs get the full mixer (library, layers, scenes); players get
+// their own volume controls for whatever the GM is playing.
+//
+// SoundscapePanel is the engine: it plays the audio for everyone in the
+// campaign, including spectators who see no controls at all, and it is the
+// thing that says so when a browser is refusing to play anything yet.
+// SoundscapeControls is what the side panel renders.
 //
 // The panel's content lays itself out by its own width, not the viewport's:
 // wide → library beside the mixer; narrow (a phone, or a desktop panel the GM
@@ -13,7 +18,6 @@ import {
   Music, Play, Plus, Repeat, Save, Search, Square, Trash2, Volume2, VolumeX, X, Zap,
 } from "lucide-react";
 import { Slider } from "@/components/ui/slider";
-import { FloatingPanel } from "@/components/ui/floating-panel";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { api, gameWs } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
@@ -100,7 +104,6 @@ interface Props {
 
 export function SoundscapePanel({ campaignId, isGM, hideControls, open: openProp, onOpenChange }: Props) {
   useSoundscapeVersion();
-  const isMobile = useIsMobile();
   // Still works standalone if nobody hands it a state to drive.
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
@@ -175,10 +178,6 @@ export function SoundscapePanel({ campaignId, isGM, hideControls, open: openProp
     </span>
   );
 
-  const panelWidth = isGM ? 800 : 340;
-  const panelHeight = isGM ? 580 : 320;
-  const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
-
   return (
     <>
       <style>{`@keyframes soundscape-eq { from { transform: scaleY(0.25) } to { transform: scaleY(1) } }`}</style>
@@ -200,24 +199,25 @@ export function SoundscapePanel({ campaignId, isGM, hideControls, open: openProp
         </div>
       )}
 
-      <FloatingPanel
-        open={open}
-        onClose={() => setOpen(false)}
-        title={
-          <span className="flex items-center gap-2">
-            <Music className="h-4 w-4 text-amber-400" /> Soundscape {eqBars}
-          </span>
-        }
-        panelKey="soundscape"
-        defaultSize={{ width: Math.min(panelWidth, vw - 32), height: panelHeight }}
-        defaultPosition={{ x: Math.max(16, Math.round((vw - Math.min(panelWidth, vw - 32)) / 2)), y: 64 }}
-        minWidth={300}
-        minHeight={260}
-      >
-        {isGM ? <GMMixer campaignId={campaignId} forceTabs={isMobile} /> : <PlayerControls />}
-      </FloatingPanel>
     </>
   );
+}
+
+/**
+ * The mixer itself, with no window around it.
+ *
+ * It used to bring its own floating panel. Now that it is a button on the
+ * side toolbar like Notes and Scenes, it belongs in the side panel with
+ * them: a sidebar button that opens a window floating over the table is the
+ * odd one out, and you end up with two things to close.
+ *
+ * It lays itself out by its own width, so it is the same component whether
+ * the panel is a narrow strip on a phone or dragged out wide on a desktop.
+ */
+export function SoundscapeControls({ campaignId, isGM }: { campaignId: string; isGM: boolean }) {
+  useSoundscapeVersion();
+  const isMobile = useIsMobile();
+  return isGM ? <GMMixer campaignId={campaignId} forceTabs={isMobile} /> : <PlayerControls />;
 }
 
 function PersonalLevels() {

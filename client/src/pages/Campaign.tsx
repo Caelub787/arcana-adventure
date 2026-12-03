@@ -31,7 +31,8 @@ import { V3_ATTRIBUTES, v3DurabilityAdjustedValue } from "@shared/v3";
 import { V3SpeciesDefaultsEditor } from "@/components/game/V3SpeciesDefaultsEditor";
 import { V3SpellAuthoringListener, V3SpellLiveSync, V3GmSpellManager } from "@/components/game/V3SpellCrafter";
 import { V3FreeHotbar } from "@/components/game/V3FreeHotbar";
-import { SoundscapePanel } from "@/components/game/SoundscapePanel";
+import { SoundscapePanel, SoundscapeControls } from "@/components/game/SoundscapePanel";
+import { soundscape as soundscapeEngine } from "@/lib/soundscape";
 import { CalendarTracker } from "@/components/game/CalendarTracker";
 import { CraftChatCard, parseCraftChat } from "@/agnostic/craft/CraftHost";
 import { AgRoot } from "@/agnostic/AgRoot";
@@ -7417,7 +7418,7 @@ export default function Campaign() {
   const [searchPreviewSpells, setSearchPreviewSpells] = useState<any[]>([]);
 
   // Unified side panel state (campaignDefaultPanel and useEffect moved after campaign query declaration)
-  type SidePanelTab = 'characters' | 'initiative' | 'chat' | 'notes' | 'settings' | 'scene' | 'ledger' | 'deck' | null;
+  type SidePanelTab = 'characters' | 'initiative' | 'chat' | 'notes' | 'settings' | 'scene' | 'soundscape' | 'ledger' | 'deck' | null;
 
   // The whole left edge is one column of buttons at one 8px rhythm, but it is
   // built by three components that don't know about each other: this file's
@@ -10820,10 +10821,7 @@ export default function Campaign() {
   // Every main panel can be opened from a key the user picks in
   // Settings > Keyboard shortcuts; the choices follow them to every campaign.
   const [keybindsOpen, setKeybindsOpen] = useState(false);
-  // The mixer lost its tab at the top of the table to the calendar, so the
-  // buttons that open it now live in Scene Settings and in Settings, and the
-  // open state has to be up here where both of them can reach it.
-  const [soundscapeOpen, setSoundscapeOpen] = useState(false);
+
   const toggleSidePanel = useCallback((panel: SidePanelTab) => {
     if (panel === 'notes' && isMobile) { setMobileNotesNav(prev => prev ? null : { noteId: null }); return; }
     if (activeSidePanel === panel && !sidePanelMinimized) setSidePanelMinimized(true);
@@ -11617,8 +11615,16 @@ export default function Campaign() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    onClick={() => setSoundscapeOpen(v => !v)}
-                    className={`chrome-frame chrome-btn h-10 w-10 rounded-lg bg-stone-900/70 hover:bg-stone-800/90 border backdrop-blur-sm shadow-lg pointer-events-auto ${soundscapeOpen ? 'border-amber-500 text-amber-400' : 'border-stone-600/60 hover:border-amber-500/60 text-white/80 hover:text-white'}`}
+                    onClick={() => {
+                      soundscapeEngine.unlock();
+                      if (activeSidePanel === 'soundscape' && !sidePanelMinimized) {
+                        setSidePanelMinimized(true);
+                      } else {
+                        setActiveSidePanel('soundscape');
+                        setSidePanelMinimized(false);
+                      }
+                    }}
+                    className={`chrome-frame chrome-btn h-10 w-10 rounded-lg bg-stone-900/70 hover:bg-stone-800/90 border backdrop-blur-sm shadow-lg pointer-events-auto ${activeSidePanel === 'soundscape' && !sidePanelMinimized ? 'border-amber-500 text-amber-400' : 'border-stone-600/60 hover:border-amber-500/60 text-white/80 hover:text-white'}`}
                     data-testid="button-panel-soundscape"
                   >
                     <Music className="h-5 w-5" style={{ filter: 'drop-shadow(0 0 2px black) drop-shadow(0 0 2px black) drop-shadow(0 0 1px black)' }} />
@@ -14440,6 +14446,7 @@ export default function Campaign() {
                 {activeSidePanel === 'notes' && 'Notes'}
                 {activeSidePanel === 'settings' && 'Settings'}
                 {activeSidePanel === 'scene' && 'Scenes'}
+                {activeSidePanel === 'soundscape' && 'Soundscape'}
               </h2>
               <div className="flex items-center gap-1">
                 {!isMobile && (sidePanelDragOffset.x !== 0 || sidePanelDragOffset.y !== 0) && (
@@ -14623,6 +14630,12 @@ export default function Campaign() {
                   </div>
                 </div>
               )}
+              {activeSidePanel === 'soundscape' && effectiveCampaignId && (
+                <div className="h-full overflow-y-auto">
+                  <SoundscapeControls campaignId={effectiveCampaignId} isGM={role === 'gm'} />
+                </div>
+              )}
+
               {activeSidePanel === 'settings' && effectiveCampaignId && (
                 <div className="h-full overflow-y-auto p-3">
                   <button
@@ -14988,8 +15001,11 @@ export default function Campaign() {
           campaignId={campaignId}
           isGM={role === 'gm'}
           hideControls={spectatorMode}
-          open={soundscapeOpen}
-          onOpenChange={setSoundscapeOpen}
+          open={activeSidePanel === 'soundscape' && !sidePanelMinimized}
+          onOpenChange={(want) => {
+            if (want) { setActiveSidePanel('soundscape'); setSidePanelMinimized(false); }
+            else setSidePanelMinimized(true);
+          }}
         />
       )}
       {/* The GM's last line, under the top bar, for everyone. */}

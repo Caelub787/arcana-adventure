@@ -55,9 +55,19 @@ describe("the Soundscape button", () => {
   });
 
   it("has exactly one door", () => {
-    expect((campaign.match(/setSoundscapeOpen\(v => !v\)/g) ?? []).length).toBe(1);
+    expect((campaign.match(/setActiveSidePanel\('soundscape'\)/g) ?? []).length).toBe(2);
     expect(campaign).not.toContain('data-testid="button-open-soundscape"');
     expect(campaign).not.toContain('data-testid="button-scene-soundscape"');
+  });
+
+  it("opens in the side panel, not in a window over the table", () => {
+    // A button on the side toolbar that opens a floating panel is the odd
+    // one out next to Notes and Scenes, and leaves two things to close.
+    expect(campaign).toContain("activeSidePanel === 'soundscape' && 'Soundscape'");
+    expect(campaign).toContain("<SoundscapeControls");
+    const soundscape = readFileSync(
+      new URL("../components/game/SoundscapePanel.tsx", import.meta.url), "utf8");
+    expect(soundscape).not.toContain("<FloatingPanel");
   });
 
   it("is there for players too, not just the GM", () => {
