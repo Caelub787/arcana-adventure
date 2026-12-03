@@ -341,13 +341,14 @@ export function ImageBrowser({ open, onOpenChange, onSelect, title = "Browse Ima
             )}
 
             {!isLoading && folders.length === 0 && displayedImages.length === 0 && (
-              <div className="flex flex-col items-center justify-center h-[200px] text-stone-500">
-                <Image className="h-12 w-12 mb-2" />
+              <div className="flex flex-col items-center justify-center gap-3 py-8 text-stone-500">
+                <Image className="h-12 w-12" />
                 <p>
-                  {isSearching 
-                    ? 'No images found for your search' 
+                  {isSearching
+                    ? 'No images found for your search'
                     : 'No images or folders in this location'}
                 </p>
+                {!isSearching && <FolderCheck />}
               </div>
             )}
           </div>
@@ -417,5 +418,73 @@ export function ImageBrowser({ open, onOpenChange, onSelect, title = "Browse Ima
       </div>
     </>,
     document.body
+  );
+}
+
+/**
+ * "I added a folder and it isn't here."
+ *
+ * Four quite different causes look the same from this side — the link is
+ * wrong, the folder isn't shared, it isn't inside the library folder at all,
+ * or the account that reads the library can't see what's in it — and the
+ * only way to tell them apart is to ask Google. So: paste the link, get the
+ * answer, rather than it being a thing somebody has to ask a person about.
+ */
+function FolderCheck() {
+  const [open, setOpen] = useState(false);
+  const [link, setLink] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{ ok: boolean; verdict: string } | null>(null);
+
+  const ask = async () => {
+    if (!link.trim() || busy) return;
+    setBusy(true);
+    setOut(null);
+    try {
+      const res = await fetch(`/api/drive/check-folder?folder=${encodeURIComponent(link.trim())}`, { credentials: 'include' });
+      setOut(await res.json());
+    } catch {
+      setOut({ ok: false, verdict: "Couldn't ask just now — try again in a moment." });
+    } finally { setBusy(false); }
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button" onClick={() => setOpen(true)}
+        className="text-[11px] text-stone-500 underline decoration-dotted hover:text-stone-300"
+        data-testid="image-browser-why"
+      >
+        Added a folder in Drive and can't see it?
+      </button>
+    );
+  }
+  return (
+    <div className="w-full max-w-md space-y-1.5 px-3">
+      <div className="flex gap-1.5">
+        <input
+          value={link} onChange={(e) => setLink(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') void ask(); }}
+          placeholder="Paste the folder's Drive link"
+          className="h-8 flex-1 min-w-0 rounded border border-stone-700 bg-stone-950 px-2 text-xs text-stone-100"
+          data-testid="image-browser-check-input"
+        />
+        <button
+          type="button" onClick={ask} disabled={busy || !link.trim()}
+          className="h-8 shrink-0 rounded bg-amber-700 px-2.5 text-xs text-white hover:bg-amber-600 disabled:opacity-40"
+          data-testid="image-browser-check-go"
+        >
+          {busy ? 'Checking…' : 'Check'}
+        </button>
+      </div>
+      {out && (
+        <div
+          className={`rounded border px-2 py-1.5 text-left text-[11px] ${out.ok ? 'border-emerald-800/60 bg-emerald-950/25 text-emerald-200' : 'border-amber-700/50 bg-amber-950/25 text-amber-200'}`}
+          data-testid="image-browser-check-verdict"
+        >
+          {out.verdict}
+        </div>
+      )}
+    </div>
   );
 }

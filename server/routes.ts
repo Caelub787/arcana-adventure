@@ -18566,6 +18566,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  /**
+   * Why a folder added to the image library isn't showing up.
+   *
+   * Four quite different causes look identical from the outside — wrong
+   * link, not shared, not inside the library, empty to the account that
+   * reads it — and telling them apart needs a Drive key nobody has to hand.
+   * This answers it from inside the app instead.
+   */
+  app.get("/api/drive/check-folder", requireAuth, async (req, res) => {
+    try {
+      const { checkLibraryFolder } = await import("./googleDrive.js");
+      res.json(await checkLibraryFolder(String(req.query?.folder || "")));
+    } catch (e: any) {
+      console.error("Couldn't check a Drive folder:", e?.message || e);
+      res.status(500).json({ ok: false, verdict: "Couldn't ask Google about that folder just now." });
+    }
+  });
+
   app.post("/api/drive/image/:fileId/save", requireAuth, async (req, res) => {
     try {
       const base64Data = await getImageBase64(req.params.fileId);

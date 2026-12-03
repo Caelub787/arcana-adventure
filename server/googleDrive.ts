@@ -73,49 +73,91 @@ export async function getGoogleDriveStatus(): Promise<{ connected: boolean; emai
 export const IMAGE_LIBRARY_ROOT_FOLDER_ID = '1MAdVTaRIO4r2ZsQU5AxEyQgb9iH_na6D';
 
 // List folders in a directory
+/**
+ * Every page of a Drive listing, not just the first hundred.
+ *
+ * Both of these asked for one page of 100 and stopped. A folder with more
+ * than that in it quietly showed a hundred things and no sign there were
+ * more, which is the worst kind of missing: it looks like the whole answer.
+ */
+async function everyPage<T>(
+  drive: ReturnType<typeof getPublicDriveClient>,
+  q: string,
+  fields: string,
+  take: (f: any) => T,
+  cap = 2000,
+): Promise<T[]> {
+  const out: T[] = [];
+  let pageToken: string | undefined;
+  do {
+    const res: any = await drive.files.list({
+      q, orderBy: 'name', pageSize: 200, pageToken,
+      fields: `nextPageToken, files(${fields})`,
+    });
+    for (const f of res.data.files || []) out.push(take(f));
+    pageToken = res.data.nextPageToken || undefined;
+  } while (pageToken && out.length < cap);
+  return out;
+}
+
+/**
+ * Ask with the API key, and if that comes back empty ask again as the
+ * connected account.
+ *
+ * The key can only read what is broadly shared, so a folder added to the
+ * library and not shared that way is invisible to it — while the download
+ * path has always had this fallback, which is why such a folder's images
+ * would load fine if only you could find them. Listing had no fallback at
+ * all, so the folder simply never appeared and nothing said why.
+ *
+ * Empty rather than failed is the trigger on purpose: the key does not error
+ * on a folder it cannot see, it returns nothing, which is indistinguishable
+ * from an empty folder until you look again with better eyes.
+ */
+async function listTwice<T>(
+  run: (drive: ReturnType<typeof getPublicDriveClient>) => Promise<T[]>,
+  parentId: string,
+): Promise<T[]> {
+  let first: T[] = [];
+  try {
+    first = await run(getPublicDriveClient());
+  } catch (err) {
+    console.warn('[GoogleDrive] the API key could not list a folder:', (err as Error).message);
+  }
+  if (first.length) return first;
+  try {
+    const drive = await getGoogleDriveClient();
+    // The same guard the download path uses: the connected account can see
+    // far more than the library, and only the library is on offer here.
+    if (!(await isUnderLibraryRoot(drive as any, parentId))) return first;
+    return await run(drive as any);
+  } catch (err) {
+    console.warn('[GoogleDrive] the connected account could not list it either:', (err as Error).message);
+    return first;
+  }
+}
+
 export async function listFolders(parentId?: string): Promise<{ id: string; name: string; }[]> {
-  const drive = getPublicDriveClient();
-  
-  // Use the image library root folder if no parent specified
   const effectiveParentId = parentId || IMAGE_LIBRARY_ROOT_FOLDER_ID;
-  
-  let query = `mimeType='application/vnd.google-apps.folder' and trashed=false and '${effectiveParentId}' in parents`;
-
-  const response = await drive.files.list({
-    q: query,
-    fields: 'files(id, name)',
-    orderBy: 'name',
-    pageSize: 100,
-  });
-
-  return (response.data.files || []).map(file => ({
-    id: file.id!,
-    name: file.name!,
-  }));
+  const q = `mimeType='application/vnd.google-apps.folder' and trashed=false and '${effectiveParentId}' in parents`;
+  return listTwice(
+    (drive) => everyPage(drive, q, 'id, name', (f) => ({ id: f.id!, name: f.name! })),
+    effectiveParentId,
+  );
 }
 
 // List image files in a directory
 export async function listImages(folderId?: string): Promise<{ id: string; name: string; thumbnailLink?: string; webContentLink?: string; }[]> {
-  const drive = getPublicDriveClient();
-  
-  // Use the image library root folder if no folder specified
   const effectiveFolderId = folderId || IMAGE_LIBRARY_ROOT_FOLDER_ID;
-  
-  let query = `(mimeType contains 'image/') and trashed=false and '${effectiveFolderId}' in parents`;
-
-  const response = await drive.files.list({
-    q: query,
-    fields: 'files(id, name, thumbnailLink, webContentLink)',
-    orderBy: 'name',
-    pageSize: 100,
-  });
-
-  return (response.data.files || []).map(file => ({
-    id: file.id!,
-    name: file.name!,
-    thumbnailLink: file.thumbnailLink || undefined,
-    webContentLink: file.webContentLink || undefined,
-  }));
+  const q = `(mimeType contains 'image/') and trashed=false and '${effectiveFolderId}' in parents`;
+  return listTwice(
+    (drive) => everyPage(drive, q, 'id, name, thumbnailLink, webContentLink', (f) => ({
+      id: f.id!, name: f.name!,
+      thumbnailLink: f.thumbnailLink || undefined,
+      webContentLink: f.webContentLink || undefined,
+    })),
+    effectiveFolderId,
+  );
 }
 
 // Maximum file size for direct image downloads (10MB)
@@ -395,3 +437,88 @@ export async function searchImages(searchTerm: string, folderId?: string): Promi
   return uniqueResults.slice(0, 50);
 }
 
+
+/**
+ * Why a folder is or isn't showing up in the library.
+ *
+ * Written because "I added a folder and the images aren't appearing" has
+ * four quite different causes that look identical from the outside, and
+ * working out which one needs a Drive key nobody has to hand. It answers the
+ * four questions in order, and stops at the first that settles it.
+ */
+export interface FolderCheck {
+  ok: boolean;
+  /** What to do about it, in words, or what is already fine. */
+  verdict: string;
+  id: string;
+  name: string | null;
+  insideLibrary: boolean | null;
+  seenByKey: boolean;
+  seenByAccount: boolean;
+  images: number | null;
+  folders: number | null;
+}
+
+/** A folder id out of whatever was pasted: a bare id, or any Drive URL. */
+export function folderIdFrom(raw: string): string {
+  const s = String(raw ?? "").trim();
+  const inUrl = /\/folders\/([A-Za-z0-9_-]{10,})/.exec(s) ?? /[?&]id=([A-Za-z0-9_-]{10,})/.exec(s);
+  return (inUrl ? inUrl[1] : s).trim();
+}
+
+export async function checkLibraryFolder(raw: string): Promise<FolderCheck> {
+  const id = folderIdFrom(raw);
+  const out: FolderCheck = {
+    ok: false, verdict: "", id, name: null, insideLibrary: null,
+    seenByKey: false, seenByAccount: false, images: null, folders: null,
+  };
+  if (!id) { out.verdict = "That doesn't look like a folder link or id."; return out; }
+
+  // 1. Can the API key see it at all? This is what the library browses with.
+  try {
+    const meta = await getPublicDriveClient().files.get({ fileId: id, fields: "id, name, mimeType" });
+    out.seenByKey = true;
+    out.name = meta.data.name ?? null;
+  } catch { /* not shared broadly, or not there */ }
+
+  // 2. Can the connected account? If it can and the key cannot, the folder
+  //    exists and the sharing is the problem.
+  let account: Awaited<ReturnType<typeof getGoogleDriveClient>> | null = null;
+  try {
+    account = await getGoogleDriveClient();
+    const meta = await (account as any).files.get({ fileId: id, fields: "id, name, mimeType" });
+    out.seenByAccount = true;
+    out.name = out.name ?? meta.data.name ?? null;
+  } catch { /* the connector isn't set up, or it can't see it either */ }
+
+  if (!out.seenByKey && !out.seenByAccount) {
+    out.verdict = "Nothing on this server can see that folder. Check the link, and that it is shared with the account the library uses.";
+    return out;
+  }
+
+  // 3. Is it in the library at all? Everything else is moot if it isn't.
+  try {
+    const drive = (out.seenByKey ? getPublicDriveClient() : account) as any;
+    out.insideLibrary = await isUnderLibraryRoot(drive, id);
+  } catch { out.insideLibrary = null; }
+  if (out.insideLibrary === false) {
+    out.verdict = "That folder isn't inside the image library folder, so the app never looks in it. Move it into the library in Drive.";
+    return out;
+  }
+
+  // 4. It is there and visible. So: is there anything in it?
+  try {
+    out.images = (await listImages(id)).length;
+    out.folders = (await listFolders(id)).length;
+  } catch { /* leave them null */ }
+
+  if (!out.images && !out.folders) {
+    out.verdict = "The app can see that folder and it looks empty to it. If it has pictures in Drive, they may be files the library's account can't read — share them the same way as the folder.";
+    return out;
+  }
+  out.ok = true;
+  out.verdict = out.seenByKey
+    ? `Looks right: ${out.images} picture${out.images === 1 ? "" : "s"} and ${out.folders} folder${out.folders === 1 ? "" : "s"} in it.`
+    : `Found it through the connected account rather than the public key: ${out.images} picture${out.images === 1 ? "" : "s"} in it. It works, but sharing the folder the same way as the rest of the library would make it faster.`;
+  return out;
+}
