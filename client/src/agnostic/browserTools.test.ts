@@ -86,3 +86,23 @@ describe("the GM's tools", () => {
     expect(guard).toContain("settled");
   });
 });
+
+describe("which tab a kind of sheet lives in", () => {
+  it("keeps a character's own things with characters", () => {
+    // A wound is something a character has. It sat under Items because Items
+    // is where anything unclaimed lands, which is a default, not a decision.
+    for (const type of ["character", "npc", "skill", "wound"]) {
+      expect(agTabOfType(type), type).toBe("characters");
+    }
+  });
+
+  it("keeps the crafting kinds with items, where a GM looks for them", () => {
+    for (const type of ["item", "weapon_type", "blueprint", "recipe", "rune_recipe"]) {
+      expect(agTabOfType(type), type).toBe("items");
+    }
+  });
+
+  it("still puts anything it doesn't know somewhere rather than nowhere", () => {
+    expect(agTabOfType("something_added_next_year")).toBe("items");
+  });
+});

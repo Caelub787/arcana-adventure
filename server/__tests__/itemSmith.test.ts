@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { microUsdOf, capMicroUsd, monthKey, ratesFor, knownModel, usd } from "../itemSmithBudget";
 import { coerce, SMITH_TOOLS, SMITH_ROOT, SMITH_WAITING, SMITH_APPROVED, MAX_STEPS } from "../itemSmith";
-import { APP_KNOWLEDGE, campaignKnowledge, SMITH_TYPES } from "../itemSmithKnowledge";
+import { APP_KNOWLEDGE, campaignKnowledge, smithableTypes } from "../itemSmithKnowledge";
 import { defaultScaleStep } from "@shared/agnostic/types";
 
 // --------------------------------------------------------------------------- what it costs
@@ -259,7 +259,10 @@ describe("what the smith is told about the app", () => {
   });
 
   it("covers every kind of sheet it is allowed to make", () => {
-    for (const type of SMITH_TYPES) expect(APP_KNOWLEDGE).toContain(type);
+    // No list of types any more: what can be made is what this campaign has
+    // a template for, so the prose has to point at the templates rather than
+    // name a set that goes stale.
+    expect(APP_KNOWLEDGE).toMatch(/exactly\s+the ones this campaign has a template for/);
   });
 });
 
@@ -405,5 +408,53 @@ describe("the review folder", () => {
     expect(SMITH_WAITING.startsWith(SMITH_ROOT + "/")).toBe(true);
     expect(SMITH_APPROVED.startsWith(SMITH_ROOT + "/")).toBe(true);
     expect(SMITH_WAITING).not.toBe(SMITH_APPROVED);
+  });
+});
+
+// --------------------------------------------------------------------------- which types
+
+describe("what the smith may make", () => {
+  const withTemplates = (...types: string[]) => {
+    const notes = new Map<string, any>();
+    types.forEach((type, i) => notes.set(`t${i}`, { id: `t${i}`, name: `Template ${i}`, type, isTemplate: true, folder: null }));
+    return { notes, fieldsByNote: new Map(), actionsOf: () => [] } as any;
+  };
+
+  it("is whatever this campaign has a template for", () => {
+    // Not a list in this file. A type added to the app next month, or a
+    // template a GM makes this afternoon, works without anybody editing it.
+    expect(Array.from(smithableTypes(withTemplates("item", "beast", "whatever_a_gm_invented"))).sort())
+      .toEqual(["beast", "item", "whatever_a_gm_invented"]);
+  });
+
+  it("is nothing at all in a campaign with no templates", () => {
+    expect(smithableTypes(withTemplates()).size).toBe(0);
+  });
+
+  it("counts a type once however many templates it has", () => {
+    expect(Array.from(smithableTypes(withTemplates("item", "item", "item")))).toEqual(["item"]);
+  });
+
+  it("doesn't count a template the smith is still waiting to have approved", () => {
+    // Its own drafts must not widen what it may draft.
+    const s = withTemplates("item");
+    s.notes.set("p1", { id: "p1", name: "Draft", type: "sneaky", isTemplate: true, folder: "Item Smith/Waiting/Items" });
+    expect(Array.from(smithableTypes(s))).toEqual(["item"]);
+  });
+
+  it("doesn't count ordinary sheets, only templates", () => {
+    const s = withTemplates("item");
+    s.notes.set("n1", { id: "n1", name: "A sword", type: "weapon_type", isTemplate: false, folder: null });
+    expect(Array.from(smithableTypes(s))).toEqual(["item"]);
+  });
+});
+
+describe("where the smith stands on a DC", () => {
+  it("is told a DC is written down, not enforced", () => {
+    // The GM makes the call at the table — temporary bonuses, the weather,
+    // how the last one went. A number the app enforced would be one the GM
+    // has to fight.
+    expect(APP_KNOWLEDGE).toMatch(/DC is something you write, not something the app checks/i);
+    expect(APP_KNOWLEDGE).toMatch(/Never set up a roll, a value or an effect to try to enforce a DC/i);
   });
 });

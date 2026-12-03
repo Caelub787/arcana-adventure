@@ -12,11 +12,22 @@ import { p, i, t, h, block, icon, tip, section, type DocNode } from "./doc";
 import { Sheet, itemTemplate, CA_CRAFT_ITEM_KINDS, CA_COPIES_FOLDER, type ItemKind } from "./ca";
 import { syncCopyOwners } from "../copies";
 import { ensureCraftGuide } from "./caGuide";
+// The names and the filing live together in ./caFolders, which nothing heavy
+// imports — so "which folder does this template go in" can be answered, and
+// tested, without a database. Re-exported here because this is where callers
+// have always looked for them.
+export {
+  CA_DEF_TEMPLATE_NAMES, CA_CRAFT_ITEM_TEMPLATE_NAMES, CA_STATION_TEMPLATES,
+  CA_CRAFTING_TEMPLATE_NAMES, folderForTemplate,
+} from "./caFolders";
+import {
+  CA_CRAFTING_FOLDER, CA_DEF_TEMPLATE_NAMES, CA_CRAFT_ITEM_TEMPLATE_NAMES, CA_STATION_TEMPLATES,
+} from "./caFolders";
 
 export const CA_CRAFT_FOLDER = "Cultivator's Adventure — Crafting";
 const GILT = "#d4a24c";
-export const CA_DEF_TEMPLATE_NAMES = { forge: "CA Blueprint", alchemy: "CA Recipe", rune: "CA Rune Recipe" } as const;
-export const CA_CRAFT_ITEM_TEMPLATE_NAMES: Record<string, string> = { Material: "CA Material", Ingredient: "CA Ingredient", Ink: "CA Ink", Tool: "CA Tool", Part: "CA Part", Station: "CA Station", Scroll: "CA Scroll" };
+
+
 
 const DEF_HELP = {
   forge: "A blueprint: the parts a weapon is forged from, each part's shape, and what it makes. Players pick it at the forge, choose a material for each part, then hammer each part to shape (or Quick Craft the lot).",
@@ -52,11 +63,8 @@ const fieldVal = async (store: ScopeStore, note: AgNote, key: string, value: AgV
  * missing, so it's safe to run on a scope that has some of it already.
  */
 /** A station template per craft, ready to use: the forge, pot or pen is already set to its craft. */
-export const CA_STATION_TEMPLATES: Array<{ name: string; craft: "Blacksmithing" | "Alchemy" | "Rune Making"; description: string; weight: number; value: number }> = [
-  { name: "CA Forge", craft: "Blacksmithing", description: "A forge for Blacksmithing: whoever carries it forges here.", weight: 50, value: 150 },
-  { name: "CA Alchemist Pot", craft: "Alchemy", description: "An alchemist's pot for brewing: whoever carries it brews here.", weight: 8, value: 60 },
-  { name: "CA Runemaking Pen", craft: "Rune Making", description: "A runemaking pen: whoever carries it inscribes runes (it draws them).", weight: 0.1, value: 40 },
-];
+
+
 
 /**
  * C.A. crafting's templates: its item kinds (materials, ingredients, inks, tools, parts, stations, scrolls), a
@@ -67,7 +75,7 @@ export async function applyCACrafting(store: ScopeStore, cs: ChangeSet, _opts: {
   const tpl: Record<string, AgNote> = {};
   for (const kind of CA_CRAFT_ITEM_KINDS) {
     const name = CA_CRAFT_ITEM_TEMPLATE_NAMES[kind];
-    tpl[kind] = byName(store, name, true) ?? await snap.createFromSnapshot(store, itemTemplate(kind as ItemKind), {}, cs);
+    tpl[kind] = byName(store, name, true) ?? await snap.createFromSnapshot(store, itemTemplate(kind as ItemKind), { folder: CA_CRAFTING_FOLDER }, cs);
   }
   const weaponTpl = byName(store, "CA Weapon", true), ammoTpl = byName(store, "CA Ammunition", true), runeTpl = byName(store, "CA Rune", true), potionTpl = byName(store, "CA Consumable", true);
   const defs: Array<["forge" | "alchemy" | "rune", object]> = [
@@ -75,7 +83,7 @@ export async function applyCACrafting(store: ScopeStore, cs: ChangeSet, _opts: {
     ["alchemy", { kind: "alchemy", ingredients: [], steps: [{ id: "s0", type: "mix", amount: 8 }], output: potionTpl?.id ?? null, effects: [] } satisfies AlchemyConfig],
     ["rune", { kind: "rune", sigil: SIGILS.flame.strokes, ingredients: [], tools: [], needsInk: false, output: runeTpl?.id ?? null, effect: { key: "damage_bonus", values: { default: 1, slight: 2, huge: 3 } } } satisfies RuneConfig],
   ];
-  for (const [kind, config] of defs) tpl[kind] = byName(store, CA_DEF_TEMPLATE_NAMES[kind], true) ?? await snap.createFromSnapshot(store, defTemplate(kind, config), {}, cs);
+  for (const [kind, config] of defs) tpl[kind] = byName(store, CA_DEF_TEMPLATE_NAMES[kind], true) ?? await snap.createFromSnapshot(store, defTemplate(kind, config), { folder: CA_CRAFTING_FOLDER }, cs);
   // How to build all of this, in writing, for whoever is running the game.
   await ensureCraftGuide(store, cs);
   for (const st of CA_STATION_TEMPLATES) {
@@ -84,7 +92,7 @@ export async function applyCACrafting(store: ScopeStore, cs: ChangeSet, _opts: {
       const s = itemTemplate("Station");
       s.note = { ...s.note, name: st.name, templateMeta: s.note.templateMeta ? { ...s.note.templateMeta, description: st.description } : s.note.templateMeta };
       s.fields = s.fields.map((f) => (f.key === "station_for" ? { ...f, value: st.craft } : f.key === "weight" ? { ...f, value: st.weight } : f.key === "value" ? { ...f, value: st.value } : f));
-      t = await snap.createFromSnapshot(store, s, {}, cs);
+      t = await snap.createFromSnapshot(store, s, { folder: CA_CRAFTING_FOLDER }, cs);
       // The pen draws its runes (a forge or pot doesn't mark them).
       if (st.craft === "Rune Making") await ensureField(store, t, "mark_style", "Mark style", "select", "Drawn", cs, { options: { choices: ["Carved", "Drawn"], choiceColors: { Carved: "#d6d3d1", Drawn: "#c4b5fd" } } });
     }

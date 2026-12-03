@@ -43,23 +43,26 @@ players touch is a sheet.
 
 ## Sheets and templates
 
-Every sheet has a TYPE. The ones you make are:
+Every sheet has a TYPE — character, item, ability, species, beast, and more.
+There is no fixed list here on purpose: the types you can make are exactly
+the ones this campaign has a template for, and they are all listed further
+down with what each template is for and what it holds. If a template exists
+for it, you can make one.
 
-  item        a thing that can be owned, carried, equipped, sold
-  recipe      something brewed at a cauldron
-  rune_recipe a rune that is drawn
-  blueprint   something forged
-  ability     a named art. On its own it is only a title: what it DOES lives
-              in the aspects hanging off it.
-  aspect      one thing an ability lets you do — a roll, a cost, a range.
-              An ability with no aspects does nothing, so if you are asked
-              for an ability, make its aspects too and give them to it.
-  weapon_type a kind of weapon (Spear, Dagger, Shortbow): how it reaches and
-              how many hands it takes. A weapon picks its type from these, so
-              a new kind of weapon needs one of these made first.
-  skill       a rollable skill
-  species     a kind of creature, and the traits every one of them has
-  trait       something a species or a character has
+A few of them hang off each other, and getting that wrong makes something
+that looks finished and does nothing:
+
+  ability     on its own it is only a title. What it DOES lives in the
+              ASPECTS hanging off it, so an ability asked for without
+              aspects is an ability that does nothing. Make its aspects and
+              give them to it.
+  weapon_type a kind of weapon (Spear, Dagger, Shortbow) rather than one
+              weapon: how it reaches, how many hands. A weapon picks its
+              type from these, so a new kind of weapon needs one of these
+              made first.
+  species     holds the traits every one of them has. Make the traits and
+              give them to the species.
+  trait       something a species or a character has.
 
 Each type has TEMPLATES. A template is a blank of its kind — "Weapon",
 "Consumable", "Rune". You never make a sheet from nothing: you pick a
@@ -145,6 +148,20 @@ Two things follow from that:
 - Change rolls while the sheet is still waiting for review. Handing it to
   somebody approves it, and after that its rolls are out of reach.
 
+## A DC is something you write, not something the app checks
+
+When a GM asks for "a D20 roll, DC 10 for success", the DC belongs in the
+summary or description, in words. It is not a setting, and there is nothing
+on a roll to put it in.
+
+That is deliberate and it is not a gap to work around. The GM makes the call
+at the table: a temporary bonus, the weather, how the last one went. A number
+the app enforced would be a number the GM has to fight. So write the DC into
+the text where everyone can read it, say what it is for, and leave the
+judging to the table.
+
+Never set up a roll, a value or an effect to try to enforce a DC.
+
 ## Pictures
 
 The GM has a library of pictures, sorted into folders. Every one of them has
@@ -207,6 +224,10 @@ interface KnownField {
 interface KnownTemplate {
   name: string;
   type: string;
+  /** What the template says it is for. */
+  about?: string;
+  /** Where it is filed. */
+  folder?: string;
   fields: KnownField[];
   rolls: { name: string; die: string; count: string; scale?: string }[];
 }
@@ -218,26 +239,33 @@ const fieldsOf = (store: ScopeStore, id: string): AgField[] =>
 /**
  * The kinds of sheet the smith may build from.
  *
- * Everything a GM would reasonably ask it to make. The list started at the
- * things in a bag and grew the first time somebody asked for an ability with
- * aspects hanging off it and got back an ability with nothing on it: an
- * ability without aspects is a title, and a weapon without a weapon type
- * cannot have proficiencies written against it.
+ * Not a list. Every type that this campaign has a template for, read off the
+ * campaign itself — so a type added to the app next month, or a template a GM
+ * makes this afternoon, is one the smith can use without anybody remembering
+ * to come back here. The list this replaced had four types on it and was
+ * wrong within a week.
  *
- * Deliberately not here: `character`, `npc` and `beast`. Those are the sheets
- * everything else hangs from, with owners and tokens and a place in the
- * fight, and making one is not a thing to do from a sentence.
+ * The template is the permission. Something with no template cannot be made
+ * from nothing anyway, so there is no separate question of what is allowed.
  */
-export const SMITH_TYPES = [
-  "item", "recipe", "rune_recipe", "blueprint",
-  "ability", "aspect",
-  "weapon_type", "skill", "species", "trait",
-] as const;
+export function smithableTypes(store: ScopeStore): Set<string> {
+  const types = new Set<string>();
+  for (const n of Array.from(store.notes.values())) {
+    if (n.isTemplate && !isPending(n)) types.add(n.type);
+  }
+  return types;
+}
 
 function templateOf(store: ScopeStore, n: AgNote): KnownTemplate {
   return {
     name: n.name,
     type: n.type,
+    // What the template is for, in its own words. The single most useful
+    // thing for picking the right one, and it was being thrown away.
+    ...(n.templateMeta?.description ? { about: n.templateMeta.description.slice(0, 400) } : {}),
+    // Where it is filed. A template under "Crafting Templates" is for the
+    // crafting systems, which a name alone does not always say.
+    ...(n.folder ? { folder: n.folder } : {}),
     // Formula values compute themselves, so listing them would only invite
     // the smith to try to set one.
     fields: fieldsOf(store, n.id)
@@ -269,7 +297,7 @@ function templateOf(store: ScopeStore, n: AgNote): KnownTemplate {
  */
 export function campaignKnowledge(store: ScopeStore, exampleLimit = 10): string {
   const notes = Array.from(store.notes.values());
-  const smithable = new Set<string>(SMITH_TYPES);
+  const smithable = smithableTypes(store);
 
   const templates = notes
     .filter((n) => n.isTemplate && smithable.has(n.type))

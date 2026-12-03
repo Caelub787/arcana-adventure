@@ -32,11 +32,16 @@ import type { ChangeSet, ScopeStore } from "../store";
 import * as snap from "../snapshot";
 import { copySheet, markAsCopy, syncCopyOwners } from "../copies";
 import { applyCACrafting } from "./caCrafting";
+import { CA_KIT_FOLDER } from "./caFolders";
+import { folderForTemplate } from "./caCrafting";
 import {
   buildDocState, type DocNode, p, pAlign, h, hr, b, i, muted, t, icon, tip, val, block, button, columns, section, tabs, links, canvas, table, rolls, effects,
 } from "./doc";
 
-export const CA_KIT_FOLDER = "Cultivator's Adventure";
+// Where the kit's templates live. Defined with the rest of the filing in
+// ./caFolders, and re-exported here because everything already imports it
+// from this file.
+export { CA_KIT_FOLDER, CA_CRAFTING_FOLDER } from "./caFolders";
 /** Where characters' own copies of items, abilities and traits are kept (and stay when taken off). */
 export const CA_COPIES_FOLDER = "Player Owned Copies";
 const COPY = { copy: true, copyFolder: CA_COPIES_FOLDER };
@@ -1591,7 +1596,9 @@ export async function applyCAKit(store: ScopeStore, cs: ChangeSet, opts: { examp
     throw new Error("Cultivator's Adventure is already in here");
   }
   const made: Record<string, AgNote> = {};
-  const add = async (key: string, s: AgSnapshot) => { made[key] = await snap.createFromSnapshot(store, s, {}, cs); };
+  const add = async (key: string, s: AgSnapshot) => {
+    made[key] = await snap.createFromSnapshot(store, s, { folder: folderForTemplate(s.note.name) }, cs);
+  };
   await add("character", characterTemplate());
   await add("beast", characterTemplate(true));
   for (const k of ["Weapon", "Ranged Weapon", "Armor", "Consumable", "Rune", "Container", "Currency", "Ammunition", "Miscellaneous", "Training"] as ItemKind[]) await add(k, itemTemplate(k));

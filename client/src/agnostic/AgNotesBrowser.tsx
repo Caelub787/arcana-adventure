@@ -6,6 +6,7 @@ import {
   Lock, Flame, Loader2, MoreVertical, ExternalLink, Share2, Pencil, Copy, Trash2, UserCheck, Wand2, HelpCircle,
 } from "lucide-react";
 import { createPortal } from "react-dom";
+import { useDragScroll } from "@/lib/dragScroll";
 import { AclEditor } from "./pickers";
 import { assignedNoteOf } from "@shared/agnostic/types";
 import { ItemSmithDialog, useItemSmith } from "./ItemSmith";
@@ -39,7 +40,9 @@ import { GuideButton, openGuide, AgGuideHost } from "./AgGuide";
  */
 type Tab = "characters" | "species" | "abilities" | "items" | "beasts" | "notes";
 const TAB_TYPES: Record<string, string[]> = {
-  characters: ["character", "npc", "skill"],
+  // A wound is something a character has. It sat under Items because Items
+  // is where anything unclaimed lands, which is a default, not a decision.
+  characters: ["character", "npc", "skill", "wound"],
   // A species and the traits it hands out are one job, so they share a tab:
   // building a race means writing traits and giving them to it, and having
   // to cross the browser to do half of it made no sense.
@@ -250,6 +253,12 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   const mayFolder = isGM || tab === "notes";
   const starterTypes = tabTypes.filter((t) => ["character", "npc", "item", "beast"].includes(t));
 
+  // Dragging a sheet to a folder that is off the bottom of the list used to
+  // be impossible: a drag takes the wheel and the trackbar with it. Holding
+  // near an edge scrolls instead.
+  const listRef = useRef<HTMLDivElement | null>(null);
+  useDragScroll(listRef);
+
   const folderProps = {
     opts, onOpen: openNote, shut, toggle: toggleShut,
     moveNote, dropFolder, mayFile, mayFolder,
@@ -314,7 +323,7 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
       </div>
       {/* Drop a sheet out here and it leaves whatever folder it was in, and
           right-click for the things you can make. */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-2 pb-3" data-testid="ag-folder-root"
+      <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto px-2 pb-3" data-testid="ag-folder-root"
         onContextMenu={(e) => { if (!mayCreate && !mayFolder) return; e.preventDefault(); setListMenu({ x: e.clientX, y: e.clientY }); }}
         onDragOver={(e) => { if (dragKind(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; } }}
         onDrop={(e) => {

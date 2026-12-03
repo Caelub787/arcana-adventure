@@ -55,9 +55,11 @@ import {
 import type { AgAction, AgRollSpec } from "@shared/agnostic/types";
 import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
+import { RENAMED_TEMPLATES, isKitFolder } from "./caFolders";
+import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 65;
+export const CA_KIT_LEVEL = 66;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -142,6 +144,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 63) await upgrade63(store);
   if (level < 64) await upgrade64(store);
   if (level < 65) await upgrade65(store);
+  if (level < 66) await upgrade66(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3317,4 +3320,38 @@ async function upgrade48(store: ScopeStore) {
       }
     });
   }
+}
+
+
+/**
+ * The crafting templates get a folder, and the miscellaneous one gets its
+ * name.
+ *
+ * Every template landed in one flat folder, which was fine at ten of them and
+ * is not at thirty-odd: most of what a GM scrolls past belongs to the
+ * crafting systems, and a campaign not using crafting never touches any of
+ * it. And the one template for "a thing that is just a thing" was called
+ * "CA Item", which is the hardest possible name to find among forty things
+ * that are all items.
+ *
+ * Only ever moves a template still sat in the kit's own folder. One that has
+ * been filed somewhere by a GM is where they put it, and this is not an
+ * invitation to tidy up after them.
+ */
+async function upgrade66(store: ScopeStore) {
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      if (!n.isTemplate) continue;
+      const renamedTo = RENAMED_TEMPLATES.find(([from]) => from === n.name)?.[1];
+      const name = renamedTo ?? n.name;
+      // Where it goes is decided by what it is called, so the rename has to
+      // be settled first — "CA Item" and "CA Miscellaneous" are the same
+      // template and belong in the same place either way.
+      const folder = isKitFolder(n.folder) ? folderForTemplate(name) : n.folder;
+      if (name === n.name && folder === n.folder) continue;
+      // A rename must not collide with a template that already has the name.
+      if (renamedTo && Array.from(store.notes.values()).some((o) => o.id !== n.id && o.isTemplate && o.name === renamedTo)) continue;
+      await store.putNote({ ...n, name, folder }, cs);
+    }
+  });
 }

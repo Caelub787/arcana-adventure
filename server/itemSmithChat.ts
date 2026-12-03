@@ -28,7 +28,7 @@ import {
   SMITH_ROOT, SMITH_WAITING, SMITH_APPROVED, SMITH_TOOLS, coerce, textOf, toolUsesOf,
   pendingFolderFor, approvedFolderFor, isPending, isSmithMade,
 } from "./itemSmith";
-import { APP_KNOWLEDGE, campaignKnowledge, SMITH_TYPES } from "./itemSmithKnowledge";
+import { APP_KNOWLEDGE, campaignKnowledge, smithableTypes } from "./itemSmithKnowledge";
 import * as ledger from "./itemSmithBudget";
 import * as pc from "./itemSmithPc";
 import * as imageIndex from "./imageIndex";
@@ -69,7 +69,7 @@ export interface DraftResult {
 /** A template by name, among the kinds the smith may build from. */
 function findTemplate(store: ScopeStore, name: string): AgNote | undefined {
   const want = name.trim().toLowerCase();
-  const smithable = new Set<string>(SMITH_TYPES);
+  const smithable = smithableTypes(store);
   const of = Array.from(store.notes.values()).filter((n) => n.isTemplate && smithable.has(n.type));
   return of.find((n) => n.name.toLowerCase() === want)
     // A near miss ("Weapons" for "Weapon") is worth catching: the alternative
