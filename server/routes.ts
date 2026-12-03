@@ -18584,6 +18584,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  /**
+   * Which Drive folder the library is actually showing.
+   *
+   * The picker used to open on an unnamed house icon, so if you had two
+   * folders of the same name — one in the library, one not — nothing on
+   * screen could tell you which you were looking at.
+   */
+  app.get("/api/drive/library", requireAuth, async (_req, res) => {
+    try {
+      const { libraryRoot } = await import("./googleDrive.js");
+      res.json(await libraryRoot());
+    } catch {
+      res.json({ id: null, name: null });
+    }
+  });
+
   app.post("/api/drive/image/:fileId/save", requireAuth, async (req, res) => {
     try {
       const base64Data = await getImageBase64(req.params.fileId);

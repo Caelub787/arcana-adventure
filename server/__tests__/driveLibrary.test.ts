@@ -82,20 +82,22 @@ describe("how the library is listed", () => {
 
 describe("saying why a folder isn't showing", () => {
   const source = readFileSync(new URL("../googleDrive.ts", import.meta.url), "utf8");
-  const check = source.slice(source.indexOf("export async function checkLibraryFolder"));
+  // The wording lives in outsideVerdict now, just above the check itself.
+  const check = source.slice(source.indexOf("export function outsideVerdict"));
 
   it("tells the four causes apart rather than saying 'not found'", () => {
     // Wrong link, not shared, not in the library, empty to the account that
     // reads it. They look identical from the app and need quite different
     // fixes.
     expect(check).toMatch(/Nothing on this server can see that folder/);
-    expect(check).toMatch(/isn't inside the image library folder/);
+    expect(check).toMatch(/so the app never looks in it/);
     expect(check).toMatch(/looks empty to it/);
     expect(check).toMatch(/connected account rather than the public key/);
   });
 
   it("says what to do, not just what is wrong", () => {
-    expect(check).toMatch(/Move it into the library in Drive/);
+    expect(check).toMatch(/Drag it into/);
+    expect(check).toMatch(/two with the same name/);
     expect(check).toMatch(/share them the same way as the folder/i);
   });
 });

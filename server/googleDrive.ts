@@ -457,6 +457,10 @@ export interface FolderCheck {
   seenByAccount: boolean;
   images: number | null;
   folders: number | null;
+  /** The name of the one Drive folder the library reads, once we've had to say so. */
+  libraryName: string | null;
+  /** A folder of the same name that IS in the library — i.e. you have two. */
+  twin: { id: string; name: string } | null;
 }
 
 /** A folder id out of whatever was pasted: a bare id, or any Drive URL. */
@@ -466,11 +470,80 @@ export function folderIdFrom(raw: string): string {
   return (inUrl ? inUrl[1] : s).trim();
 }
 
+/**
+ * The name of the one folder the library reads.
+ *
+ * Worth saying out loud, because the app shows that folder's contents with
+ * no clue whose contents they are. Somebody with two folders of the same
+ * name in Drive has no way to tell which one they're looking at.
+ */
+let rootName: { name: string | null; at: number } | null = null;
+
+export async function libraryRoot(): Promise<{ id: string; name: string | null }> {
+  const id = IMAGE_LIBRARY_ROOT_FOLDER_ID;
+  if (rootName && Date.now() - rootName.at < 60 * 60 * 1000) return { id, name: rootName.name };
+  let name: string | null = null;
+  try {
+    name = (await getPublicDriveClient().files.get({ fileId: id, fields: "name" })).data.name ?? null;
+  } catch {
+    try {
+      const drive = await getGoogleDriveClient();
+      name = (await (drive as any).files.get({ fileId: id, fields: "name" })).data.name ?? null;
+    } catch { /* leave it unnamed rather than guess */ }
+  }
+  rootName = { name, at: Date.now() };
+  return { id, name };
+}
+
+/**
+ * A folder of the same name that IS inside the library.
+ *
+ * The trap this exists for: you keep a copy of a pack both inside the
+ * library and outside it, open the wrong one, add a folder to it, and every
+ * single thing you can see says you did it right. The names match, the
+ * contents match, and nothing anywhere mentions that there are two. So when
+ * a folder turns out to be outside the library, go and look for its twin,
+ * because that is almost certainly where the new folder was meant to go.
+ */
+async function twinInLibrary(name: string): Promise<{ id: string; name: string } | null> {
+  const safe = name.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  let ids: string[] = [];
+  try { ids = await getAllowedFolderIds(); } catch { return null; }
+  const PER_QUERY = 20;
+  for (let i = 0; i < ids.length; i += PER_QUERY) {
+    const parents = ids.slice(i, i + PER_QUERY).map((id) => `'${id}' in parents`).join(" or ");
+    try {
+      const res = await getPublicDriveClient().files.list({
+        q: `mimeType='application/vnd.google-apps.folder' and trashed=false and name='${safe}' and (${parents})`,
+        fields: "files(id, name)", pageSize: 5,
+      });
+      const hit = (res.data.files || [])[0];
+      if (hit?.id) return { id: hit.id, name: hit.name || name };
+    } catch { /* try the next batch */ }
+  }
+  return null;
+}
+
+/** Why a folder outside the library is outside it, in words that help. */
+export function outsideVerdict(
+  name: string | null,
+  libraryName: string | null,
+  twin: { id: string; name: string } | null,
+): string {
+  const lib = libraryName ? `"${libraryName}"` : "the image library folder";
+  const it = name ? `"${name}"` : "That folder";
+  if (twin) {
+    return `${it} isn't inside ${lib}, so the app never looks in it. There's another folder called "${twin.name}" that IS inside ${lib} — you have two with the same name, and this is the other one. Move what you added into that one instead.`;
+  }
+  return `${it} isn't inside ${lib}, so the app never looks in it. Drag it into ${lib} in Drive and it'll show up.`;
+}
+
 export async function checkLibraryFolder(raw: string): Promise<FolderCheck> {
   const id = folderIdFrom(raw);
   const out: FolderCheck = {
     ok: false, verdict: "", id, name: null, insideLibrary: null,
     seenByKey: false, seenByAccount: false, images: null, folders: null,
+    libraryName: null, twin: null,
   };
   if (!id) { out.verdict = "That doesn't look like a folder link or id."; return out; }
 
@@ -502,7 +575,9 @@ export async function checkLibraryFolder(raw: string): Promise<FolderCheck> {
     out.insideLibrary = await isUnderLibraryRoot(drive, id);
   } catch { out.insideLibrary = null; }
   if (out.insideLibrary === false) {
-    out.verdict = "That folder isn't inside the image library folder, so the app never looks in it. Move it into the library in Drive.";
+    out.libraryName = (await libraryRoot()).name;
+    out.twin = out.name ? await twinInLibrary(out.name) : null;
+    out.verdict = outsideVerdict(out.name, out.libraryName, out.twin);
     return out;
   }
 

@@ -59,6 +59,20 @@ export function ImageBrowser({ open, onOpenChange, onSelect, title = "Browse Ima
     }
   };
 
+  // Which Drive folder all of this is coming from. Named in the breadcrumb
+  // because two folders can share a name, and then nothing on screen tells
+  // you which of them you're looking at.
+  const { data: library } = useQuery<{ id: string | null; name: string | null }>({
+    queryKey: ['drive-library'],
+    queryFn: async () => {
+      const res = await fetch('/api/drive/library', { credentials: 'include' });
+      if (!res.ok) return { id: null, name: null };
+      return res.json();
+    },
+    staleTime: 60 * 60 * 1000,
+  });
+  const libraryName = library?.name || null;
+
   const { data: folders = [], isLoading: foldersLoading } = useQuery({
     queryKey: ['drive-folders', currentFolderId],
     queryFn: async () => {
@@ -227,8 +241,14 @@ export function ImageBrowser({ open, onOpenChange, onSelect, title = "Browse Ima
             className="text-stone-400 hover:text-amber-500 p-1 h-auto"
             onClick={navigateToRoot}
             data-testid="button-nav-root"
+            title={libraryName ? `The library reads one Drive folder: ${libraryName}` : undefined}
           >
             <Home className="h-4 w-4" />
+            {libraryName && (
+              <span className="ml-1 hidden sm:inline" data-testid="image-browser-library-name">
+                {libraryName}
+              </span>
+            )}
           </Button>
           {folderStack.slice(1).map((folder, index) => (
             <div key={folder.id || 'root'} className="flex items-center">
@@ -434,7 +454,9 @@ function FolderCheck() {
   const [open, setOpen] = useState(false);
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
-  const [out, setOut] = useState<{ ok: boolean; verdict: string } | null>(null);
+  const [out, setOut] = useState<
+    { ok: boolean; verdict: string; twin?: { id: string; name: string } | null } | null
+  >(null);
 
   const ask = async () => {
     if (!link.trim() || busy) return;
@@ -483,6 +505,16 @@ function FolderCheck() {
           data-testid="image-browser-check-verdict"
         >
           {out.verdict}
+          {out.twin && (
+            <a
+              href={`https://drive.google.com/drive/folders/${out.twin.id}`}
+              target="_blank" rel="noreferrer"
+              className="mt-1 block underline hover:text-amber-100"
+              data-testid="image-browser-check-twin"
+            >
+              Open the one that's in the library →
+            </a>
+          )}
         </div>
       )}
     </div>
