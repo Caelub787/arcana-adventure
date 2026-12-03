@@ -15,6 +15,7 @@ import { evaluateV3ElementEligibility } from "@shared/v3spells";
 import { isWoundSystem, woundSystemRules, type WoundShape, type WoundEffectShape } from "@shared/systemRules";
 import { caUsableEnergy, caAbilityRollLabel, caAuraOf, caPhysiqueState, caPhysiqueStatEffectTotal, caItemStatEffectTotal, makeCAPhysiqueEffect, normalizeCAPhysiqueEffects, CA_STARTING_ENERGY, CA_STARTING_PHYSIQUE, caAttributeBounds, caSkillBounds, caEffectiveSwimSpeed, caEffectiveEnergyType, caRankForEnergyPool, normalizeCAWounds, normalizeCAConsumableWoundOptions, caConsumableWoundOptionLabel, CA_WOUND_SEVERITY_LABELS, CA_WOUND_SEVERITY_RANK, caMaxHp, caMaxFocus, CA_WOUND_LOCATIONS, CA_WOUND_LOCATION_LABELS, CA_WOUND_LOCATION_FOCUS_COST, CA_WOUND_SEVERITY_MARGIN, type CAWoundLocation, type CAWoundSeverity, CA_ITEM_TYPES, CA_ITEM_TYPE_LABELS, caNormalizeItemType } from "@shared/ca";
 import { systemLabel, isSwampySystem, isAgnosticSystem } from "@shared/systems";
+import { PanelSection } from "@/components/ui/panel-section";
 import { SwampyOverviewTab, SwampyTraitsTab, SwampyDrawingTab } from "./SwampyPanels";
 import { castV3WeaponBaseAttack, castV3Technique, type V3WeaponCastCharacter } from "@/lib/v3weaponcast";
 import { resolveLiveOwnedItemId, dedupeLibraryTemplates } from "@/lib/itemResolve";
@@ -13641,7 +13642,9 @@ const CampaignMenuInner = function CampaignMenu({ campaignId, role, inviteCode, 
               <ArrowLeft className="mr-2 h-4 w-4" /> Main Menu
             </Button>
           </div>
-          {!charactersOnly && role === 'gm' && (
+          {!charactersOnly && (
+          <PanelSection id="settings-campaign" title="Campaign" defaultOpen testId="section-settings-campaign">
+          {role === 'gm' && (
             <div className="p-3 bg-stone-900/50 border border-stone-800 rounded-lg">
               <h3 className="text-xs font-bold text-stone-400 uppercase mb-2 flex items-center gap-2">
                 <Pencil className="h-3 w-3 text-amber-400" /> Campaign Name
@@ -13674,12 +13677,13 @@ const CampaignMenuInner = function CampaignMenu({ campaignId, role, inviteCode, 
               )}
             </div>
           )}
-          {!charactersOnly && <InviteCodeSection inviteCode={inviteCode} />}
+          <InviteCodeSection inviteCode={inviteCode} />
+          </PanelSection>
+          )}
           {!charactersOnly && (
+          <PanelSection id="settings-spectator" title="Spectator Mode" testId="section-settings-spectator">
+          <>
             <div className="p-4 bg-stone-900/50 border border-stone-800 rounded-lg space-y-3">
-              <h3 className="text-xs font-bold text-stone-400 uppercase flex items-center gap-2">
-                <Eye className="h-3 w-3 text-blue-400" /> Spectator Mode
-              </h3>
               <p className="text-xs text-stone-500">
                 Open a read-only player view of the battlemap in a new tab, perfect for sharing on Discord, streaming, or letting an absent player watch along. Hidden tokens and GM-only data are never shown.
               </p>
@@ -13700,11 +13704,12 @@ const CampaignMenuInner = function CampaignMenu({ campaignId, role, inviteCode, 
                 <SpectatorShareLinkSection campaignId={campaignId} />
               )}
             </div>
+          </>
+          </PanelSection>
           )}
-          {!charactersOnly && <div className="p-4 bg-stone-900/50 border border-stone-800 rounded-lg space-y-4">
-            <h3 className="text-xs font-bold text-stone-400 uppercase flex items-center gap-2">
-              <Bell className="h-3 w-3 text-blue-400" /> Display Settings
-            </h3>
+          {!charactersOnly && (
+          <PanelSection id="settings-display" title="Display" testId="section-settings-display">
+          <div className="p-4 bg-stone-900/50 border border-stone-800 rounded-lg space-y-4">
             <div className="flex items-center justify-between">
               <Label htmlFor="notification-style-inline" className="text-stone-300">Compact Notifications</Label>
               <input
@@ -13798,12 +13803,13 @@ const CampaignMenuInner = function CampaignMenu({ campaignId, role, inviteCode, 
                 <p className="text-xs text-stone-500 mt-1">When off, crafted spell names with profanity are censored for everyone in this campaign</p>
               </div>
             )}
-          </div>}
+          </div>
+          </PanelSection>
+          )}
           {!charactersOnly && onReplayTutorial && (
+          <PanelSection id="settings-tutorial" title="Guided Tutorial" testId="section-settings-tutorial">
+          <>
             <div className="p-4 bg-stone-900/50 border border-stone-800 rounded-lg space-y-3" data-testid="section-tutorial-settings">
-              <h3 className="text-xs font-bold text-stone-400 uppercase flex items-center gap-2">
-                <GraduationCap className="h-3 w-3 text-blue-400" /> Guided Tutorial
-              </h3>
               <Button
                 variant="outline"
                 size="sm"
@@ -13875,6 +13881,8 @@ const CampaignMenuInner = function CampaignMenu({ campaignId, role, inviteCode, 
                 </div>
               )}
             </div>
+          </>
+          </PanelSection>
           )}
           {charactersOnly ? (
             <>

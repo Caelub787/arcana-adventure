@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { DEFAULT_BATTLEMAP } from "@shared/battlemapDefaults";
+import { PanelSection } from "@/components/ui/panel-section";
 import { LoadingLogo } from "@/components/LoadingLogo";
 import { createPortal } from "react-dom";
 import { useLocation, useSearch, useRoute } from "wouter";
@@ -84,7 +85,16 @@ import { itemPanelKey, openItemPanel, closeItemPanel, itemPanelStaggerPosition }
 import { Home, Calendar, Clock, MapPin, Store, Coins, Dice1, Move, Check, Lock, Unlock, Camera, Wand2, Layout as LayoutIcon } from "lucide-react";
 
 // Scene Settings Form Component
-function SceneSettingsForm({ scene, onUpdateScene, onCalibrateGrid, onOpenLevels }: { scene: Scene; onUpdateScene: (settings: Partial<Scene>) => void; onCalibrateGrid?: () => void; onOpenLevels?: () => void }) {
+function SceneSettingsForm({ scene, onUpdateScene, onCalibrateGrid, onOpenLevels, onSetDefaultView, tools }: {
+  scene: Scene;
+  onUpdateScene: (settings: Partial<Scene>) => void;
+  onCalibrateGrid?: () => void;
+  onOpenLevels?: () => void;
+  /** Lives under Background, where choosing the picture already put you. */
+  onSetDefaultView?: () => void;
+  /** Anything else about this scene the caller wants in the Tools group. */
+  tools?: React.ReactNode;
+}) {
   const [localSettings, setLocalSettings] = useState({
     gridEnabled: scene.gridEnabled,
     gridType: scene.gridType,
@@ -170,213 +180,12 @@ function SceneSettingsForm({ scene, onUpdateScene, onCalibrateGrid, onOpenLevels
   };
 
   return (
-    <div className="space-y-4">
-      {/* Grid Toggle */}
-      <div className="flex items-center justify-between touch-target">
-        <Label htmlFor="grid-toggle" className="text-stone-300 text-responsive">Enable Grid</Label>
-        <input
-          type="checkbox"
-          id="grid-toggle"
-          checked={localSettings.gridEnabled}
-          onChange={(e) => updateSetting('gridEnabled', e.target.checked)}
-          className="h-5 w-5 sm:h-4 sm:w-4 focus-ring-amber"
-          data-testid="toggle-grid"
-          aria-label="Toggle grid visibility"
-        />
-      </div>
-
-      {/* Grid Type */}
-      {localSettings.gridEnabled && (
-        <div className="space-y-2">
-          <Label htmlFor="grid-type" className="text-stone-300">Grid Type</Label>
-          <select
-            id="grid-type"
-            value={localSettings.gridType}
-            onChange={(e) => updateSetting('gridType', e.target.value)}
-            className="w-full bg-stone-800 border-stone-700 text-stone-200 rounded px-3 py-2"
-            data-testid="select-grid-type"
-          >
-            <option value="square">Square</option>
-            <option value="hex">Hexagon</option>
-          </select>
-        </div>
-      )}
-
-      {/* Grid Size */}
-      {localSettings.gridEnabled && (
-        <div className="space-y-2">
-          <div className="flex justify-between">
-            <Label htmlFor="grid-size" className="text-stone-300">Grid Size</Label>
-            <span className="text-xs text-amber-500">{localSettings.gridSize}px</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="range"
-              id="grid-size"
-              min="10"
-              max="200"
-              value={Math.min(200, Math.max(10, localSettings.gridSize))}
-              onChange={(e) => updateSetting('gridSize', parseInt(e.target.value))}
-              className="flex-1 accent-amber-600"
-              data-testid="slider-grid-size"
-            />
-            <NumberInput
-              min={1} value={localSettings.gridSize} fallback={10}
-              onChange={(v) => { if (v != null && v > 0) updateSetting('gridSize', v); }}
-              className="w-16 bg-stone-800 border border-stone-700 text-stone-200 rounded px-2 py-1 text-sm text-center"
-              data-testid="input-grid-size"
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Grid Thickness */}
-      {localSettings.gridEnabled && (
-        <div className="space-y-2">
-          <div className="flex justify-between">
-            <Label htmlFor="grid-thickness" className="text-stone-300">Grid Thickness</Label>
-            <span className="text-xs text-amber-500">{localSettings.gridThickness}px</span>
-          </div>
-          <input
-            type="range"
-            id="grid-thickness"
-            min="1"
-            max="5"
-            step="0.5"
-            value={localSettings.gridThickness}
-            onChange={(e) => updateSetting('gridThickness', parseFloat(e.target.value))}
-            className="w-full accent-amber-600"
-            data-testid="slider-grid-thickness"
-          />
-        </div>
-      )}
-
-      {/* Grid Opacity */}
-      {localSettings.gridEnabled && (
-        <div className="space-y-2">
-          <div className="flex justify-between">
-            <Label htmlFor="grid-opacity" className="text-stone-300">Grid Opacity</Label>
-            <span className="text-xs text-amber-500">{Math.round(localSettings.gridOpacity * 100)}%</span>
-          </div>
-          <input
-            type="range"
-            id="grid-opacity"
-            min="0"
-            max="1"
-            step="0.05"
-            value={localSettings.gridOpacity}
-            onChange={(e) => updateSetting('gridOpacity', parseFloat(e.target.value))}
-            className="w-full accent-amber-600"
-            data-testid="slider-grid-opacity"
-          />
-        </div>
-      )}
-
-      {/* Grid Offset */}
-      {localSettings.gridEnabled && (
-        <div className="space-y-2">
-          <Label className="text-stone-300">Grid Offset</Label>
-          <div className="flex gap-3">
-            <div className="flex-1">
-              <div className="flex justify-between mb-1">
-                <span className="text-xs text-stone-400">X</span>
-                <span className="text-xs text-amber-500">{localSettings.gridOffsetX}px</span>
-              </div>
-              <input
-                type="range"
-                min={-Math.max(localSettings.gridSize, 50)}
-                max={Math.max(localSettings.gridSize, 50)}
-                value={localSettings.gridOffsetX}
-                onChange={(e) => updateSetting('gridOffsetX', parseInt(e.target.value))}
-                className="w-full accent-amber-600"
-                data-testid="slider-grid-offset-x"
-              />
-            </div>
-            <div className="flex-1">
-              <div className="flex justify-between mb-1">
-                <span className="text-xs text-stone-400">Y</span>
-                <span className="text-xs text-amber-500">{localSettings.gridOffsetY}px</span>
-              </div>
-              <input
-                type="range"
-                min={-Math.max(localSettings.gridSize, 50)}
-                max={Math.max(localSettings.gridSize, 50)}
-                value={localSettings.gridOffsetY}
-                onChange={(e) => updateSetting('gridOffsetY', parseInt(e.target.value))}
-                className="w-full accent-amber-600"
-                data-testid="slider-grid-offset-y"
-              />
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Levels — the scene's floors, basements and rooftops. This used to be
-          a button on the map's left rail; it is a thing about the scene, so
-          it lives with the rest of them. GM only: onOpenLevels is only handed
-          down when you can edit them. */}
-      {onOpenLevels && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onOpenLevels}
-          className="w-full border-sky-700 hover:bg-sky-900/40 text-sky-300"
-          data-testid="button-scene-levels"
-        >
-          <Layers className="h-4 w-4 mr-2" />
-          Levels
-        </Button>
-      )}
-
-      {/* Calibrate Grid Button */}
-      {localSettings.gridEnabled && onCalibrateGrid && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onCalibrateGrid}
-          className="w-full border-amber-700 hover:bg-amber-900/50 text-amber-500"
-          data-testid="button-calibrate-grid"
-        >
-          <Grid3X3 className="h-4 w-4 mr-2" />
-          Calibrate Grid
-        </Button>
-      )}
-
-      {/* Grid Color */}
-      {localSettings.gridEnabled && (
-        <div className="space-y-2">
-          <Label htmlFor="grid-color" className="text-stone-300">Grid Color</Label>
-          <div className="flex items-center gap-3">
-            <input
-              type="color"
-              id="grid-color"
-              value={localSettings.gridColor}
-              onChange={(e) => updateSetting('gridColor', e.target.value)}
-              className="w-12 h-10 rounded border border-stone-700 bg-stone-800 cursor-pointer"
-              data-testid="input-grid-color"
-            />
-            <div className="flex gap-1.5 flex-wrap">
-              {['#ffffff', '#ff0000', '#00ff00', '#0088ff', '#ffff00', '#ff00ff', '#000000'].map((color) => (
-                <button
-                  key={color}
-                  type="button"
-                  onClick={() => updateSetting('gridColor', color)}
-                  className={`w-7 h-7 rounded border-2 transition-all ${
-                    localSettings.gridColor === color 
-                      ? 'border-amber-500 ring-2 ring-amber-500/50' 
-                      : 'border-stone-600 hover:border-stone-400'
-                  }`}
-                  style={{ backgroundColor: color }}
-                  data-testid={`button-grid-color-${color.replace('#', '')}`}
-                  aria-label={`Set grid color to ${color}`}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Background Image Upload */}
+    <div className="space-y-1">
+      <PanelSection
+        id="scene-background" title="Background" defaultOpen testId="section-scene-background"
+        summary={localSettings.backgroundImage ? "Image set" : "None"}
+      >
+        {/* Background Image Upload */}
       <div className="space-y-2">
         <Label htmlFor="bg-image" className="text-stone-300">Background Image</Label>
         <div className="flex flex-col gap-2">
@@ -414,6 +223,227 @@ function SceneSettingsForm({ scene, onUpdateScene, onCalibrateGrid, onOpenLevels
           </div>
         )}
       </div>
+        {onSetDefaultView && (
+          <Button
+            onClick={onSetDefaultView}
+            className="w-full bg-blue-900/80 hover:bg-blue-800 text-white border border-blue-700"
+            data-testid="button-set-default-view"
+          >
+            <MapIcon className="h-4 w-4 mr-2" />
+            Set Default View
+          </Button>
+        )}
+      </PanelSection>
+
+      <PanelSection
+        id="scene-grid" title="Grid" testId="section-scene-grid"
+        summary={localSettings.gridEnabled
+          ? `${localSettings.gridType === "hex" ? "Hex" : "Square"}, ${localSettings.gridSize}px`
+          : "Off"}
+      >
+        {/* Grid Toggle */}
+      <div className="flex items-center justify-between touch-target">
+        <Label htmlFor="grid-toggle" className="text-stone-300 text-responsive">Enable Grid</Label>
+        <input
+          type="checkbox"
+          id="grid-toggle"
+          checked={localSettings.gridEnabled}
+          onChange={(e) => updateSetting('gridEnabled', e.target.checked)}
+          className="h-5 w-5 sm:h-4 sm:w-4 focus-ring-amber"
+          data-testid="toggle-grid"
+          aria-label="Toggle grid visibility"
+        />
+      </div>
+        {/* Grid Type */}
+      {localSettings.gridEnabled && (
+        <div className="space-y-2">
+          <Label htmlFor="grid-type" className="text-stone-300">Grid Type</Label>
+          <select
+            id="grid-type"
+            value={localSettings.gridType}
+            onChange={(e) => updateSetting('gridType', e.target.value)}
+            className="w-full bg-stone-800 border-stone-700 text-stone-200 rounded px-3 py-2"
+            data-testid="select-grid-type"
+          >
+            <option value="square">Square</option>
+            <option value="hex">Hexagon</option>
+          </select>
+        </div>
+      )}
+        {/* Grid Size */}
+      {localSettings.gridEnabled && (
+        <div className="space-y-2">
+          <div className="flex justify-between">
+            <Label htmlFor="grid-size" className="text-stone-300">Grid Size</Label>
+            <span className="text-xs text-amber-500">{localSettings.gridSize}px</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="range"
+              id="grid-size"
+              min="10"
+              max="200"
+              value={Math.min(200, Math.max(10, localSettings.gridSize))}
+              onChange={(e) => updateSetting('gridSize', parseInt(e.target.value))}
+              className="flex-1 accent-amber-600"
+              data-testid="slider-grid-size"
+            />
+            <NumberInput
+              min={1} value={localSettings.gridSize} fallback={10}
+              onChange={(v) => { if (v != null && v > 0) updateSetting('gridSize', v); }}
+              className="w-16 bg-stone-800 border border-stone-700 text-stone-200 rounded px-2 py-1 text-sm text-center"
+              data-testid="input-grid-size"
+            />
+          </div>
+        </div>
+      )}
+        {/* Grid Thickness */}
+      {localSettings.gridEnabled && (
+        <div className="space-y-2">
+          <div className="flex justify-between">
+            <Label htmlFor="grid-thickness" className="text-stone-300">Grid Thickness</Label>
+            <span className="text-xs text-amber-500">{localSettings.gridThickness}px</span>
+          </div>
+          <input
+            type="range"
+            id="grid-thickness"
+            min="1"
+            max="5"
+            step="0.5"
+            value={localSettings.gridThickness}
+            onChange={(e) => updateSetting('gridThickness', parseFloat(e.target.value))}
+            className="w-full accent-amber-600"
+            data-testid="slider-grid-thickness"
+          />
+        </div>
+      )}
+        {/* Grid Opacity */}
+      {localSettings.gridEnabled && (
+        <div className="space-y-2">
+          <div className="flex justify-between">
+            <Label htmlFor="grid-opacity" className="text-stone-300">Grid Opacity</Label>
+            <span className="text-xs text-amber-500">{Math.round(localSettings.gridOpacity * 100)}%</span>
+          </div>
+          <input
+            type="range"
+            id="grid-opacity"
+            min="0"
+            max="1"
+            step="0.05"
+            value={localSettings.gridOpacity}
+            onChange={(e) => updateSetting('gridOpacity', parseFloat(e.target.value))}
+            className="w-full accent-amber-600"
+            data-testid="slider-grid-opacity"
+          />
+        </div>
+      )}
+        {/* Grid Offset */}
+      {localSettings.gridEnabled && (
+        <div className="space-y-2">
+          <Label className="text-stone-300">Grid Offset</Label>
+          <div className="flex gap-3">
+            <div className="flex-1">
+              <div className="flex justify-between mb-1">
+                <span className="text-xs text-stone-400">X</span>
+                <span className="text-xs text-amber-500">{localSettings.gridOffsetX}px</span>
+              </div>
+              <input
+                type="range"
+                min={-Math.max(localSettings.gridSize, 50)}
+                max={Math.max(localSettings.gridSize, 50)}
+                value={localSettings.gridOffsetX}
+                onChange={(e) => updateSetting('gridOffsetX', parseInt(e.target.value))}
+                className="w-full accent-amber-600"
+                data-testid="slider-grid-offset-x"
+              />
+            </div>
+            <div className="flex-1">
+              <div className="flex justify-between mb-1">
+                <span className="text-xs text-stone-400">Y</span>
+                <span className="text-xs text-amber-500">{localSettings.gridOffsetY}px</span>
+              </div>
+              <input
+                type="range"
+                min={-Math.max(localSettings.gridSize, 50)}
+                max={Math.max(localSettings.gridSize, 50)}
+                value={localSettings.gridOffsetY}
+                onChange={(e) => updateSetting('gridOffsetY', parseInt(e.target.value))}
+                className="w-full accent-amber-600"
+                data-testid="slider-grid-offset-y"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+        {/* Grid Color */}
+      {localSettings.gridEnabled && (
+        <div className="space-y-2">
+          <Label htmlFor="grid-color" className="text-stone-300">Grid Color</Label>
+          <div className="flex items-center gap-3">
+            <input
+              type="color"
+              id="grid-color"
+              value={localSettings.gridColor}
+              onChange={(e) => updateSetting('gridColor', e.target.value)}
+              className="w-12 h-10 rounded border border-stone-700 bg-stone-800 cursor-pointer"
+              data-testid="input-grid-color"
+            />
+            <div className="flex gap-1.5 flex-wrap">
+              {['#ffffff', '#ff0000', '#00ff00', '#0088ff', '#ffff00', '#ff00ff', '#000000'].map((color) => (
+                <button
+                  key={color}
+                  type="button"
+                  onClick={() => updateSetting('gridColor', color)}
+                  className={`w-7 h-7 rounded border-2 transition-all ${
+                    localSettings.gridColor === color 
+                      ? 'border-amber-500 ring-2 ring-amber-500/50' 
+                      : 'border-stone-600 hover:border-stone-400'
+                  }`}
+                  style={{ backgroundColor: color }}
+                  data-testid={`button-grid-color-${color.replace('#', '')}`}
+                  aria-label={`Set grid color to ${color}`}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+        {/* Calibrate Grid Button */}
+      {localSettings.gridEnabled && onCalibrateGrid && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onCalibrateGrid}
+          className="w-full border-amber-700 hover:bg-amber-900/50 text-amber-500"
+          data-testid="button-calibrate-grid"
+        >
+          <Grid3X3 className="h-4 w-4 mr-2" />
+          Calibrate Grid
+        </Button>
+      )}
+      </PanelSection>
+
+      {(onOpenLevels || tools) && (
+        <PanelSection id="scene-tools" title="Tools" testId="section-scene-tools">
+          {/* Levels — the scene's floors, basements and rooftops. This used to be
+          a button on the map's left rail; it is a thing about the scene, so
+          it lives with the rest of them. GM only: onOpenLevels is only handed
+          down when you can edit them. */}
+      {onOpenLevels && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onOpenLevels}
+          className="w-full border-sky-700 hover:bg-sky-900/40 text-sky-300"
+          data-testid="button-scene-levels"
+        >
+          <Layers className="h-4 w-4 mr-2" />
+          Levels
+        </Button>
+      )}
+          {tools}
+        </PanelSection>
+      )}
 
       {/* Image Browser Dialog */}
       <ImageBrowser
@@ -12072,24 +12102,13 @@ export default function Campaign() {
                     </div>
                   </div>
 
-                  <SceneSettingsForm 
-                    scene={activeScene} 
+                  <SceneSettingsForm
+                    scene={activeScene}
                     onUpdateScene={handleUpdateScene}
                     onCalibrateGrid={() => setGridCalibrationMode(true)}
                     onOpenLevels={role === 'gm' ? () => levelsPanelToggleRef.current?.() : undefined}
+                    onSetDefaultView={handleSetDefaultView}
                   />
-
-                  {/* Set Default View Button */}
-                  <div className="pt-4">
-                    <Button
-                      onClick={handleSetDefaultView}
-                      className="w-full bg-blue-900/80 hover:bg-blue-800 text-white border border-blue-700"
-                      data-testid="button-set-default-view"
-                    >
-                      <MapIcon className="h-4 w-4 mr-2" />
-                      Set Default View
-                    </Button>
-                  </div>
                 </div>
               </div>
             </ScrollArea>
@@ -14840,58 +14859,44 @@ export default function Campaign() {
                     </div>
                   </div>
 
+                  {/* Map Pins and Fog of War each had their own heading and
+                      one button under it, which is three headings' worth of
+                      panel for three buttons. They're things you do to the
+                      scene, so they sit with Levels under Tools. */}
                   <div className="border-t border-stone-700 pt-3">
-                    <Label className="text-stone-300 text-xs font-bold mb-2 block">Scene Settings</Label>
                     {activeScene ? (
-                      <>
-                        <SceneSettingsForm
-                          scene={activeScene}
-                          onUpdateScene={handleUpdateScene}
-                          onCalibrateGrid={() => setGridCalibrationMode(true)}
-                          onOpenLevels={role === 'gm' ? () => levelsPanelToggleRef.current?.() : undefined}
-                        />
-                        <div className="pt-4">
+                      <SceneSettingsForm
+                        scene={activeScene}
+                        onUpdateScene={handleUpdateScene}
+                        onCalibrateGrid={() => setGridCalibrationMode(true)}
+                        onOpenLevels={role === 'gm' ? () => levelsPanelToggleRef.current?.() : undefined}
+                        onSetDefaultView={handleSetDefaultView}
+                        tools={<>
                           <Button
-                            onClick={handleSetDefaultView}
-                            className="w-full bg-blue-900/80 hover:bg-blue-800 text-white border border-blue-700"
-                            data-testid="button-set-default-view-desktop"
+                            variant="outline"
+                            onClick={() => { setShowMapPinEditor(prev => !prev); bringToFront('map-pins'); }}
+                            className={`w-full h-8 text-xs ${showMapPinEditor ? 'bg-amber-900/30 border-amber-600 text-amber-300' : 'bg-stone-800 border-stone-700 text-stone-200 hover:bg-stone-700'}`}
+                            data-testid="button-scene-map-pins"
                           >
-                            <MapIcon className="h-4 w-4 mr-2" />
-                            Set Default View
+                            <MapPin className="h-3.5 w-3.5 mr-1.5" />
+                            {showMapPinEditor ? 'Close Map Pins' : 'Manage Map Pins'}
                           </Button>
-                        </div>
-                      </>
+                          <Button
+                            variant="outline"
+                            onClick={() => setFogToolActive(!fogToolActive)}
+                            className={`w-full h-8 text-xs ${fogToolActive ? 'bg-cyan-900/30 border-cyan-600 text-cyan-300' : 'bg-stone-800 border-stone-700 text-stone-200 hover:bg-stone-700'}`}
+                            data-testid="button-scene-fog-of-war"
+                          >
+                            <Layers className="h-3.5 w-3.5 mr-1.5" />
+                            {fogToolActive ? 'Exit Fog Tool' : 'Open Fog Tool'}
+                          </Button>
+                        </>}
+                      />
                     ) : (
                       <div className="text-stone-500 text-center italic text-xs pt-4">
                         No scene selected
                       </div>
                     )}
-                  </div>
-
-                  <div className="border-t border-stone-700 pt-3 space-y-2">
-                    <Label className="text-stone-300 text-xs font-bold mb-2 block">Map Pins</Label>
-                    <Button
-                      variant="outline"
-                      onClick={() => { setShowMapPinEditor(prev => !prev); bringToFront('map-pins'); }}
-                      className={`w-full h-8 text-xs ${showMapPinEditor ? 'bg-amber-900/30 border-amber-600 text-amber-300' : 'bg-stone-800 border-stone-700 text-stone-200 hover:bg-stone-700'}`}
-                      data-testid="button-scene-map-pins"
-                    >
-                      <MapPin className="h-3.5 w-3.5 mr-1.5" />
-                      {showMapPinEditor ? 'Close Map Pins' : 'Manage Map Pins'}
-                    </Button>
-                  </div>
-
-                  <div className="border-t border-stone-700 pt-3 space-y-2">
-                    <Label className="text-stone-300 text-xs font-bold mb-2 block">Fog of War</Label>
-                    <Button
-                      variant="outline"
-                      onClick={() => setFogToolActive(!fogToolActive)}
-                      className={`w-full h-8 text-xs ${fogToolActive ? 'bg-cyan-900/30 border-cyan-600 text-cyan-300' : 'bg-stone-800 border-stone-700 text-stone-200 hover:bg-stone-700'}`}
-                      data-testid="button-scene-fog-of-war"
-                    >
-                      <Layers className="h-3.5 w-3.5 mr-1.5" />
-                      {fogToolActive ? 'Exit Fog Tool' : 'Open Fog Tool'}
-                    </Button>
                   </div>
                 </div>
               )}
