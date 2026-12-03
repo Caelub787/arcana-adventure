@@ -10,7 +10,7 @@
 // and edits exactly like any other, and approving is only moving it out. No
 // separate editor, no second idea of what a sheet is.
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink, Laptop, Cloud, Download, X, Plus, MessageSquare } from "lucide-react";
+import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink, Laptop, Cloud, Download, X, Plus, MessageSquare, Images } from "lucide-react";
 import { AgPanel } from "./float";
 import { useAg } from "./hooks";
 import { useToast } from "@/hooks/use-toast";
@@ -350,6 +350,49 @@ function ChatStrip({ key_, now }: { key_: string; now: ReturnType<typeof chats.s
   );
 }
 
+/** How much of the picture library has been looked at. */
+interface Pictures { ready: boolean; total: number | null; indexed: number; working: boolean; lastError: string | null }
+
+/**
+ * A line about the pictures, shown only while there is something to do.
+ *
+ * The smith can only find a picture by what it shows, and it only knows what
+ * a picture shows once something has looked at it. That is a one-off job, it
+ * costs a little, and it is the GM's to start — so it says what the state is
+ * and offers to get on with it, rather than quietly doing neither.
+ */
+function PictureLine({ pics, onIndex }: { pics: Pictures; onIndex: () => void }) {
+  if (!pics.ready) return null;
+  const left = pics.total === null ? null : pics.total - pics.indexed;
+  if (left === 0 && !pics.working) return null;
+
+  return (
+    <div className="flex items-center gap-2 border-b border-stone-800 bg-stone-900/50 px-2.5 py-1 text-[10px] text-stone-400" data-testid="ag-smith-pictures">
+      <Images className="h-3 w-3 shrink-0 opacity-70" />
+      <span className="flex-1 min-w-0 truncate">
+        {pics.working
+          ? `Looking at your pictures… ${pics.indexed}${pics.total !== null ? ` of ${pics.total}` : ""}`
+          : pics.total === null
+            ? "The smith hasn't looked at your picture library yet, so it can't find pictures."
+            : `${left} picture${left === 1 ? "" : "s"} not looked at yet — the smith can't find those.`}
+        {pics.lastError && !pics.working ? ` (${pics.lastError})` : ""}
+      </span>
+      {pics.working
+        ? <Loader2 className="h-3 w-3 shrink-0 animate-spin" style={{ color: GILT }} />
+        : (
+          <button
+            type="button" onClick={onIndex}
+            className="shrink-0 rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-stone-300 hover:border-stone-500"
+            title="Look at every picture once and write down what it shows. Costs a little, and only has to happen once."
+            data-testid="ag-smith-index-pictures"
+          >
+            Look at them
+          </button>
+        )}
+    </div>
+  );
+}
+
 export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; onClose: () => void }) {
   const { state, openNote, request, viewer } = useAg();
   const { toast } = useToast();
@@ -368,6 +411,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
   const [spend, setSpend] = useState<Spend | null>(null);
   const [brain, setBrain] = useState<Brain | null>(null);
   const [setUp, setSetUp] = useState(false);
+  const [pics, setPics] = useState<Pictures | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -395,14 +439,35 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
   // seconds while the panel is open, and never when it isn't.
   useEffect(() => {
     let live = true;
-    const look = () => fetch("/api/ca/item-smith/status", { credentials: "include" })
-      .then((r) => r.json())
-      .then((d) => { if (!live) return; if (d?.spend) setSpend(d.spend); if (d?.brain) setBrain(d.brain); })
-      .catch(() => {});
+    const look = () => {
+      fetch("/api/ca/item-smith/status", { credentials: "include" })
+        .then((r) => r.json())
+        .then((d) => { if (!live) return; if (d?.spend) setSpend(d.spend); if (d?.brain) setBrain(d.brain); })
+        .catch(() => {});
+      // Same beat: while a pass over the library is running this is how its
+      // progress reaches the screen.
+      fetch("/api/ca/item-smith/images", { credentials: "include" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (live && d) setPics(d); })
+        .catch(() => {});
+    };
     look();
     const every = setInterval(look, 6000);
     return () => { live = false; clearInterval(every); };
   }, []);
+
+  const lookAtPictures = useCallback(async () => {
+    setPics((p) => (p ? { ...p, working: true } : p));
+    try {
+      const res = await fetch("/api/ca/item-smith/images/index", { method: "POST", credentials: "include" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Couldn't start that");
+      setPics(body);
+    } catch (e: any) {
+      setPics((p) => (p ? { ...p, working: false, lastError: e.message } : p));
+      toast({ title: "Couldn't look at your pictures", description: e.message, variant: "destructive" });
+    }
+  }, [toast]);
 
   const switchBrain = useCallback(async (to: "pc" | "api") => {
     // Shown at once and corrected by the next look, so the click feels like
@@ -472,6 +537,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
       {setUp ? <SetUpThisPc onClose={() => setSetUp(false)} /> : (
       <div className="flex h-full flex-col">
         <ChatStrip key_={key} now={now} />
+        {pics && <PictureLine pics={pics} onIndex={lookAtPictures} />}
         {/* The conversation */}
         <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5">
           {!turns.length && (

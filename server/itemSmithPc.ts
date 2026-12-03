@@ -140,6 +140,10 @@ export interface PcAnswer {
   change: { id: string; name: string; values: { key: string; value: string }[]; note: string }[];
   /** Sheets to put onto other sheets. The one thing that changes the campaign itself. */
   give: { sheet: string; to: string; qty: string; note: string }[];
+  /** Rolls to change on sheets still waiting for review: the die, how many, the bonus, the cost. */
+  tune: { sheet: string; roll: string; die: string; count: string; bonus: string; costs: { key: string; amount: string }[]; note: string }[];
+  /** Pictures to find in the library and put on sheets. */
+  picture: { sheet: string; looking_for: string; note: string }[];
 }
 
 interface Job {
@@ -377,10 +381,37 @@ export function readAnswer(raw: unknown): PcAnswer | null {
     }))
     // Both halves or nothing: a gift missing either end names no action at all.
     .filter((g: any) => g.sheet && g.to);
+  const tune = (Array.isArray(o.tune) ? o.tune : [])
+    .filter((t: any) => t && typeof t === "object")
+    .slice(0, 25)
+    .map((t: any) => ({
+      sheet: String(t.sheet ?? "").slice(0, 200),
+      roll: String(t.roll ?? "").slice(0, 80),
+      die: String(t.die ?? "").slice(0, 10),
+      count: String(t.count ?? "").slice(0, 10),
+      bonus: String(t.bonus ?? "").slice(0, 60),
+      costs: (Array.isArray(t.costs) ? t.costs : [])
+        .filter((c: any) => c && typeof c === "object")
+        .slice(0, 8)
+        .map((c: any) => ({ key: String(c.key ?? "").slice(0, 60), amount: String(c.amount ?? "").slice(0, 10) })),
+      note: String(t.note ?? "").slice(0, 300),
+    }))
+    // Both halves or nothing: a tuning without a sheet and a roll names nothing.
+    .filter((t: any) => t.sheet && t.roll);
+  const picture = (Array.isArray(o.picture) ? o.picture : [])
+    .filter((w: any) => w && typeof w === "object")
+    .slice(0, 25)
+    .map((w: any) => ({
+      sheet: String(w.sheet ?? "").slice(0, 200),
+      looking_for: String(w.looking_for ?? "").slice(0, 200),
+      note: String(w.note ?? "").slice(0, 300),
+    }))
+    // Both halves or nothing: a sheet with nothing to look for names no search.
+    .filter((w: any) => w.sheet && w.looking_for);
   const reply = String(o.reply ?? "").slice(0, 8000);
   // A reply with nothing in it and nothing to do is not an answer.
-  if (!reply && !make.length && !change.length && !give.length) return null;
-  return { reply, make, change, give };
+  if (!reply && !make.length && !change.length && !give.length && !tune.length && !picture.length) return null;
+  return { reply, make, change, give, tune, picture };
 }
 
 // --- the owner's preference ------------------------------------------------------

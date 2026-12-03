@@ -60,8 +60,12 @@ export const MAX_TOKENS = 4000;
  * A bound rather than a guess: without it a confused model can call tools
  * back and forth until the budget notices, and the budget is the last line
  * of defence, not the first.
+ *
+ * Six because a single reasonable request can now be make, tune, picture,
+ * give and then say so — five — and a turn that runs out of rounds halfway
+ * through a list of sheets is worse than one that costs a round more.
  */
-export const MAX_STEPS = 4;
+export const MAX_STEPS = 6;
 
 export interface Smith {
   /** The account allowed to use it, lower-cased. */
@@ -155,6 +159,83 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
         },
       },
       required: ["sheets"],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
+  {
+    name: "tune",
+    description:
+      "Change a roll on a sheet that is still waiting for review: its die, how many dice, its flat bonus, and what " +
+      "it costs to use. This is how a weapon gets the right damage die and an ability aspect gets the right energy " +
+      "cost — those live on the roll, not among the sheet's values, so setting a value cannot reach them. " +
+      "Only the parts you name are changed. Do this BEFORE giving the sheet to anybody: handing it over approves " +
+      "it, and an approved sheet's rolls are out of reach here.",
+    input_schema: {
+      type: "object",
+      properties: {
+        rolls: {
+          type: "array",
+          description: "Every roll to change in this turn.",
+          items: {
+            type: "object",
+            properties: {
+              sheet: { type: "string", description: "The sheet, by its exact name or its id. It must still be waiting for review." },
+              roll: { type: "string", description: "Which roll, by the name on the button — \"Damage\", \"Attack\", \"Use\"." },
+              die: { type: "string", description: "Die size as digits: \"6\" for a d6, \"20\" for a d20. Empty to leave it." },
+              count: { type: "string", description: "How many dice, as digits. Empty to leave it." },
+              bonus: { type: "string", description: "A flat bonus: digits, or the key of a value on this sheet. Empty to leave it." },
+              costs: {
+                type: "array",
+                description: "What using it costs. Replaces whatever it cost before. [] for free.",
+                items: {
+                  type: "object",
+                  properties: {
+                    key: { type: "string", description: "What is spent, e.g. energy or focus." },
+                    amount: { type: "string", description: "How much, as digits." },
+                  },
+                  required: ["key", "amount"],
+                  additionalProperties: false,
+                },
+              },
+              note: { type: "string", description: "One short line for the GM on what you changed." },
+            },
+            required: ["sheet", "roll", "die", "count", "bonus", "costs", "note"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["rolls"],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
+  {
+    name: "picture",
+    description:
+      "Find a picture in the GM's image library and put it on a sheet. Say what you want a picture OF, in plain " +
+      "words — \"a steel spear\", \"a glass vial of red liquid\" — never a filename: the files are not reliably " +
+      "named and you have not seen them. Every picture has been looked at and described, and your words are " +
+      "matched against those descriptions. Use it whenever the GM asks for pictures.",
+    input_schema: {
+      type: "object",
+      properties: {
+        pictures: {
+          type: "array",
+          description: "Every sheet to find a picture for in this turn.",
+          items: {
+            type: "object",
+            properties: {
+              sheet: { type: "string", description: "The sheet, by its exact name or its id." },
+              looking_for: { type: "string", description: "What the picture should be of, in a few plain words." },
+              note: { type: "string", description: "One short line for the GM." },
+            },
+            required: ["sheet", "looking_for", "note"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["pictures"],
       additionalProperties: false,
     },
     strict: true,

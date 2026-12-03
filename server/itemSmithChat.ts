@@ -21,6 +21,7 @@ import type { ScopeStore } from "./agnostic/store";
 import type { AgNote } from "@shared/agnostic/types";
 import { agTypeLabel } from "@shared/agnostic/types";
 import { normalizeFolder } from "@shared/agnostic/folders";
+import { defaultScaleStep, scaleFollowsDie } from "@shared/agnostic/types";
 import * as agSnap from "./agnostic/snapshot";
 import {
   type Smith, MODEL_FOR_SMITH, EFFORT_FOR_SMITH, MAX_TOKENS, MAX_STEPS,
@@ -30,6 +31,7 @@ import {
 import { APP_KNOWLEDGE, campaignKnowledge, SMITH_TYPES } from "./itemSmithKnowledge";
 import * as ledger from "./itemSmithBudget";
 import * as pc from "./itemSmithPc";
+import * as imageIndex from "./imageIndex";
 import type { AgViewer } from "@shared/agnostic/types";
 import type { HostHooks } from "./agnostic/ops";
 
@@ -154,6 +156,192 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
     } catch (e: any) {
       console.error("Item smith: couldn't change a sheet:", e?.message || e);
       failed.push(`"${note.name}" couldn't be changed.`);
+    }
+  }
+  return { made, failed };
+}
+
+/**
+ * Finding a picture for a sheet.
+ *
+ * Only ever searches what has already been looked at — see ./imageIndex for
+ * why that is the whole trick. Matching words against filenames picks wrong
+ * confidently and forever, because the files are not reliably named; matching
+ * against a sentence somebody wrote after looking at the picture is a plain
+ * text problem with a right answer.
+ *
+ * The smith says what it wants a picture OF, in words, rather than naming a
+ * file. It has never seen the library and should not be made to guess at it.
+ */
+export interface Wanted { sheet: string; looking_for: string; note?: string }
+
+async function runPictures(store: ScopeStore, wants: Wanted[]): Promise<{ made: DraftResult[]; failed: string[] }> {
+  const made: DraftResult[] = [];
+  const failed: string[] = [];
+  if (!wants.length) return { made, failed };
+
+  const pics = await imageIndex.savedCaptions();
+  if (!pics.size) {
+    const state = imageIndex.indexState();
+    failed.push(state.ready
+      ? "No pictures have been looked at yet, so there is nothing to search. The GM can start that from the item smith panel."
+      : "The image library isn't set up on this server, so there are no pictures to search.");
+    return { made, failed };
+  }
+
+  for (const w of wants.slice(0, 25)) {
+    const found = findSheet(store, w?.sheet);
+    if (!found.note) { failed.push(`Couldn't put a picture on "${w?.sheet}": ${found.why}`); continue; }
+    const note = found.note;
+    const best = imageIndex.bestOf(String(w?.looking_for ?? ""), pics.values(), 1)[0];
+    if (!best) { failed.push(`Nothing in the library looks like "${w?.looking_for}", so "${note.name}" has no picture.`); continue; }
+    try {
+      const url = await imageIndex.saveFor(best.pic.fileId);
+      await store.run(async (cs) => { await store.putNote({ ...note, portrait: url }, cs); });
+      made.push({
+        id: note.id, name: note.name, type: note.type, template: "",
+        note: `${w?.note ? `${String(w.note).slice(0, 200)} — ` : ""}picture: ${best.pic.caption}`,
+        ignored: [],
+      });
+    } catch (e: any) {
+      console.error("Item smith: couldn't put a picture on a sheet:", e?.message || e);
+      failed.push(`Couldn't put a picture on "${note.name}".`);
+    }
+  }
+  return { made, failed };
+}
+
+/**
+ * Changing a roll on a sheet that is still waiting for review.
+ *
+ * This exists because of a gap that made half of what people ask for
+ * impossible. A weapon's damage die is not a value on the sheet — it is part
+ * of the roll the template came with. So "a spear, 1d8, and a dagger, 1d6"
+ * made two sheets that both rolled whatever the template rolled, and nothing
+ * the smith could set would change it. Same for an aspect costing 10 energy
+ * rather than 20: the cost lives on the roll.
+ *
+ * Narrow on purpose. It changes the die, how many, the flat bonus and what
+ * the roll costs, and nothing else — not the steps, not the colour, not what
+ * the roll is called or who it rolls through. A roll is a small program, and
+ * handing a model the whole of one to rewrite is a different and much larger
+ * promise than "make the dagger a d6".
+ *
+ * Only ever on a sheet still waiting for review, the same rule as `revise`:
+ * tune it, then hand it over. Giving it is what puts it in play.
+ */
+export interface Tuning {
+  sheet: string;
+  roll: string;
+  die?: string;
+  count?: string;
+  bonus?: string;
+  costs?: { key: string; amount: string }[];
+  note?: string;
+}
+
+/** A plain whole number within reason, or null for anything else. */
+export function plainCount(raw: unknown, max: number): number | null {
+  const n = Number(String(raw ?? "").trim());
+  if (!Number.isFinite(n) || n < 0 || n > max || !Number.isInteger(n)) return null;
+  return n;
+}
+
+/**
+ * The roll named, on that sheet.
+ *
+ * By name, ignoring case, because "damage" is what a person says and
+ * "a_damage" is what the row happens to be keyed by.
+ */
+export function findRoll(store: ScopeStore, noteId: string, name: string) {
+  const want = String(name ?? "").trim().toLowerCase();
+  const rolls = store.actionsOf(noteId).filter((a) => a.options?.roll);
+  return rolls.find((a) => a.name.toLowerCase() === want)
+    ?? rolls.find((a) => a.name.toLowerCase().replace(/\s+/g, "") === want.replace(/\s+/g, ""))
+    ?? rolls.find((a) => a.id.toLowerCase() === want);
+}
+
+async function runTune(store: ScopeStore, tunings: Tuning[]): Promise<{ made: DraftResult[]; failed: string[] }> {
+  const made: DraftResult[] = [];
+  const failed: string[] = [];
+
+  for (const t of tunings.slice(0, 25)) {
+    const found = findSheet(store, t?.sheet);
+    if (!found.note) { failed.push(`Couldn't change a roll on "${t?.sheet}": ${found.why}`); continue; }
+    const note = found.note;
+    if (!isPending(note)) {
+      failed.push(`"${note.name}" isn't waiting for review any more, so its rolls can't be changed from here.`);
+      continue;
+    }
+    const action = findRoll(store, note.id, t?.roll);
+    if (!action) {
+      const has = store.actionsOf(note.id).filter((a) => a.options?.roll).map((a) => a.name);
+      failed.push(`"${note.name}" has no roll called "${t?.roll}"${has.length ? ` — it has: ${has.join(", ")}` : " at all"}.`);
+      continue;
+    }
+
+    const was = action.options!.roll!;
+    const roll = { ...was };
+    const changed: string[] = [];
+
+    const die = plainCount(t?.die, 1000);
+    if (t?.die !== undefined && t.die !== "") {
+      if (die === null || die < 2) { failed.push(`"${t.die}" isn't a die size.`); continue; }
+      roll.die = String(die);
+      changed.push(`d${die}`);
+      // The Damage Die cost follows the die unless somebody typed their own
+      // number — the same rule the sheet editor uses, so a tuned roll and a
+      // hand-edited one end up priced the same way.
+      if (roll.scale && scaleFollowsDie(was)) roll.scale = { ...roll.scale, step: String(defaultScaleStep(die)) };
+    }
+
+    const count = plainCount(t?.count, 100);
+    if (t?.count !== undefined && t.count !== "") {
+      if (count === null || count < 1) { failed.push(`"${t.count}" isn't a number of dice.`); continue; }
+      roll.count = String(count);
+      changed.push(`${count} of them`);
+    }
+
+    if (t?.bonus !== undefined && t.bonus !== "") {
+      // A number, or the key of a value on this sheet. Not an expression:
+      // a roll is a small program and this is not the place to write one.
+      const bonus = String(t.bonus).trim();
+      const isKey = /^[a-z0-9_]+$/i.test(bonus) && !!store.fieldsByNote.get(note.id)?.get(bonus);
+      if (plainCount(bonus, 1000) === null && !isKey) {
+        failed.push(`"${bonus}" isn't a number, or a value on "${note.name}".`);
+        continue;
+      }
+      roll.bonus = bonus;
+      changed.push(`+${bonus}`);
+    }
+
+    if (Array.isArray(t?.costs)) {
+      const costs: { key: string; amount: string }[] = [];
+      let bad = "";
+      for (const c of t.costs.slice(0, 8)) {
+        const key = String(c?.key ?? "").trim().toLowerCase();
+        const amount = plainCount(c?.amount, 100_000);
+        if (!/^[a-z0-9_]+$/.test(key) || amount === null) { bad = `"${c?.key}: ${c?.amount}" isn't a cost.`; break; }
+        costs.push({ key, amount: String(amount) });
+      }
+      if (bad) { failed.push(bad); continue; }
+      roll.costs = costs;
+      changed.push(costs.length ? costs.map((c) => `${c.amount} ${c.key}`).join(", ") : "free");
+    }
+
+    if (!changed.length) { failed.push(`Nothing was said to change about "${action.name}" on "${note.name}".`); continue; }
+    try {
+      await store.run(async (cs) => {
+        await store.putAction({ ...action, options: { ...action.options, roll } }, cs);
+      });
+      made.push({
+        id: note.id, name: note.name, type: note.type, template: "",
+        note: `${t?.note ? `${String(t.note).slice(0, 250)} — ` : ""}${action.name}: ${changed.join(", ")}`,
+        ignored: [],
+      });
+    } catch (e: any) {
+      console.error("Item smith: couldn't change a roll:", e?.message || e);
+      failed.push(`Couldn't change "${action.name}" on "${note.name}".`);
     }
   }
   return { made, failed };
@@ -366,6 +554,24 @@ markdown fence. This exact shape:
       "note": "one short line on what you changed"
     }
   ],
+  "tune": [
+    {
+      "sheet": "the exact name (or id) of a sheet still waiting for review",
+      "roll": "which roll, by the name on the button: Damage, Attack, Use",
+      "die": "6",
+      "count": "1",
+      "bonus": "",
+      "costs": [ { "key": "energy", "amount": "10" } ],
+      "note": "one short line on what you changed"
+    }
+  ],
+  "picture": [
+    {
+      "sheet": "the exact name (or id) of the sheet to put a picture on",
+      "looking_for": "what the picture should be of, in a few plain words",
+      "note": "one short line for the GM"
+    }
+  ],
   "give": [
     {
       "sheet": "the exact name (or id) of the sheet to hand over",
@@ -378,19 +584,31 @@ markdown fence. This exact shape:
 
 Rules:
 
-- "reply" is always there. "make", "change" and "give" are [] when there is
-  nothing to do — which is the right answer when you need to ask the GM
+- "reply" is always there. "make", "change", "tune", "picture" and "give" are
+  [] when there is nothing to do — which is the right answer when you need to ask the GM
   something first. Ask in "reply" and leave all three empty.
 - Put EVERY sheet the GM asked for in the one "make" list.
 - "change" is only ever for sheets already waiting for review. You cannot
   touch anything else, and trying is dropped.
+- "picture" finds a picture in the GM's library and puts it on a sheet. Say
+  what the picture should be OF, in plain words — never a filename. The files
+  are not reliably named and you have not seen them; every picture has been
+  looked at and described, and your words are matched against those
+  descriptions.
+- "tune" changes a ROLL rather than a value: its die, how many dice, its flat
+  bonus, and what it costs. A weapon's damage die and an aspect's energy cost
+  live there, not among the values, so setting a value cannot reach them.
+  Leave "die", "count" or "bonus" as "" to leave that part alone, and leave
+  "costs" out entirely to leave the cost alone. Like "change", it only works
+  on a sheet still waiting for review — so tune BEFORE you give.
 - "give" puts a sheet onto another sheet: an item into a character's
   inventory, an ability onto a character, a trait onto a species. Use it
   whenever the GM asks for something to be added to, given to or put on a
   sheet. You do NOT say where on the sheet it goes — that is worked out from
   the receiving sheet's own lists.
-- You can make something and give it in the same answer: put it in "make",
-  then name it by the same name in "give". Something still waiting for review
+- You can make a thing, tune its roll, give it a picture and hand it over all
+  in one answer: name it in "make", then by the same name in "tune", in
+  "picture" and in "give". They happen in that order. Something still waiting for review
   is approved on its way over.
 - "give" changes the campaign itself rather than the review folder, so only do
   it when the GM asked for it.
@@ -426,9 +644,15 @@ async function runBoth(
   change: PcLikeChange[],
   gifts: Gift[],
   act?: Acting,
+  tunings: Tuning[] = [],
+  wants: Wanted[] = [],
 ): Promise<{ made: DraftResult[]; failed: string[] }> {
   const a = await runDraft(store, { sheets: make });
   const b = await runRevise(store, { sheets: change });
+  // Before giving, not after: handing a sheet over approves it, and an
+  // approved sheet's rolls are out of reach.
+  const t = await runTune(store, Array.isArray(tunings) ? tunings : []);
+  const p = await runPictures(store, Array.isArray(wants) ? wants : []);
   // Belt and braces: this list comes from another process on the PC path, and
   // a missing one should mean "nothing to give", not a crashed turn.
   gifts = Array.isArray(gifts) ? gifts : [];
@@ -436,7 +660,10 @@ async function runBoth(
     ? act ? await runGive(store, act, gifts)
       : { made: [], failed: ["Couldn't put anything on a sheet: this conversation isn't allowed to change the campaign."] }
     : { made: [], failed: [] };
-  return { made: [...a.made, ...b.made, ...c.made], failed: [...a.failed, ...b.failed, ...c.failed] };
+  return {
+    made: [...a.made, ...b.made, ...t.made, ...p.made, ...c.made],
+    failed: [...a.failed, ...b.failed, ...t.failed, ...p.failed, ...c.failed],
+  };
 }
 type PcLikeMake = pc.PcAnswer["make"][number];
 type PcLikeChange = pc.PcAnswer["change"][number];
@@ -455,7 +682,7 @@ export async function runPcTurn({ store, history, message, act }: TurnInput): Pr
     system: `${APP_KNOWLEDGE}\n\n${campaignKnowledge(store)}`,
     ask: askText(store, history, message),
   });
-  const { made, failed } = await runBoth(store, answer.make, answer.change, answer.give, act);
+  const { made, failed } = await runBoth(store, answer.make, answer.change, answer.give, act, answer.tune, answer.picture);
   const notes = failed.length ? `\n\n${failed.map((f) => `- ${f}`).join("\n")}` : "";
   return {
     reply: (answer.reply || "(nothing said)") + notes,
@@ -572,6 +799,8 @@ export async function runApiTurn({ smith, store, history, message, act }: TurnIn
         call.name === "draft" ? await runDraft(store, input)
         : call.name === "revise" ? await runRevise(store, input)
         : call.name === "give" ? await runBoth(store, [], [], Array.isArray(input?.gifts) ? input.gifts : [], act)
+        : call.name === "tune" ? await runTune(store, Array.isArray(input?.rolls) ? input.rolls : [])
+        : call.name === "picture" ? await runPictures(store, Array.isArray(input?.pictures) ? input.pictures : [])
         : { made: [], failed: [`There is no tool called "${call.name}".`] };
       drafted.push(...made);
       results.push({ type: "tool_result", tool_use_id: call.id, content: resultText(made, failed), is_error: !made.length && !!failed.length });

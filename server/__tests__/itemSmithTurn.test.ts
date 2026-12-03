@@ -53,6 +53,7 @@ vi.mock("../itemSmithBudget", async (orig) => {
 
 import { runTurn, pendingOf, pendingFolderFor, approvedFolderFor, isPending, isSmithMade, approve } from "../itemSmithChat";
 import * as ledger from "../itemSmithBudget";
+import { MAX_STEPS } from "../itemSmith";
 import { runPcTurn, findSheet } from "../itemSmithChat";
 import * as pc from "../itemSmithPc";
 
@@ -148,12 +149,12 @@ describe("the request that goes up", () => {
     expect(sent[1].system[1].text).toBe(sent[0].system[1].text);
   });
 
-  it("offers all three tools and forces none", async () => {
+  it("offers every tool and forces none", async () => {
     // Nothing may force a tool call: the smith has to be free to answer with
     // a question instead, which is what makes it a conversation.
     const { smith, sent } = smithThatSays(text("Which kind of damage?"));
     await runTurn({ smith, store: store(), history: [], message: "make a sword" });
-    expect(sent[0].tools.map((t: any) => t.name).sort()).toEqual(["draft", "give", "revise"]);
+    expect(sent[0].tools.map((t: any) => t.name).sort()).toEqual(["draft", "give", "picture", "revise", "tune"]);
     expect(sent[0].tool_choice).toBeUndefined();
   });
 
@@ -351,7 +352,7 @@ describe("the budget", () => {
     // first.
     const { smith, sent } = smithThatSays(draftCall([{ template: "Weapon", name: "S", values: [], note: "" }]));
     const out = await runTurn({ smith, store: store(), history: [], message: "a sword" });
-    expect(sent.length).toBeLessThanOrEqual(4);
+    expect(sent.length).toBeLessThanOrEqual(MAX_STEPS);
     expect(out.cutShort).toBe(true);
   });
 });
@@ -828,5 +829,164 @@ describe("giving a sheet to a character", () => {
     await turn;
     const list = asked[0].ask.slice(0, asked[0].ask.indexOf("Waiting for"));
     expect(list).not.toContain("Draft Person");
+  });
+});
+
+// --------------------------------------------------------------------------- rolls
+
+/**
+ * Setting a roll up.
+ *
+ * The gap this closes made half of what people ask for impossible: a weapon's
+ * damage die and an aspect's energy cost are part of the roll the template
+ * came with, not values on the sheet, so "a spear, 1d8, and a dagger, 1d6"
+ * made two sheets that rolled identically and nothing could change it.
+ */
+describe("changing a roll", () => {
+  beforeEach(() => { pc.clearQueue(); pc.forgetPc(); });
+
+  /** A waiting weapon with the template's d8 Damage roll on it. */
+  function waitingWeapon(roll: any = { via: "owner", die: "8", count: "1", bonus: "damage_bonus", costs: [], scale: { step: "25", pay: "energy" } }) {
+    const s = store();
+    s.notes.set("w1", { id: "w1", name: "Dagger", type: "item", isTemplate: false, folder: pendingFolderFor("item") });
+    s.fieldsByNote.set("w1", new Map([["damage_bonus", { key: "damage_bonus", type: "number", value: 0 }]]));
+    const actions = [{ id: "a_damage", noteId: "w1", name: "Damage", steps: [], options: { roll } }];
+    s.actionsOf = (id: string) => (id === "w1" ? actions : []);
+    s.putAction = vi.fn(async (a: any) => { actions[0] = a; });
+    s.__actions = actions;
+    return s;
+  }
+  const tuned = (t: any) => ({ reply: "sharpened", make: [], change: [], give: [], tune: [t] });
+  const run = (s: any) => runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "make it a d6" });
+
+  it("changes the die, which is the whole point", async () => {
+    const s = waitingWeapon();
+    const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "6", count: "", bonus: "", costs: [], note: "" }));
+    const turn = run(s); await serve(); await turn;
+    expect(s.__actions[0].options.roll.die).toBe("6");
+  });
+
+  it("leaves everything it wasn't told to change", async () => {
+    // A roll is a small program. Changing the die must not quietly reset who
+    // it rolls through or what it adds.
+    const s = waitingWeapon();
+    const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "6", count: "", bonus: "", costs: [], note: "" }));
+    const turn = run(s); await serve(); await turn;
+    const r = s.__actions[0].options.roll;
+    expect(r.via).toBe("owner");
+    expect(r.bonus).toBe("damage_bonus");
+    expect(r.count).toBe("1");
+    expect(s.__actions[0].name).toBe("Damage");
+  });
+
+  it("moves the Damage Die cost down with the die", async () => {
+    // The chart: a d8's extra die costs 25, a d6's costs 20. A d6 that still
+    // charged 25 would be the old number left behind.
+    const s = waitingWeapon();
+    const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "6", count: "", bonus: "", costs: [], note: "" }));
+    const turn = run(s); await serve(); await turn;
+    expect(s.__actions[0].options.roll.scale.step).toBe("20");
+  });
+
+  it("leaves a cost somebody typed themselves alone", async () => {
+    // A d8 costing 40 is a decision, not the chart. Changing the die must not
+    // overwrite it.
+    const s = waitingWeapon({ via: "owner", die: "8", count: "1", bonus: "", costs: [], scale: { step: "40", pay: "energy" } });
+    const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "6", count: "", bonus: "", costs: [], note: "" }));
+    const turn = run(s); await serve(); await turn;
+    expect(s.__actions[0].options.roll.scale.step).toBe("40");
+  });
+
+  it("sets what a roll costs, which is where an aspect's energy lives", async () => {
+    const s = waitingWeapon({ via: "", die: "20", count: "1", bonus: "", costs: [{ key: "energy", amount: "10" }] });
+    const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "", count: "", bonus: "", costs: [{ key: "energy", amount: "20" }], note: "" }));
+    const turn = run(s); await serve(); await turn;
+    expect(s.__actions[0].options.roll.costs).toEqual([{ key: "energy", amount: "20" }]);
+  });
+
+  it("can make a roll free", async () => {
+    const s = waitingWeapon({ via: "", die: "20", count: "1", bonus: "", costs: [{ key: "energy", amount: "10" }] });
+    const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "", count: "", bonus: "", costs: [], note: "" }));
+    const turn = run(s); await serve(); await turn;
+    expect(s.__actions[0].options.roll.costs).toEqual([]);
+  });
+
+  it("finds the roll by the name on the button, however it was typed", async () => {
+    for (const said of ["Damage", "damage", "DAMAGE", " damage "]) {
+      const s = waitingWeapon();
+      const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: said, die: "6", count: "", bonus: "", costs: [], note: "" }));
+      const turn = run(s); await serve(); await turn;
+      expect(s.__actions[0].options.roll.die, said).toBe("6");
+    }
+  });
+
+  it("says which rolls there are when the one named isn't one of them", async () => {
+    const s = waitingWeapon();
+    const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Smite", die: "6", count: "", bonus: "", costs: [], note: "" }));
+    const turn = run(s); const out = (await serve(), await turn);
+    expect(out.reply).toMatch(/no roll called "Smite"/);
+    expect(out.reply).toMatch(/it has: Damage/);
+  });
+
+  it("refuses to touch a sheet that is already in play", async () => {
+    // The same line as revise. Tune it, then hand it over.
+    const s = waitingWeapon();
+    s.notes.set("w1", { ...s.notes.get("w1"), folder: "Gear/Weapons" });
+    const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "6", count: "", bonus: "", costs: [], note: "" }));
+    const turn = run(s); const out = (await serve(), await turn);
+    expect(s.putAction).not.toHaveBeenCalled();
+    expect(out.reply).toMatch(/isn't waiting for review/);
+  });
+
+  it("refuses nonsense rather than writing it onto the roll", async () => {
+    for (const bad of [{ die: "d6" }, { die: "0" }, { die: "-4" }, { die: "1e9" }, { count: "lots" }, { count: "0" }, { bonus: "strength * 2" }, { bonus: "@owner.might" }]) {
+      const s = waitingWeapon();
+      const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "", count: "", bonus: "", costs: [], note: "", ...bad }));
+      const turn = run(s); await serve(); await turn;
+      expect(s.putAction, JSON.stringify(bad)).not.toHaveBeenCalled();
+    }
+  });
+
+  it("takes a bonus that is a value on that sheet", async () => {
+    const s = waitingWeapon();
+    const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "", count: "", bonus: "damage_bonus", costs: [], note: "" }));
+    const turn = run(s); await serve(); await turn;
+    expect(s.__actions[0].options.roll.bonus).toBe("damage_bonus");
+  });
+
+  it("refuses a bonus naming a value that sheet hasn't got", async () => {
+    const s = waitingWeapon();
+    const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "", count: "", bonus: "nonexistent", costs: [], note: "" }));
+    const turn = run(s); const out = (await serve(), await turn);
+    expect(s.putAction).not.toHaveBeenCalled();
+    expect(out.reply).toMatch(/isn't a number, or a value/);
+  });
+
+  it("says so rather than silently doing nothing when nothing was named", async () => {
+    const s = waitingWeapon();
+    const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "", count: "", bonus: "", note: "" }));
+    const turn = run(s); const out = (await serve(), await turn);
+    expect(out.reply).toMatch(/Nothing was said to change/);
+  });
+
+  it("tunes before it gives, so the sheet is right when it is handed over", async () => {
+    // Giving approves it, and an approved sheet's rolls are out of reach. The
+    // order inside one answer is what makes "make it, make it a d6, give it"
+    // work as one turn.
+    const s = waitingWeapon();
+    s.notes.set("c1", { id: "c1", name: "Andrew", type: "character", isTemplate: false, folder: null });
+    const { serve } = pcThatSays({
+      reply: "done", make: [], change: [],
+      tune: [{ sheet: "Dagger", roll: "Damage", die: "6", count: "", bonus: "", costs: [], note: "" }],
+      give: [{ sheet: "Dagger", to: "Andrew", qty: "1", note: "" }],
+    });
+    const turn = runPcTurn({
+      smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "a d6 dagger for andrew",
+      act: { viewer: { userId: "u1", isGM: true } as any, host: {} as any },
+    });
+    await serve(); await turn;
+    expect(s.__actions[0].options.roll.die).toBe("6");
+    expect(s.__attached).toEqual([{ hostNoteId: "c1", noteId: "w1", qty: 1 }]);
+    expect(s.notes.get("w1").folder).toBe(approvedFolderFor("item"));
   });
 });

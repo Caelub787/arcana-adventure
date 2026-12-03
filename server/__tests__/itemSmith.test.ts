@@ -152,8 +152,8 @@ describe("turning what the model wrote into what the field wants", () => {
 // --------------------------------------------------------------------------- the tools
 
 describe("the tools the smith is given", () => {
-  it("offers making, giving and changing, and nothing else", () => {
-    expect(SMITH_TOOLS.map((t) => t.name).sort()).toEqual(["draft", "give", "revise"]);
+  it("offers exactly these, and nothing else", () => {
+    expect(SMITH_TOOLS.map((t) => t.name).sort()).toEqual(["draft", "give", "picture", "revise", "tune"]);
   });
 
   it("holds to a strict schema, so the arguments are always the right shape", () => {

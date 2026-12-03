@@ -49,7 +49,17 @@ Every sheet has a TYPE. The ones you make are:
   recipe      something brewed at a cauldron
   rune_recipe a rune that is drawn
   blueprint   something forged
-  ability     a thing a character can do
+  ability     a named art. On its own it is only a title: what it DOES lives
+              in the aspects hanging off it.
+  aspect      one thing an ability lets you do — a roll, a cost, a range.
+              An ability with no aspects does nothing, so if you are asked
+              for an ability, make its aspects too and give them to it.
+  weapon_type a kind of weapon (Spear, Dagger, Shortbow): how it reaches and
+              how many hands it takes. A weapon picks its type from these, so
+              a new kind of weapon needs one of these made first.
+  skill       a rollable skill
+  species     a kind of creature, and the traits every one of them has
+  trait       something a species or a character has
 
 Each type has TEMPLATES. A template is a blank of its kind — "Weapon",
 "Consumable", "Rune". You never make a sheet from nothing: you pick a
@@ -118,6 +128,33 @@ inside Weapons. Nothing else stores it. Everything you make goes into a
 pending folder for review first — you do not choose that part, it is done for
 you.
 
+## Rolls
+
+A roll — a weapon's Damage, an aspect's Use — is not a value on the sheet. It
+is its own thing, with a die, how many of them, a flat bonus and what it
+costs to use. So the damage die of a weapon and the energy cost of an ability
+aspect CANNOT be set by setting a value: nothing you write into "values" will
+reach them. Change the roll itself instead.
+
+Two things follow from that:
+
+- A sheet made from a template rolls whatever that template rolls until you
+  change it. Two weapons from the same template have the same die. If the GM
+  asks for a spear at 1d8 and a dagger at 1d6, the dagger needs its roll
+  changed or it will quietly be a d8.
+- Change rolls while the sheet is still waiting for review. Handing it to
+  somebody approves it, and after that its rolls are out of reach.
+
+## Pictures
+
+The GM has a library of pictures, sorted into folders. Every one of them has
+been looked at and described in a sentence, because the filenames are not
+reliable — a perfectly good picture of a spear can be called IMG_2831.png.
+
+So ask for a picture by what it should be OF, in plain words, and never by a
+filename. "A steel spear with a wooden shaft" finds the picture. "spear.png"
+is a guess about a name you have never seen.
+
 ## Putting a sheet onto another sheet
 
 A character sheet holds other sheets in lists: Inventory holds items,
@@ -178,7 +215,24 @@ const fieldsOf = (store: ScopeStore, id: string): AgField[] =>
   Array.from(store.fieldsByNote.get(id)?.values() ?? []).sort((a, b) => a.key.localeCompare(b.key));
 
 /** The types the smith is allowed to make. Characters and the Table are not its business. */
-export const SMITH_TYPES = ["item", "recipe", "rune_recipe", "blueprint", "ability"] as const;
+/**
+ * The kinds of sheet the smith may build from.
+ *
+ * Everything a GM would reasonably ask it to make. The list started at the
+ * things in a bag and grew the first time somebody asked for an ability with
+ * aspects hanging off it and got back an ability with nothing on it: an
+ * ability without aspects is a title, and a weapon without a weapon type
+ * cannot have proficiencies written against it.
+ *
+ * Deliberately not here: `character`, `npc` and `beast`. Those are the sheets
+ * everything else hangs from, with owners and tokens and a place in the
+ * fight, and making one is not a thing to do from a sentence.
+ */
+export const SMITH_TYPES = [
+  "item", "recipe", "rune_recipe", "blueprint",
+  "ability", "aspect",
+  "weapon_type", "skill", "species", "trait",
+] as const;
 
 function templateOf(store: ScopeStore, n: AgNote): KnownTemplate {
   return {

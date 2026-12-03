@@ -308,6 +308,16 @@ async function ensureKnowledgeSystemSchema() {
     // Which brain the smith uses: the owner's own computer, or the API. One
     // row per owner rather than per campaign, because it is a fact about
     // where the owner is sitting, not about the campaign.
+    // What each picture in the image library shows, written down once after
+    // looking at it. The filenames are not reliable, so this is the only way
+    // to find a picture by what is in it. See server/imageIndex.
+    `CREATE TABLE IF NOT EXISTS ag_image_index (
+       file_id text PRIMARY KEY,
+       name text NOT NULL DEFAULT '',
+       folder text NOT NULL DEFAULT '',
+       caption text NOT NULL DEFAULT '',
+       indexed_at timestamp NOT NULL DEFAULT now()
+     )`,
     `CREATE TABLE IF NOT EXISTS item_smith_prefs (
        owner_email text PRIMARY KEY,
        prefer text NOT NULL DEFAULT 'pc',

@@ -34,6 +34,7 @@ import * as smithChat from "./itemSmithChat";
 import * as smithBudget from "./itemSmithBudget";
 import * as smithPc from "./itemSmithPc";
 import * as agentFiles from "./itemSmithAgentFiles";
+import * as imageIndex from "./imageIndex";
 import { agHost } from "./agnostic/realtime";
 import * as agSnap from "./agnostic/snapshot";
 import { canViewNote as canViewAgNote, canSeeAction as canSeeAgAction } from "@shared/agnostic/acl";
@@ -18080,6 +18081,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error("Item smith: couldn't hand over the agent:", e?.message || e);
       res.status(500).json({ error: "Couldn't build that download" });
     }
+  });
+
+  /**
+   * The image library: how much of it has been looked at, and looking at the
+   * rest.
+   *
+   * Owner-only, like everything else about the smith. Captioning spends
+   * against the same monthly budget as a conversation, which is why it says
+   * how much is left to do before anybody starts it.
+   */
+  app.get("/api/ca/item-smith/images", requireAuth, async (req, res) => {
+    if (!(await smithOwner(req))) return res.status(404).json({ error: "Not found" });
+    res.json(imageIndex.indexState());
+  });
+
+  app.post("/api/ca/item-smith/images/index", requireAuth, async (req, res) => {
+    const smith = await smithOwner(req);
+    if (!smith) return res.status(404).json({ error: "Not found" });
+    if (!imageIndex.libraryReady()) return res.status(400).json({ error: "The image library isn't set up on this server." });
+    // Looking at a picture needs a model that can see one, and that is the
+    // API. The owner's own computer answers in text.
+    if (!smith.api) return res.status(400).json({ error: "Looking at pictures needs an API key set up on the server." });
+    // Started, not awaited: it takes as long as the library is big, and the
+    // panel watches how far along it is.
+    void imageIndex.indexLibrary(smith.api);
+    res.json(imageIndex.indexState());
   });
 
   /** Which brain to use. The owner's own switch, so it is the same in every campaign. */
