@@ -467,7 +467,7 @@ const MobileFloatingPanel = React.memo(function MobileFloatingPanel({
       </div>
 
       <div
-        className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain"
         data-panel-content
         style={{ WebkitOverflowScrolling: 'touch' } as React.CSSProperties}
       >
@@ -1087,7 +1087,15 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
 
       <div
         ref={contentElRef}
-        className="flex-1 overflow-y-auto overflow-x-hidden"
+        /* min-h-0 is load-bearing: a flex child defaults to min-height:auto,
+           which refuses to shrink below its content. Without it this box grew
+           past the panel's fixed height instead of scrolling, the panel's own
+           overflow-hidden chopped the overflow off, and its overflow-y-auto
+           never fired because the box was never actually constrained. You got
+           a panel with the bottom of its content missing and no scrollbar to
+           go and find it — until a window resize forced a fresh layout and it
+           briefly came right. */
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
         data-panel-content
         style={{ display: isMinimized ? 'none' : '' }}
       >

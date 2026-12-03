@@ -14,7 +14,7 @@ import { v3WeaponBaseAttackEnergy, v3LevelDiceNotation } from "@shared/v3weapons
 import { evaluateV3ElementEligibility } from "@shared/v3spells";
 import { isWoundSystem, woundSystemRules, type WoundShape, type WoundEffectShape } from "@shared/systemRules";
 import { caUsableEnergy, caAbilityRollLabel, caAuraOf, caPhysiqueState, caPhysiqueStatEffectTotal, caItemStatEffectTotal, makeCAPhysiqueEffect, normalizeCAPhysiqueEffects, CA_STARTING_ENERGY, CA_STARTING_PHYSIQUE, caAttributeBounds, caSkillBounds, caEffectiveSwimSpeed, caEffectiveEnergyType, caRankForEnergyPool, normalizeCAWounds, normalizeCAConsumableWoundOptions, caConsumableWoundOptionLabel, CA_WOUND_SEVERITY_LABELS, CA_WOUND_SEVERITY_RANK, caMaxHp, caMaxFocus, CA_WOUND_LOCATIONS, CA_WOUND_LOCATION_LABELS, CA_WOUND_LOCATION_FOCUS_COST, CA_WOUND_SEVERITY_MARGIN, type CAWoundLocation, type CAWoundSeverity, CA_ITEM_TYPES, CA_ITEM_TYPE_LABELS, caNormalizeItemType } from "@shared/ca";
-import { systemLabel, isSwampySystem } from "@shared/systems";
+import { systemLabel, isSwampySystem, isAgnosticSystem } from "@shared/systems";
 import { SwampyOverviewTab, SwampyTraitsTab, SwampyDrawingTab } from "./SwampyPanels";
 import { castV3WeaponBaseAttack, castV3Technique, type V3WeaponCastCharacter } from "@/lib/v3weaponcast";
 import { resolveLiveOwnedItemId, dedupeLibraryTemplates } from "@/lib/itemResolve";
@@ -13814,7 +13814,7 @@ const CampaignMenuInner = function CampaignMenu({ campaignId, role, inviteCode, 
                 <RefreshCw className="h-3.5 w-3.5 mr-2" /> Restart Full Tutorial
               </Button>
               <div className="space-y-1.5 pt-1">
-                {TUTORIAL_SECTION_META.filter((s) => !s.caOnly || tutorialHasCASection).map((section) => {
+                {TUTORIAL_SECTION_META.filter((s) => (!s.caOnly || tutorialHasCASection) && !(s.notAgnostic && isAgnosticSystem(system as any))).map((section) => {
                   const done = tutorialCompletedSections.includes(section.id);
                   return (
                     <div

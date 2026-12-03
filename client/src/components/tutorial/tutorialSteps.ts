@@ -13,6 +13,8 @@ import type { TutorialSection } from "./tutorialTypes";
 export interface TutorialContext {
   isMobile: boolean;
   isCA: boolean;
+  /** Agnostic systems have no My Library, so that section is skipped there. */
+  isAgnostic: boolean;
   isGm: boolean;
   /** Opens the demo character's sheet, optionally to a given CA tab (switches tabs if it's already open). If the viewer has no character of their own, this creates a throwaway one first (and the caller deletes it again once the section is done) - so it may take a moment the first time. */
   openDemoCharacterSheet: (tab?: string) => void | Promise<void>;
@@ -44,13 +46,13 @@ export interface TutorialContext {
  * buildXSection function below - there's no single source of truth for the
  * label text itself, just for which sections exist and in what order.
  */
-export const TUTORIAL_SECTION_META: { id: string; label: string; caOnly?: boolean }[] = [
+export const TUTORIAL_SECTION_META: { id: string; label: string; caOnly?: boolean; notAgnostic?: boolean }[] = [
   { id: "getting-around", label: "Getting Around" },
   { id: "side-toolbar", label: "Side Toolbar" },
   { id: "player-tracker", label: "Player Tracker" },
   { id: "side-panel", label: "Side Panel" },
   { id: "workspace-notes", label: "Workspace & Notes" },
-  { id: "my-library", label: "My Library" },
+  { id: "my-library", label: "My Library", notAgnostic: true },
   { id: "ca-character-sheet", label: "Character Sheet", caOnly: true },
 ];
 
@@ -529,7 +531,10 @@ function buildWorkspaceNotesSection(ctx: TutorialContext): TutorialSection {
   };
 }
 
-function buildMyLibrarySection(): TutorialSection {
+function buildMyLibrarySection(ctx: TutorialContext): TutorialSection | null {
+  // No My Library button on an Agnostic campaign's toolbar, so nothing for
+  // this step to point at.
+  if (ctx.isAgnostic) return null;
   return {
     id: "my-library",
     label: "My Library",
@@ -555,7 +560,7 @@ export function buildTutorialSections(ctx: TutorialContext): TutorialSection[] {
     buildPlayerTrackerSection(ctx),
     buildSidePanelSection(ctx),
     buildWorkspaceNotesSection(ctx),
-    buildMyLibrarySection(),
+    buildMyLibrarySection(ctx),
     // Character Sheet runs last - it's the deepest, most-detailed section,
     // and ending the whole tour by handing the player back to their own
     // sheet reads better than cutting away to My Library right after it.

@@ -7,7 +7,7 @@
  * filename is three places to miss when the picture changes, and the picture
  * changing is the only thing this is for.
  */
-export const DEFAULT_BATTLEMAP = "/attached_assets/default_battlemap.webp";
+export const DEFAULT_BATTLEMAP = "/attached_assets/market_battlemap.webp";
 
 /**
  * Pictures that have been the default before now.
@@ -18,6 +18,7 @@ export const DEFAULT_BATTLEMAP = "/attached_assets/default_battlemap.webp";
  */
 export const PAST_DEFAULT_BATTLEMAPS: readonly string[] = [
   "/attached_assets/default_battlemap.webp",
+  "/attached_assets/market_battlemap.webp",
 ];
 
 /** Is this scene still on whatever the default happened to be when it was made? */

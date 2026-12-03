@@ -8243,6 +8243,7 @@ export default function Campaign() {
   const buildTutorialContext = (): TutorialContext => ({
     isMobile,
     isCA,
+    isAgnostic,
     isGm: role === 'gm',
     openDemoCharacterSheet: async (tab?: string) => {
       const char = await ensureTutorialDemoCharacter();
@@ -11569,7 +11570,11 @@ export default function Campaign() {
             </Tooltip>
           </TooltipProvider>
 
-          {!spectatorMode && (
+          {/* My Library has no place in an Agnostic system: everything it
+              offered lives in the notes browser there instead. It stayed on
+              the toolbar long after the page itself was taken out, which made
+              it a button that went somewhere nobody wanted to be. */}
+          {!spectatorMode && !isAgnostic && (
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
