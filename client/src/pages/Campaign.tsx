@@ -11605,6 +11605,32 @@ export default function Campaign() {
             </Tooltip>
           </TooltipProvider>
 
+          {/* Soundscape. It had a tab of its own at the top of the table,
+              which the calendar wanted; then it was buried in Scene Settings,
+              which only the GM can open and nobody would think to look in for
+              music. Taking the slot My Library gave up puts it where the
+              other panels are, for everyone. */}
+          {!spectatorMode && (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setSoundscapeOpen(v => !v)}
+                    className={`chrome-frame chrome-btn h-10 w-10 rounded-lg bg-stone-900/70 hover:bg-stone-800/90 border backdrop-blur-sm shadow-lg pointer-events-auto ${soundscapeOpen ? 'border-amber-500 text-amber-400' : 'border-stone-600/60 hover:border-amber-500/60 text-white/80 hover:text-white'}`}
+                    data-testid="button-panel-soundscape"
+                  >
+                    <Music className="h-5 w-5" style={{ filter: 'drop-shadow(0 0 2px black) drop-shadow(0 0 2px black) drop-shadow(0 0 1px black)' }} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="bottom" className="bg-stone-800 border-stone-700 text-stone-200">
+                  <p>Soundscape</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
+
           {/* My Library has no place in an Agnostic system: everything it
               offered lives in the notes browser there instead. It stayed on
               the toolbar long after the page itself was taken out, which made
@@ -14609,22 +14635,7 @@ export default function Campaign() {
                     <span className="flex-1">Keyboard shortcuts</span>
                     <span className="text-[11px] text-stone-500">{keybindsShortcut || 'Edit'}</span>
                   </button>
-                  {/* The GM reaches the mixer from Scene Settings, with the
-                      rest of what a scene is made of. Everyone else needs it
-                      for their own volume, and Settings is where they already
-                      come to turn things down. */}
-                  {!spectatorMode && (
-                    <button
-                      type="button"
-                      onClick={() => setSoundscapeOpen(v => !v)}
-                      className="w-full mb-3 flex items-center gap-2 rounded-lg border border-stone-700 bg-stone-900/70 px-3 py-2 text-left text-sm text-stone-200 hover:border-amber-500/60 hover:bg-stone-800"
-                      data-testid="button-open-soundscape"
-                    >
-                      <Music className="h-4 w-4 text-amber-400" />
-                      <span className="flex-1">Soundscape</span>
-                      <span className="text-[11px] text-stone-500">{role === 'gm' ? 'Mixer' : 'Volume'}</span>
-                    </button>
-                  )}
+
                   <CampaignMenu 
                     campaignId={effectiveCampaignId}
                     role={role} 
@@ -14910,15 +14921,6 @@ export default function Campaign() {
                           >
                             <Layers className="h-3.5 w-3.5 mr-1.5" />
                             {fogToolActive ? 'Exit Fog Tool' : 'Open Fog Tool'}
-                          </Button>
-                          <Button
-                            variant="outline"
-                            onClick={() => setSoundscapeOpen(v => !v)}
-                            className={`w-full h-8 text-xs ${soundscapeOpen ? 'bg-amber-900/30 border-amber-600 text-amber-300' : 'bg-stone-800 border-stone-700 text-stone-200 hover:bg-stone-700'}`}
-                            data-testid="button-scene-soundscape"
-                          >
-                            <Music className="h-3.5 w-3.5 mr-1.5" />
-                            {soundscapeOpen ? 'Close Soundscape' : 'Soundscape'}
                           </Button>
                         </>}
                       />

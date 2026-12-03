@@ -38,3 +38,44 @@ describe("the My Library part of the tutorial", () => {
     expect(tutorial).toMatch(/id: "my-library", label: "My Library", notAgnostic: true/);
   });
 });
+
+/**
+ * The Soundscape took the slot My Library gave up.
+ *
+ * It has now lived in three places in two days: a tab of its own at the top
+ * of the table (which the calendar wanted), then Scene Settings (which only
+ * the GM can open, and nobody looks in a scene panel for music), and now the
+ * toolbar with the other panels. The thing worth pinning is that it is in
+ * ONE of them, because the tempting fix each time was to add a door rather
+ * than move one.
+ */
+describe("the Soundscape button", () => {
+  it("is on the toolbar with the other panels", () => {
+    expect(campaign).toContain('data-testid="button-panel-soundscape"');
+  });
+
+  it("has exactly one door", () => {
+    expect((campaign.match(/setSoundscapeOpen\(v => !v\)/g) ?? []).length).toBe(1);
+    expect(campaign).not.toContain('data-testid="button-open-soundscape"');
+    expect(campaign).not.toContain('data-testid="button-scene-soundscape"');
+  });
+
+  it("is there for players too, not just the GM", () => {
+    // The GM wants the mixer; everyone else wants their own volume, and
+    // Scene Settings is GM-only, which is what made that a bad home for it.
+    const at = campaign.indexOf('data-testid="button-panel-soundscape"');
+    expect(at).toBeGreaterThan(0);
+    const guard = campaign.slice(Math.max(0, at - 1200), at);
+    expect(guard).toContain("{!spectatorMode && (");
+    expect(guard).not.toContain("role === 'gm'");
+  });
+
+  it("is no longer a tab floating over the table", () => {
+    const soundscape = readFileSync(
+      new URL("../components/game/SoundscapePanel.tsx", import.meta.url), "utf8");
+    expect(soundscape).not.toContain('data-testid="button-soundscape-tab"');
+    // The one thing that still interrupts: a browser plays nothing until
+    // somebody touches the page, and silence needs explaining.
+    expect(soundscape).toContain('data-testid="button-soundscape-unlock"');
+  });
+});
