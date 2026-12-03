@@ -1,0 +1,363 @@
+/**
+ * Running the smith on the owner's own computer.
+ *
+ * Three things here are worth pinning down, because getting any of them wrong
+ * is either a security hole or a spinner that never stops:
+ *
+ *   Which brain answers. The owner asked for the computer whenever the
+ *   computer is on, from any device, with the API as the stand-in. A
+ *   preference that could strand a question is worse than no preference.
+ *
+ *   That a silent computer is a failure, not a wait. Every way the computer
+ *   can let the server down has to end in a rejection, because a rejection is
+ *   what lets the app fall back to the API.
+ *
+ *   That the secret is compared properly and buys nothing but a job.
+ */
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import * as pc from "../itemSmithPc";
+import { readFileSync } from "fs";
+
+const SECRET = "a-secret-long-enough-to-be-real";
+
+beforeEach(() => {
+  pc.clearQueue();
+  pc.forgetPc();
+  delete process.env.ITEM_SMITH_AGENT_SECRET;
+});
+afterEach(() => { pc.clearQueue(); delete process.env.ITEM_SMITH_AGENT_SECRET; });
+
+// --------------------------------------------------------------------------- the secret
+
+describe("proving the computer is the owner's", () => {
+  it("is switched off entirely when nobody set a secret", () => {
+    expect(pc.agentSecret()).toBe(null);
+    expect(pc.isAgent("")).toBe(false);
+    expect(pc.isAgent("anything")).toBe(false);
+  });
+
+  it("refuses a short secret, because a short one reads as configured and isn't", () => {
+    process.env.ITEM_SMITH_AGENT_SECRET = "hunter2";
+    expect(pc.agentSecret()).toBe(null);
+    expect(pc.isAgent("hunter2")).toBe(false);
+  });
+
+  it("accepts the secret and nothing else", () => {
+    process.env.ITEM_SMITH_AGENT_SECRET = SECRET;
+    expect(pc.isAgent(SECRET)).toBe(true);
+    for (const wrong of ["", " ", SECRET + "x", SECRET.slice(0, -1), SECRET.toUpperCase(), null, undefined]) {
+      expect(pc.isAgent(wrong as any)).toBe(false);
+    }
+  });
+
+  it("doesn't trip over a prefix of the right length", () => {
+    // A padded compare that ignored length would call this a match.
+    process.env.ITEM_SMITH_AGENT_SECRET = SECRET;
+    expect(pc.isAgent(SECRET + "\0")).toBe(false);
+  });
+});
+
+// --------------------------------------------------------------------------- awake or not
+
+describe("knowing whether the computer is there", () => {
+  it("is not there until it says something", () => {
+    expect(pc.pcAwake()).toBe(false);
+    expect(pc.pcState().secondsSince).toBe(null);
+  });
+
+  it("is there the moment it speaks", () => {
+    pc.seen("1.0");
+    expect(pc.pcAwake()).toBe(true);
+    expect(pc.pcState().version).toBe("1.0");
+  });
+
+  it("is gone again once it has been quiet long enough", () => {
+    pc.seen();
+    const later = Date.now() + pc.AWAKE_MS + 1;
+    expect(pc.pcAwake(later)).toBe(false);
+  });
+
+  it("rides out a slow network inside the window", () => {
+    pc.seen();
+    expect(pc.pcAwake(Date.now() + pc.AWAKE_MS - 1000)).toBe(true);
+  });
+});
+
+// --------------------------------------------------------------------------- which brain
+
+describe("choosing which brain answers", () => {
+  it("uses the computer whenever the computer is on", () => {
+    // The point of the whole feature, and it must not depend on which device
+    // the owner happens to be holding — the browser never talks to the
+    // computer, so there is nothing device-specific to get wrong.
+    expect(pc.chooseBrain("pc", true, true)).toBe("pc");
+    expect(pc.chooseBrain("pc", true, false)).toBe("pc");
+  });
+
+  it("falls through to the API when the computer is off", () => {
+    expect(pc.chooseBrain("pc", false, true)).toBe("api");
+  });
+
+  it("uses the computer even when the API is preferred, if there is no key", () => {
+    // A preference must never be able to strand a question.
+    expect(pc.chooseBrain("api", true, false)).toBe("pc");
+  });
+
+  it("honours a deliberate switch to the API", () => {
+    expect(pc.chooseBrain("api", true, true)).toBe("api");
+  });
+
+  it("says there is nowhere to think when there is nowhere to think", () => {
+    expect(pc.chooseBrain("pc", false, false)).toBe(null);
+    expect(pc.chooseBrain("api", false, false)).toBe(null);
+  });
+
+  it("prefers the computer by default", () => {
+    // "pc" is what an unset preference reads as, so this is the shipped rule.
+    expect(pc.chooseBrain("pc", true, true)).toBe("pc");
+  });
+});
+
+// --------------------------------------------------------------------------- the queue
+
+describe("handing work to the computer and getting it back", () => {
+  const ask = { system: "how the app works", ask: "make me a sword" };
+  const answer = { reply: "done", make: [], change: [] };
+
+  it("hands over the question and resolves with the answer", async () => {
+    const turn = pc.ask(ask);
+    const job = pc.claim()!;
+    expect(job.system).toBe("how the app works");
+    expect(job.ask).toBe("make me a sword");
+    pc.finish(job.id, answer);
+    await expect(turn).resolves.toEqual(answer);
+  });
+
+  it("gives nothing out when there is nothing to do", () => {
+    expect(pc.claim()).toBe(null);
+  });
+
+  it("hands jobs out oldest first", async () => {
+    const a = pc.ask({ system: "s", ask: "first" });
+    const b = pc.ask({ system: "s", ask: "second" });
+    expect(pc.claim()!.ask).toBe("first");
+    expect(pc.claim()!.ask).toBe("second");
+    a.catch(() => {}); b.catch(() => {});
+  });
+
+  it("hands one job to one computer only", async () => {
+    const turn = pc.ask(ask);
+    const first = pc.claim();
+    expect(first).toBeTruthy();
+    expect(pc.claim()).toBe(null);
+    pc.finish(first!.id, answer);
+    await turn;
+  });
+
+  it("gives up when nobody picks it up, so the app can use the API instead", async () => {
+    // A heartbeat says the computer was there a moment ago. This is what
+    // happens when it was there and then wasn't.
+    const turn = pc.ask(ask, 10, 1000);
+    await expect(turn).rejects.toThrow(/didn't pick that up/);
+  });
+
+  it("gives up when it is picked up and then goes quiet", async () => {
+    const turn = pc.ask(ask, 1000, 10);
+    pc.claim();
+    await expect(turn).rejects.toThrow(/took too long/);
+  });
+
+  it("buys the longer window by picking the job up", async () => {
+    // Claiming has to re-arm the clock, or a job that takes thirty seconds
+    // dies at the twenty-second claim deadline.
+    const turn = pc.ask(ask, 30, 400);
+    await new Promise((r) => setTimeout(r, 10));
+    const job = pc.claim()!;
+    await new Promise((r) => setTimeout(r, 60));
+    expect(pc.finish(job.id, answer)).toBe(true);
+    await expect(turn).resolves.toEqual(answer);
+  });
+
+  it("rejects when the computer says it couldn't", async () => {
+    const turn = pc.ask(ask);
+    const job = pc.claim()!;
+    pc.fail(job.id, "claude isn't logged in");
+    await expect(turn).rejects.toThrow(/isn't logged in/);
+  });
+
+  it("ignores an answer to a job that already timed out", async () => {
+    const turn = pc.ask(ask, 10, 10);
+    await expect(turn).rejects.toThrow();
+    expect(pc.finish("whatever", answer)).toBe(false);
+    expect(pc.fail("whatever", "late")).toBe(false);
+  });
+
+  it("counts a claim and an answer as the computer being awake", () => {
+    pc.forgetPc();
+    pc.claim();
+    expect(pc.pcAwake()).toBe(true);
+  });
+
+  it("reaches a waiting computer the instant a job is made", async () => {
+    // The computer holds its request open; a job must wake it rather than
+    // wait for its next poll.
+    const asking = pc.claimWaiting(2000);
+    await new Promise((r) => setTimeout(r, 10));
+    const turn = pc.ask(ask);
+    const job = await asking;
+    expect(job?.ask).toBe("make me a sword");
+    pc.finish(job!.id, answer);
+    await turn;
+  });
+
+  it("lets a waiting computer go when there is still nothing to do", async () => {
+    expect(await pc.claimWaiting(20)).toBe(null);
+  });
+});
+
+// --------------------------------------------------------------------------- reading the answer
+
+describe("reading what the computer said", () => {
+  it("takes a well formed answer as it is", () => {
+    const out = pc.readAnswer({ reply: "here", make: [{ template: "Weapon", name: "Sword", values: [{ key: "w", value: "2" }], note: "n" }], change: [] });
+    expect(out!.reply).toBe("here");
+    expect(out!.make[0]).toEqual({ template: "Weapon", name: "Sword", values: [{ key: "w", value: "2" }], note: "n" });
+  });
+
+  it("digs the answer out of a fence and a preamble", () => {
+    const out = pc.readAnswer('Sure:\n```json\n{"reply":"ok","make":[],"change":[]}\n```');
+    expect(out!.reply).toBe("ok");
+  });
+
+  it("takes a question with nothing to build, because asking is a real answer", () => {
+    // Nothing forces the smith to build. A turn that just asks the GM
+    // something is the whole reason the conversation works.
+    const out = pc.readAnswer({ reply: "Which element?", make: [], change: [] });
+    expect(out).toEqual({ reply: "Which element?", make: [], change: [] });
+  });
+
+  it("refuses an answer that says nothing and does nothing", () => {
+    for (const empty of [{}, { reply: "" }, { reply: "", make: [], change: [] }, null, "", "no json", 7]) {
+      expect(pc.readAnswer(empty)).toBe(null);
+    }
+  });
+
+  it("drops a sheet with no template or no name rather than guessing", () => {
+    const out = pc.readAnswer({ reply: "r", make: [{ template: "", name: "X" }, { template: "Weapon", name: "" }, { template: "Weapon", name: "Ok" }] });
+    expect(out!.make.map((m) => m.name)).toEqual(["Ok"]);
+  });
+
+  it("drops a change with no id, which is the one thing it needs", () => {
+    const out = pc.readAnswer({ reply: "r", change: [{ name: "X" }, { id: "p1", name: "Y" }] });
+    expect(out!.change.map((c) => c.id)).toEqual(["p1"]);
+  });
+
+  it("turns everything into the string the field types expect", () => {
+    // The server coerces by the field's own declared type, so a number here
+    // must not arrive as a number and skip that.
+    const out = pc.readAnswer({ reply: "r", make: [{ template: "T", name: "N", values: [{ key: "a", value: 2 }, { key: "b", value: true }] }] });
+    expect(out!.make[0].values).toEqual([{ key: "a", value: "2" }, { key: "b", value: "true" }]);
+  });
+
+  it("throws away a value with no key, which has nowhere to go", () => {
+    const out = pc.readAnswer({ reply: "r", make: [{ template: "T", name: "N", values: [{ value: "2" }, { key: "a", value: "1" }] }] });
+    expect(out!.make[0].values).toEqual([{ key: "a", value: "1" }]);
+  });
+
+  it("survives junk where a list should be", () => {
+    // This is text from a process the server doesn't run, so nothing about
+    // its shape can be assumed.
+    const out = pc.readAnswer({ reply: "r", make: "not a list", change: 7 });
+    expect(out).toEqual({ reply: "r", make: [], change: [] });
+  });
+
+  it("caps how much one answer can ask for", () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ template: "T", name: `N${i}` }));
+    expect(pc.readAnswer({ reply: "r", make: many })!.make.length).toBe(25);
+  });
+
+  it("cuts a runaway reply down to size", () => {
+    const out = pc.readAnswer({ reply: "x".repeat(50_000), make: [] });
+    expect(out!.reply.length).toBe(8000);
+  });
+});
+
+// --------------------------------------------------------------------------- the json scanner
+
+describe("finding json in a block of text", () => {
+  it("ignores braces inside strings", () => {
+    expect(pc.jsonIn('{"a":"} {"}')).toEqual({ a: "} {" });
+  });
+
+  it("ignores an escaped quote", () => {
+    expect(pc.jsonIn('{"a":"say \\"hi\\""}')).toEqual({ a: 'say "hi"' });
+  });
+
+  it("takes the first complete object and stops", () => {
+    expect(pc.jsonIn('{"a":1} then {"b":2}')).toEqual({ a: 1 });
+  });
+
+  it("handles nesting", () => {
+    expect(pc.jsonIn('{"a":{"b":{"c":1}}}')).toEqual({ a: { b: { c: 1 } } });
+  });
+
+  it("gives up on an object that never closes", () => {
+    expect(pc.jsonIn('{"a":{"b":1}')).toBe(null);
+  });
+});
+
+// --------------------------------------------------------------------------- how it is wired
+
+describe("how the routes are wired", () => {
+  const source = readFileSync(new URL("../routes.ts", import.meta.url), "utf8");
+  // Just the two routes the computer uses, and the gate they share.
+  const agentRoutes = source.slice(source.indexOf("const agentOnly"), source.indexOf('app.post("/api/ca/item-smith/chat"'));
+
+  it("checks the secret on every route the computer uses, and nothing else", () => {
+    // Exactly two routes, both through the one gate. A third added without
+    // the gate would be an unauthenticated write.
+    const names = Array.from(source.matchAll(/app\.(get|post|put|delete)\("(\/api\/ca\/item-smith\/agent\/[^"]+)"/g));
+    expect(names.map((m) => m[2]).sort()).toEqual([
+      "/api/ca/item-smith/agent/answer",
+      "/api/ca/item-smith/agent/claim",
+    ]);
+    for (const m of names) {
+      const body = source.slice(source.indexOf(m[0]), source.indexOf(m[0]) + 400);
+      expect(body, `${m[2]} should go through agentOnly`).toContain("agentOnly(req, res)");
+    }
+  });
+
+  it("keeps the browser's own routes on the session, not the secret", () => {
+    // The secret is for the computer. A browser never has it and never needs
+    // it, so no session route may accept it as a way in.
+    for (const path of ["/api/ca/item-smith/status", "/api/ca/item-smith/chat", "/api/ca/item-smith/approve", "/api/ca/item-smith/prefer"]) {
+      const at = source.indexOf(`"${path}"`);
+      expect(at, `${path} should exist`).toBeGreaterThan(-1);
+      const line = source.slice(at, source.indexOf("\n", at));
+      expect(line, `${path} should require a session`).toContain("requireAuth");
+    }
+    expect(agentRoutes).not.toContain("requireAuth");
+    expect(agentRoutes).not.toContain("req.session");
+  });
+
+  it("answers an unknown secret with a flat not-found", () => {
+    // Never "wrong secret", which would confirm the route exists.
+    expect(agentRoutes).toMatch(/isAgent\(given\)\) \{ res\.status\(404\)/);
+  });
+
+  it("keeps the computer's polling out of the liveness net", () => {
+    // The claim route is held open for half a minute and comes back forever.
+    // Without this, every poll reads as a change nobody announced and sweeps
+    // every query in every open tab, around the clock.
+    expect(agentRoutes).toContain("markTold()");
+  });
+
+  it("never puts the secret in an answer", () => {
+    // agentSecret() is a yes-or-no in the status route and nothing more.
+    const smithRoutes = source.slice(source.indexOf('app.get("/api/ca/item-smith/status"'), source.indexOf('app.get("/api/google/auth-url"'));
+    for (const leak of smithRoutes.matchAll(/agentSecret\(\)/g)) {
+      const around = smithRoutes.slice(Math.max(0, (leak.index ?? 0) - 40), (leak.index ?? 0) + 20);
+      expect(around, "agentSecret() should only ever be asked as a boolean").toMatch(/!!smithPc\.agentSecret\(\)/);
+    }
+  });
+});

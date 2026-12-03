@@ -305,6 +305,14 @@ async function ensureKnowledgeSystemSchema() {
        created_at timestamp NOT NULL DEFAULT now()
      )`,
     `CREATE INDEX IF NOT EXISTS item_smith_spend_month_idx ON item_smith_spend (month)`,
+    // Which brain the smith uses: the owner's own computer, or the API. One
+    // row per owner rather than per campaign, because it is a fact about
+    // where the owner is sitting, not about the campaign.
+    `CREATE TABLE IF NOT EXISTS item_smith_prefs (
+       owner_email text PRIMARY KEY,
+       prefer text NOT NULL DEFAULT 'pc',
+       updated_at timestamp NOT NULL DEFAULT now()
+     )`,
     // The map document: layers, and every non-terrain thing on the map.
     `ALTER TABLE IF EXISTS maps ADD COLUMN IF NOT EXISTS style text NOT NULL DEFAULT 'blank'`,
     `ALTER TABLE IF EXISTS maps ADD COLUMN IF NOT EXISTS grid jsonb`,

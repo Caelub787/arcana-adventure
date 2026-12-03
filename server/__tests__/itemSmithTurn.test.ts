@@ -38,6 +38,8 @@ vi.mock("../itemSmithBudget", async (orig) => {
 
 import { runTurn, pendingOf, pendingFolderFor, approvedFolderFor, isPending, isSmithMade, approve } from "../itemSmithChat";
 import * as ledger from "../itemSmithBudget";
+import { runPcTurn } from "../itemSmithChat";
+import * as pc from "../itemSmithPc";
 
 function store() {
   const notes = new Map<string, any>([
@@ -66,7 +68,7 @@ function smithThatSays(...replies: any[]) {
     sent,
     smith: {
       ownerEmail: "owner@example.com",
-      client: {
+      api: {
         messages: {
           create: vi.fn(async (req: any) => {
             sent.push(req);
@@ -416,5 +418,183 @@ describe("where drafts are filed", () => {
     // sheet, and the smith's revise tool can no longer touch it.
     expect(isSmithMade({ folder: "Gear/Weapons" } as any)).toBe(false);
     expect(isSmithMade({ folder: null } as any)).toBe(false);
+  });
+});
+
+
+// --------------------------------------------------------------------------- the owner's computer
+
+/**
+ * The computer, stood in for.
+ *
+ * The real one is a `claude` process on the owner's machine; here it is a
+ * function that takes the question off the queue and answers it. What matters
+ * is everything around that: that the sheets land in the review folder the
+ * same way, and that every way the computer can let the server down ends in
+ * the API picking the question up rather than a spinner that never stops.
+ */
+function pcThatSays(answer: any, { pickUp = true } = {}) {
+  const asked: { system: string; ask: string }[] = [];
+  const serve = async () => {
+    for (let i = 0; i < 200; i++) {
+      const job = pc.claim();
+      if (job) {
+        asked.push({ system: job.system, ask: job.ask });
+        if (!pickUp) return;
+        if (answer instanceof Error) pc.fail(job.id, answer.message);
+        else pc.finish(job.id, answer);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 2));
+    }
+  };
+  return { asked, serve };
+}
+
+describe("thinking on the owner's computer", () => {
+  beforeEach(() => { pc.clearQueue(); pc.forgetPc(); });
+
+  it("makes the sheets the computer asked for, in the review folder", async () => {
+    const s = store();
+    const { asked, serve } = pcThatSays({
+      reply: "one sword, coming up",
+      make: [{ template: "Weapon", name: "Sword", values: [{ key: "damage_bonus", value: "3" }], note: "a sword" }],
+      change: [],
+    });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "a sword please" });
+    await serve();
+    const out = await turn;
+
+    expect(out.source).toBe("pc");
+    expect(out.reply).toContain("one sword");
+    expect(out.drafted.map((d) => d.name)).toEqual(["Sword"]);
+    // The same folder the API path uses. One rule, not two.
+    expect(pendingOf(s).map((n) => n.folder)).toEqual([pendingFolderFor("item")]);
+    expect(asked[0].system).toMatch(/The app you are working in/);
+    expect(asked[0].ask).toMatch(/a sword please/);
+  });
+
+  it("costs nothing, and doesn't write to the API ledger", async () => {
+    // The whole point of the feature. A turn on the computer must not show up
+    // in the month's API spend.
+    const { serve } = pcThatSays({ reply: "done", make: [], change: [] });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: store(), history: [], message: "hi" });
+    await serve();
+    const out = await turn;
+    expect(out.costMicro).toBe(0);
+    expect(ledger.record).not.toHaveBeenCalled();
+  });
+
+  it("tells the computer what is waiting, so it can change it rather than remake it", async () => {
+    const s = store();
+    s.notes.set("p1", { id: "p1", name: "Waiting Sword", type: "item", isTemplate: false, folder: pendingFolderFor("item") });
+    const { asked, serve } = pcThatSays({ reply: "ok", make: [], change: [] });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "make it heavier" });
+    await serve();
+    await turn;
+    expect(asked[0].ask).toContain("Waiting Sword");
+    expect(asked[0].ask).toContain("p1");
+  });
+
+  it("gives the computer the conversation so far", async () => {
+    const { asked, serve } = pcThatSays({ reply: "ok", make: [], change: [] });
+    const turn = runPcTurn({
+      smith: { ownerEmail: "o@e.com", api: null } as any, store: store(),
+      history: [{ role: "user", text: "make a bow" }, { role: "assistant", text: "which draw weight?" }],
+      message: "heavy",
+    });
+    await serve();
+    await turn;
+    expect(asked[0].ask).toContain("make a bow");
+    expect(asked[0].ask).toContain("which draw weight?");
+  });
+
+  it("only ever changes something already waiting for review", async () => {
+    // The same guard as the API path: a conversation must not be able to
+    // reach into the campaign proper and rewrite an approved sheet.
+    const s = store();
+    s.notes.set("live", { id: "live", name: "In Play", type: "item", isTemplate: false, folder: "Gear/Weapons" });
+    const { serve } = pcThatSays({ reply: "changed it", make: [], change: [{ id: "live", name: "Hacked", values: [], note: "" }] });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "rename it" });
+    await serve();
+    const out = await turn;
+    expect(s.notes.get("live").name).toBe("In Play");
+    expect(out.reply).toContain("Nothing waiting");
+  });
+});
+
+describe("falling back when the computer can't", () => {
+  beforeEach(() => { pc.clearQueue(); pc.forgetPc(); });
+
+  it("uses the computer when it is on, even with a key available", async () => {
+    const { smith, sent } = smithThatSays(text("from the api"));
+    const { serve } = pcThatSays({ reply: "from the computer", make: [], change: [] });
+    const turn = runTurn({ smith, store: store(), history: [], message: "hi", prefer: "pc", pcOn: true });
+    await serve();
+    const out = await turn;
+    expect(out.source).toBe("pc");
+    expect(sent.length).toBe(0);
+  });
+
+  it("uses the API when the computer is off", async () => {
+    const { smith, sent } = smithThatSays(text("from the api"));
+    const out = await runTurn({ smith, store: store(), history: [], message: "hi", prefer: "pc", pcOn: false });
+    expect(out.source).toBe("api");
+    expect(sent.length).toBe(1);
+  });
+
+  it("uses the API when the computer says it couldn't", async () => {
+    // Claude Code logged out, or killed mid-answer. The question has to
+    // still get answered.
+    const { smith, sent } = smithThatSays(text("from the api"));
+    const { serve } = pcThatSays(new Error("claude isn't logged in"));
+    const turn = runTurn({ smith, store: store(), history: [], message: "hi", prefer: "pc", pcOn: true });
+    await serve();
+    const out = await turn;
+    expect(out.source).toBe("api");
+    expect(out.fellBack).toContain("logged in");
+    expect(sent.length).toBe(1);
+  });
+
+  it("uses the API when the computer never picks the job up", async () => {
+    // The heartbeat said it was there; between then and now the lid shut.
+    // This is the case that would otherwise hang forever.
+    const restore = pc.useDeadlines(20, 1000);
+    try {
+      const { smith } = smithThatSays(text("from the api"));
+      const out = await runTurn({ smith, store: store(), history: [], message: "hi", prefer: "pc", pcOn: true });
+      expect(out.source).toBe("api");
+      expect(out.fellBack).toMatch(/didn't pick that up/);
+    } finally { restore(); }
+  });
+
+  it("says so plainly when there is nowhere to think at all", async () => {
+    const out = await runTurn({
+      smith: { ownerEmail: "o@e.com", api: null } as any, store: store(),
+      history: [], message: "hi", prefer: "pc", pcOn: false,
+    });
+    expect(out.drafted).toEqual([]);
+    expect(out.reply).toMatch(/isn't connected/);
+    expect(out.reply).toMatch(/no API key/);
+  });
+
+  it("doesn't pretend the API can help when the computer fails and there is no key", async () => {
+    const { serve } = pcThatSays(new Error("claude isn't installed"));
+    const turn = runTurn({
+      smith: { ownerEmail: "o@e.com", api: null } as any, store: store(),
+      history: [], message: "hi", prefer: "pc", pcOn: true,
+    });
+    await serve();
+    const out = await turn;
+    expect(out.reply).toContain("isn't installed");
+    expect(out.reply).toContain("no API key");
+  });
+
+  it("tells the GM the API budget doesn't apply to their own computer", async () => {
+    const spent = vi.mocked(ledger.budget);
+    spent.mockResolvedValueOnce({ usedMicro: 90_000_000, capMicro: 90_000_000, month: "2026-11", room: false });
+    const { smith } = smithThatSays(text("never reached"));
+    const out = await runTurn({ smith, store: store(), history: [], message: "hi", prefer: "api", pcOn: false });
+    expect(out.reply).toMatch(/your own computer doesn't touch this budget/);
   });
 });

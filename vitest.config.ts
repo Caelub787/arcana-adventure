@@ -29,6 +29,9 @@ export default defineConfig({
       "server/**/*.test.ts",
       "client/**/*.test.{ts,tsx}",
       "packages/**/*.test.ts",
+      // The loop that runs on the owner's own computer. Plain .mjs, because it
+      // is run by node there and not built by anything here.
+      "tools/**/*.test.mjs",
     ],
     testTimeout: 15000,
     hookTimeout: 15000,

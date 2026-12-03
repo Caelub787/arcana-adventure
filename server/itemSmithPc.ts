@@ -1,0 +1,373 @@
+/**
+ * Running the item smith on the owner's own computer instead of the API.
+ *
+ * The idea in one line: the machine that already pays for Claude Code does
+ * the thinking, and the API key is what happens when that machine is off.
+ *
+ * Which way round, and why it is this way round
+ * ---------------------------------------------
+ * The server cannot reach a computer sitting behind a home router, and it has
+ * no business trying: an inbound hole in somebody's house is a far worse
+ * thing to own than a few cents of tokens. So the computer asks the server
+ * for work rather than the server asking the computer for answers. It polls,
+ * it holds the connection open for a few seconds, and when a job appears it
+ * takes it, runs it through the `claude` command it is already logged into,
+ * and posts the answer back. Outbound only. Nothing to forward, nothing
+ * listening, nothing to leave open by mistake.
+ *
+ * That also settles the phone question without a second mechanism: the
+ * browser never talks to the computer at all. It asks the server, as it
+ * always did, and the server decides. So the laptop, the phone and a tab at
+ * somebody else's house all use the computer when the computer is awake.
+ *
+ * What the computer is trusted with
+ * ---------------------------------
+ * Almost nothing, deliberately. It is handed a block of text and asked what
+ * it thinks; it hands back text and a list of sheets to make. It never
+ * touches the database. Every sheet is still built by the server, from a
+ * template the server looked up, into the review folder the server chose, by
+ * the same code the API path uses. So the worst a confused — or tampered
+ * with — answer can do is make a wrong sheet in Waiting, which is exactly
+ * what the review folder is for.
+ *
+ * Who the computer is
+ * -------------------
+ * One shared secret, set in the server's environment and on the computer,
+ * and never sent to a browser. It authorises taking work off the queue and
+ * nothing else: there is no route it opens that reads a campaign, a user, or
+ * anything but the jobs the owner's own conversation put there. And since
+ * the only account that can start a conversation is the one named in
+ * ITEM_SMITH_OWNER_EMAIL, the queue only ever holds that account's work.
+ * Someone who stole the secret could read what the owner is asking the smith
+ * to build and answer it badly. They could not become the owner, read the
+ * campaign, or reach any other account.
+ */
+import { randomUUID, timingSafeEqual } from "node:crypto";
+
+/** The secret the computer proves itself with, or null when nobody set one up. */
+export function agentSecret(): string | null {
+  const raw = (process.env.ITEM_SMITH_AGENT_SECRET || "").trim();
+  // A short secret is worse than none, because it reads as configured.
+  return raw.length >= 24 ? raw : null;
+}
+
+/** Is this the secret? Compared in constant time, so a wrong guess tells you nothing. */
+export function isAgent(given: string | null | undefined): boolean {
+  const want = agentSecret();
+  if (!want || !given) return false;
+  const a = Buffer.from(String(given));
+  const b = Buffer.from(want);
+  // timingSafeEqual throws on a length mismatch, which would itself leak the
+  // length, so pad both sides to the same size first.
+  const n = Math.max(a.length, b.length);
+  const pa = Buffer.alloc(n), pb = Buffer.alloc(n);
+  a.copy(pa); b.copy(pb);
+  return timingSafeEqual(pa, pb) && a.length === b.length;
+}
+
+// --- is the computer awake? ------------------------------------------------------
+
+/**
+ * How long after its last word the computer is still considered awake.
+ *
+ * It polls every few seconds, so a gap this long means it has gone: the lid
+ * is shut, the power is out, the process was killed. Generous enough to ride
+ * out a slow network, short enough that a closed laptop doesn't make the
+ * next question hang.
+ */
+export const AWAKE_MS = 45_000;
+
+let lastSeen = 0;
+let lastVersion = "";
+
+/** The computer just spoke. */
+export function seen(version?: string): void {
+  lastSeen = Date.now();
+  if (version) lastVersion = String(version).slice(0, 80);
+}
+
+/** Is the owner's computer there right now? */
+export function pcAwake(now = Date.now()): boolean {
+  return lastSeen > 0 && now - lastSeen < AWAKE_MS;
+}
+
+export function pcState(now = Date.now()): { awake: boolean; secondsSince: number | null; version: string | null } {
+  return {
+    awake: pcAwake(now),
+    secondsSince: lastSeen ? Math.round((now - lastSeen) / 1000) : null,
+    version: lastVersion || null,
+  };
+}
+
+/** For tests. */
+export function forgetPc(): void { lastSeen = 0; lastVersion = ""; }
+
+// --- which brain answers ---------------------------------------------------------
+
+export type Brain = "pc" | "api";
+
+/**
+ * Where a question should go.
+ *
+ * The rule the owner asked for: the computer whenever the computer is on,
+ * from any device, and the API only as the stand-in. The preference exists to
+ * turn that round deliberately, not to be remembered — so "pc" with the
+ * computer asleep still falls through to the API rather than failing.
+ */
+export function chooseBrain(prefer: Brain, pcOn: boolean, hasApi: boolean): Brain | null {
+  const order: Brain[] = prefer === "api" ? ["api", "pc"] : ["pc", "api"];
+  for (const brain of order) {
+    if (brain === "pc" && pcOn) return "pc";
+    if (brain === "api" && hasApi) return "api";
+  }
+  return null;
+}
+
+// --- the queue -------------------------------------------------------------------
+
+/** What the computer is asked. Two halves so the big static part can be a file, not an argument. */
+export interface PcAsk {
+  /** Everything the smith knows: the app, then this campaign. Becomes the system prompt. */
+  system: string;
+  /** The conversation and what the GM just said. Becomes the prompt. */
+  ask: string;
+}
+
+/** What the computer hands back. The shapes match the API path's two tools exactly. */
+export interface PcAnswer {
+  reply: string;
+  make: { template: string; name: string; values: { key: string; value: string }[]; note: string }[];
+  change: { id: string; name: string; values: { key: string; value: string }[]; note: string }[];
+}
+
+interface Job {
+  id: string;
+  ask: PcAsk;
+  claimedAt: number | null;
+  settle(err: Error | null, answer?: PcAnswer): void;
+  /** Re-arms the clock: being picked up buys the longer window, being ignored does not. */
+  onClaim(): void;
+}
+
+/**
+ * How long a job waits to be picked up before the server gives up on the
+ * computer and uses the API instead.
+ *
+ * Short on purpose. The computer doesn't poll, it sits in claimWaiting with
+ * the request held open, so a job reaches a connected computer in the time of
+ * one network hop. Anything longer than that means it isn't listening: the
+ * heartbeat said it was there a moment ago and since then the lid shut. So
+ * this is a few seconds of benefit of the doubt, not a real wait — the person
+ * is sitting watching a text box, and the API is right there.
+ */
+export const CLAIM_MS = 8_000;
+/** How long the computer gets to think once it has taken a job. */
+export const ANSWER_MS = 240_000;
+
+let limits = { claimMs: CLAIM_MS, answerMs: ANSWER_MS };
+/** For tests, so a test of the giving-up path doesn't take eight seconds. */
+export function useDeadlines(claimMs: number, answerMs: number): () => void {
+  const was = limits;
+  limits = { claimMs, answerMs };
+  return () => { limits = was; };
+}
+
+const waiting: Job[] = [];
+const working = new Map<string, Job>();
+/** Computers sat waiting for something to do, so a job reaches one at once. */
+const idle = new Set<() => void>();
+const pokeIdle = () => { const all = Array.from(idle); idle.clear(); for (const f of all) f(); };
+
+/** For tests. */
+export function clearQueue(): void {
+  for (const j of waiting.concat(Array.from(working.values()))) j.settle(new Error("cleared"));
+  waiting.length = 0;
+  working.clear();
+  pokeIdle();
+}
+
+export const queueDepth = () => waiting.length + working.size;
+
+/**
+ * Put a question to the computer and wait for the answer.
+ *
+ * Rejects rather than hangs on every way this can go wrong — nobody picks it
+ * up, it picks it up and dies, it answers with nonsense — because a rejection
+ * is what lets the caller fall back to the API. A question that hangs is a
+ * question nobody answers.
+ */
+export function ask(a: PcAsk, claimMs = limits.claimMs, answerMs = limits.answerMs): Promise<PcAnswer> {
+  return new Promise<PcAnswer>((resolve, reject) => {
+    const id = randomUUID();
+    let timer: ReturnType<typeof setTimeout>;
+    let done = false;
+    const job: Job = {
+      id, ask: a, claimedAt: null,
+      onClaim() {
+        clearTimeout(timer);
+        timer = setTimeout(() => job.settle(new Error("Your computer took too long")), answerMs);
+      },
+      settle(err, answer) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        const at = waiting.indexOf(job);
+        if (at >= 0) waiting.splice(at, 1);
+        working.delete(id);
+        if (err) reject(err); else resolve(answer!);
+      },
+    };
+    timer = setTimeout(() => job.settle(new Error("Your computer didn't pick that up")), claimMs);
+    waiting.push(job);
+    pokeIdle();
+  });
+}
+
+/**
+ * The computer asks for work and waits a while rather than asking again in a
+ * second's time.
+ *
+ * Holding the request open costs the server nothing and saves the computer
+ * from polling in a tight loop, and it means a job reaches it the instant it
+ * is made instead of whenever the next poll happens to land. The wait itself
+ * is the heartbeat: a computer sat here asking is a computer that is awake.
+ */
+export async function claimWaiting(ms: number): Promise<ReturnType<typeof claim>> {
+  const now = claim();
+  if (now) return now;
+  await new Promise<void>((resolve) => {
+    let wake: () => void;
+    const timer = setTimeout(() => { idle.delete(wake); resolve(); }, Math.max(0, ms));
+    wake = () => { clearTimeout(timer); resolve(); };
+    idle.add(wake);
+  });
+  return claim();
+}
+
+/** The computer takes the oldest job, if there is one. */
+export function claim(): { id: string; system: string; ask: string } | null {
+  seen();
+  const job = waiting.shift();
+  if (!job) return null;
+  job.claimedAt = Date.now();
+  working.set(job.id, job);
+  job.onClaim();
+  return { id: job.id, system: job.ask.system, ask: job.ask.ask };
+}
+
+/** The computer has an answer. Unknown ids are ignored: the job has already timed out. */
+export function finish(id: string, answer: PcAnswer): boolean {
+  seen();
+  const job = working.get(id);
+  if (!job) return false;
+  job.settle(null, answer);
+  return true;
+}
+
+/** The computer couldn't do it. */
+export function fail(id: string, why: string): boolean {
+  seen();
+  const job = working.get(id);
+  if (!job) return false;
+  job.settle(new Error(String(why || "Your computer couldn't answer that").slice(0, 300)));
+  return true;
+}
+
+// --- reading what the computer said ----------------------------------------------
+
+/**
+ * The JSON object in a block of text, however it was wrapped.
+ *
+ * Models fence their JSON, or say "here you go:" first, and a parse that
+ * insists on neither is a parse that throws away a perfectly good answer.
+ * Scans for the first balanced `{...}`, ignoring braces inside strings.
+ */
+export function jsonIn(text: string): unknown {
+  const s = String(text ?? "");
+  const start = s.indexOf("{");
+  if (start < 0) return null;
+  let depth = 0, inStr = false, esc = false;
+  for (let i = start; i < s.length; i++) {
+    const c = s[i];
+    if (esc) { esc = false; continue; }
+    if (c === "\\") { esc = true; continue; }
+    if (c === '"') { inStr = !inStr; continue; }
+    if (inStr) continue;
+    if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) {
+      try { return JSON.parse(s.slice(start, i + 1)); } catch { return null; }
+    }
+  }
+  return null;
+}
+
+const pairs = (v: unknown): { key: string; value: string }[] => {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((p) => p && typeof p === "object")
+    .map((p: any) => ({ key: String(p.key ?? ""), value: String(p.value ?? "") }))
+    .filter((p) => p.key);
+};
+
+/**
+ * An answer from the computer, made safe to act on.
+ *
+ * Everything is cut to shape here rather than trusted, because this is the
+ * one place in the app where the text came from a process the server does not
+ * run. Anything the shape doesn't allow is dropped; the sheets that survive
+ * are still built by the server from a real template, so a bad answer costs a
+ * wrong sheet in Waiting and nothing more.
+ */
+export function readAnswer(raw: unknown): PcAnswer | null {
+  const o = (raw && typeof raw === "object" ? raw : jsonIn(String(raw ?? ""))) as any;
+  if (!o || typeof o !== "object") return null;
+  const make = (Array.isArray(o.make) ? o.make : [])
+    .filter((s: any) => s && typeof s === "object")
+    .slice(0, 25)
+    .map((s: any) => ({
+      template: String(s.template ?? "").slice(0, 200),
+      name: String(s.name ?? "").slice(0, 200),
+      values: pairs(s.values).slice(0, 100),
+      note: String(s.note ?? "").slice(0, 300),
+    }))
+    .filter((s: any) => s.template && s.name);
+  const change = (Array.isArray(o.change) ? o.change : [])
+    .filter((s: any) => s && typeof s === "object")
+    .slice(0, 25)
+    .map((s: any) => ({
+      id: String(s.id ?? "").slice(0, 100),
+      name: String(s.name ?? "").slice(0, 200),
+      values: pairs(s.values).slice(0, 100),
+      note: String(s.note ?? "").slice(0, 300),
+    }))
+    .filter((s: any) => s.id);
+  const reply = String(o.reply ?? "").slice(0, 8000);
+  // A reply with nothing in it and nothing to do is not an answer.
+  if (!reply && !make.length && !change.length) return null;
+  return { reply, make, change };
+}
+
+// --- the owner's preference ------------------------------------------------------
+
+const poolOf = async () => (await import("./db")).pool;
+
+/** Which brain the owner would rather use. Stored once per owner, not per campaign. */
+export async function preferred(ownerEmail: string): Promise<Brain> {
+  try {
+    const { rows } = await (await poolOf()).query(
+      `SELECT prefer FROM item_smith_prefs WHERE owner_email = $1`, [ownerEmail.toLowerCase()],
+    );
+    return rows[0]?.prefer === "api" ? "api" : "pc";
+  } catch (e: any) {
+    console.error("Item smith: couldn't read the brain preference:", e?.message || e);
+    return "pc";
+  }
+}
+
+export async function setPreferred(ownerEmail: string, prefer: Brain): Promise<void> {
+  await (await poolOf()).query(
+    `INSERT INTO item_smith_prefs (owner_email, prefer, updated_at) VALUES ($1, $2, now())
+     ON CONFLICT (owner_email) DO UPDATE SET prefer = EXCLUDED.prefer, updated_at = now()`,
+    [ownerEmail.toLowerCase(), prefer === "api" ? "api" : "pc"],
+  );
+}

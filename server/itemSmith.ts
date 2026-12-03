@@ -5,10 +5,12 @@
  *
  * Who can use it
  * --------------
- * Nobody, unless the deployment says otherwise. The feature needs BOTH
- * ANTHROPIC_API_KEY and ITEM_SMITH_OWNER_EMAIL set in the server's own
- * environment; with either missing every route behaves as though it does not
- * exist. When they are set, the only person who gets through is the one
+ * Nobody, unless the deployment says otherwise. The feature needs
+ * ITEM_SMITH_OWNER_EMAIL set in the server's own environment, plus at least
+ * one way of answering: ANTHROPIC_API_KEY, or ITEM_SMITH_AGENT_SECRET for
+ * the owner's own computer (see ./itemSmithPc). With the owner unnamed, or
+ * with no way to answer, every route behaves as though the feature does not
+ * exist. When it is set up, the only person who gets through is the one
  * whose account email matches ITEM_SMITH_OWNER_EMAIL.
  *
  * That check reads the email off the user row for the id in the *server's*
@@ -18,7 +20,9 @@
  * The key lives in the server environment and is read here. It is never
  * returned to a client, never written into a response, never logged, and
  * never put on a sheet. A caller sends a description and gets back sheets;
- * nothing of the credential travels with it.
+ * nothing of the credential travels with it. The same goes for the computer's
+ * shared secret: a browser is never told it and never needs it, because a
+ * browser never talks to the computer.
  *
  * What it costs
  * -------------
@@ -42,6 +46,7 @@
  * conversation forces it down either path, which is why it can do both.
  */
 import Anthropic from "@anthropic-ai/sdk";
+import { agentSecret } from "./itemSmithPc";
 
 /** Sonnet: sharp enough to fill a template correctly, a fifth the price of Opus. */
 export const MODEL_FOR_SMITH = process.env.ITEM_SMITH_MODEL || "claude-sonnet-5-5";
@@ -61,7 +66,13 @@ export const MAX_STEPS = 4;
 export interface Smith {
   /** The account allowed to use it, lower-cased. */
   ownerEmail: string;
-  client: Anthropic;
+  /**
+   * The API client, or null when the deployment has no key at all and the
+   * smith runs only on the owner's own computer. A deployment can be set up
+   * either way round, or both: both is the point, since one is the other's
+   * stand-in.
+   */
+  api: Anthropic | null;
 }
 
 /**
@@ -72,10 +83,14 @@ export interface Smith {
  * holding an old key.
  */
 export function itemSmith(): Smith | null {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  const ownerEmail = process.env.ITEM_SMITH_OWNER_EMAIL;
-  if (!apiKey || !ownerEmail) return null;
-  return { ownerEmail: ownerEmail.trim().toLowerCase(), client: new Anthropic({ apiKey }) };
+  const apiKey = (process.env.ANTHROPIC_API_KEY || "").trim();
+  const ownerEmail = (process.env.ITEM_SMITH_OWNER_EMAIL || "").trim();
+  if (!ownerEmail) return null;
+  // Either way of answering will do, and neither is required: a key, or the
+  // owner's own computer polling for work. With neither there is nothing
+  // behind the feature, so it stays switched off.
+  if (!apiKey && !agentSecret()) return null;
+  return { ownerEmail: ownerEmail.toLowerCase(), api: apiKey ? new Anthropic({ apiKey }) : null };
 }
 
 /** Is this the account the deployment named? Compared on the server's own record. */

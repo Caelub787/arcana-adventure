@@ -29,6 +29,7 @@ import {
 } from "./itemSmith";
 import { APP_KNOWLEDGE, campaignKnowledge, SMITH_TYPES } from "./itemSmithKnowledge";
 import * as ledger from "./itemSmithBudget";
+import * as pc from "./itemSmithPc";
 
 /** Everything currently waiting, oldest first. */
 // Filing is defined next to the folder itself; re-exported so callers have
@@ -164,32 +165,192 @@ export interface TurnInput {
   history: { role: "user" | "assistant"; text: string }[];
   /** What the GM has just said. */
   message: string;
+  /** Which brain the owner would rather use. The computer unless they said otherwise. */
+  prefer?: pc.Brain;
+  /** Whether the owner's computer is there right now. Passed in so a turn can be tested without one. */
+  pcOn?: boolean;
 }
 
 export interface TurnOutput {
   reply: string;
   drafted: DraftResult[];
-  /** Millionths of a dollar this turn cost. */
+  /** Millionths of a dollar this turn cost. Zero on the owner's own computer. */
   costMicro: number;
   budget: ledger.Budget;
   /** True when the turn stopped because it had gone round the loop too many times. */
   cutShort: boolean;
+  /** Which brain answered. */
+  source: pc.Brain;
+  /** Why the preferred brain didn't, when something else had to step in. */
+  fellBack?: string;
 }
 
 /**
- * Run one turn.
+ * What is waiting for review, written for the model.
  *
- * The caller has already checked who is asking. This checks what is left in
- * the month's budget, and checks it again before every single call to the
- * API rather than once at the top — a turn can make several, and the cap has
- * to hold in the middle of one as firmly as at the start.
+ * Shared by both brains, and deliberately kept out of the cached blocks: it
+ * changes every time a sheet is made, and one changing byte in a cached
+ * prefix means every later request pays full price for the lot.
  */
-export async function runTurn({ smith, store, history, message }: TurnInput): Promise<TurnOutput> {
+function waitingText(store: ScopeStore): string {
+  const waiting = pendingOf(store);
+  return waiting.length
+    ? ["Waiting for the GM's review right now:",
+       ...waiting.map((n) => `- ${n.name} (${agTypeLabel(n.type)}, id ${n.id})`)].join("\n")
+    : "Nothing is waiting for review.";
+}
+
+/**
+ * How the owner's computer is asked to answer.
+ *
+ * The API path gets strict tool schemas; this path cannot, because the
+ * computer is running a whole agent rather than answering one Messages
+ * request. So the shapes are spelled out in words — and they are the same
+ * shapes, key for key, as the two tools in ./itemSmith, so the server runs
+ * the answer through exactly the same code either way. Two descriptions of
+ * one shape is already one too many; three would be asking for them to drift.
+ */
+const PC_CONTRACT = `
+# How to answer
+
+Answer with ONE JSON object and nothing else. No explanation around it, no
+markdown fence. This exact shape:
+
+{
+  "reply": "what you want to say to the GM",
+  "make": [
+    {
+      "template": "the exact name of a template from this campaign",
+      "name": "what the sheet is called",
+      "values": [ { "key": "damage_bonus", "value": "2" } ],
+      "note": "one short line for the GM on what you made and why"
+    }
+  ],
+  "change": [
+    {
+      "id": "the id of a sheet that is waiting for review",
+      "name": "a new name, or the current one to leave it",
+      "values": [ { "key": "weight", "value": "3" } ],
+      "note": "one short line on what you changed"
+    }
+  ]
+}
+
+Rules:
+
+- "reply" is always there. "make" and "change" are [] when there is nothing
+  to make or change — which is the right answer when you need to ask the GM
+  something first. Ask in "reply" and leave both empty.
+- Put EVERY sheet the GM asked for in the one "make" list.
+- "change" is only ever for sheets already waiting for review. You cannot
+  touch anything else, and trying is dropped.
+- Every value is a string, even a number ("2", not 2), even a tick box
+  ("true", not true).
+- Only use value keys the chosen template actually lists. A key it hasn't got
+  is dropped and the GM is told it was.
+`;
+
+/** The conversation, for the brain that takes one block of text rather than messages. */
+function askText(store: ScopeStore, history: TurnInput["history"], message: string): string {
+  const said = history.length
+    ? ["# The conversation so far", ...history.map((h) => `${h.role === "user" ? "GM" : "You"}: ${h.text}`)].join("\n\n")
+    : "# The conversation so far\n\n(this is the first thing said)";
+  return [
+    waitingText(store),
+    said,
+    `# The GM has just said\n\n${message}`,
+    PC_CONTRACT,
+  ].join("\n\n---\n\n");
+}
+
+/** Make and change what one answer asked for, whichever brain produced it. */
+async function runBoth(
+  store: ScopeStore,
+  make: PcLikeMake[],
+  change: PcLikeChange[],
+): Promise<{ made: DraftResult[]; failed: string[] }> {
+  const a = await runDraft(store, { sheets: make });
+  const b = await runRevise(store, { sheets: change });
+  return { made: [...a.made, ...b.made], failed: [...a.failed, ...b.failed] };
+}
+type PcLikeMake = pc.PcAnswer["make"][number];
+type PcLikeChange = pc.PcAnswer["change"][number];
+
+/**
+ * Run one turn on the owner's own computer.
+ *
+ * Costs nothing and so checks nothing: the month's cap is about the API bill,
+ * and a cap that stopped the free path too would be a cap for its own sake.
+ * The answer is cut to shape in ./itemSmithPc before it gets here, and every
+ * sheet is still built by the server from a real template into the review
+ * folder, so the computer cannot reach past what it is for.
+ */
+export async function runPcTurn({ store, history, message }: TurnInput): Promise<TurnOutput> {
+  const answer = await pc.ask({
+    system: `${APP_KNOWLEDGE}\n\n${campaignKnowledge(store)}`,
+    ask: askText(store, history, message),
+  });
+  const { made, failed } = await runBoth(store, answer.make, answer.change);
+  const notes = failed.length ? `\n\n${failed.map((f) => `- ${f}`).join("\n")}` : "";
+  return {
+    reply: (answer.reply || "(nothing said)") + notes,
+    drafted: made, costMicro: 0, budget: await ledger.budget(), cutShort: false, source: "pc",
+  };
+}
+
+/**
+ * Run one turn, on whichever brain can.
+ *
+ * The owner's computer when it is awake, from any device, because the browser
+ * never talks to it — it asks the server and the server decides. The API when
+ * the computer is off, or when it was on and then wasn't: a computer that
+ * doesn't pick the job up is the same as a computer that isn't there, so the
+ * question falls through rather than hanging.
+ */
+export async function runTurn(input: TurnInput): Promise<TurnOutput> {
+  const { smith, prefer = "pc", pcOn = pc.pcAwake() } = input;
+  const hasApi = !!smith.api;
+  const brain = pc.chooseBrain(prefer, pcOn, hasApi);
+  if (!brain) {
+    return {
+      reply: "The item smith has nowhere to think right now: your computer isn't connected and there's no API key set up as a backup.",
+      drafted: [], costMicro: 0, budget: await ledger.budget(), cutShort: false, source: "pc",
+    };
+  }
+
+  if (brain === "pc") {
+    try {
+      return await runPcTurn(input);
+    } catch (e: any) {
+      const why = String(e?.message || e || "your computer didn't answer");
+      console.error("Item smith: the owner's computer couldn't answer:", why);
+      if (!hasApi) {
+        return {
+          reply: `That didn't work on your computer: ${why}. There's no API key set up as a backup, so nothing was made.`,
+          drafted: [], costMicro: 0, budget: await ledger.budget(), cutShort: false, source: "pc",
+        };
+      }
+      const out = await runApiTurn(input);
+      return { ...out, fellBack: why };
+    }
+  }
+  return runApiTurn(input);
+}
+
+/**
+ * Run one turn against the API.
+ *
+ * This checks what is left in the month's budget, and checks it again before
+ * every single call rather than once at the top — a turn can make several,
+ * and the cap has to hold in the middle of one as firmly as at the start.
+ */
+export async function runApiTurn({ smith, store, history, message }: TurnInput): Promise<TurnOutput> {
+  if (!smith.api) throw new Error("No API key is set up");
   const budget = await ledger.budget();
   if (!budget.room) {
     return {
-      reply: `The item smith has used its whole budget for ${budget.month} (${ledger.usd(budget.capMicro)}). It'll start again next month, or you can raise ITEM_SMITH_MONTHLY_USD.`,
-      drafted: [], costMicro: 0, budget, cutShort: false,
+      reply: `The item smith has used its whole budget for ${budget.month} (${ledger.usd(budget.capMicro)}). It'll start again next month, or you can raise ITEM_SMITH_MONTHLY_USD. Running it on your own computer doesn't touch this budget at all.`,
+      drafted: [], costMicro: 0, budget, cutShort: false, source: "api",
     };
   }
 
@@ -202,15 +363,9 @@ export async function runTurn({ smith, store, history, message }: TurnInput): Pr
   ];
 
   // Everything that changes goes here, after the last cached block.
-  const waiting = pendingOf(store);
-  const waitingText = waiting.length
-    ? ["Waiting for the GM's review right now:",
-       ...waiting.map((n) => `- ${n.name} (${agTypeLabel(n.type)}, id ${n.id})`)].join("\n")
-    : "Nothing is waiting for review.";
-
   const messages: Anthropic.MessageParam[] = [
     ...history.map((h) => ({ role: h.role, content: h.text } as Anthropic.MessageParam)),
-    { role: "user", content: `${waitingText}\n\n---\n\n${message}` },
+    { role: "user", content: `${waitingText(store)}\n\n---\n\n${message}` },
   ];
 
   const drafted: DraftResult[] = [];
@@ -226,7 +381,7 @@ export async function runTurn({ smith, store, history, message }: TurnInput): Pr
       if (!now.room) { reply = (reply ? reply + "\n\n" : "") + `Stopped partway: that used the last of the ${now.month} budget.`; break; }
     }
 
-    const res = await smith.client.messages.create({
+    const res = await smith.api.messages.create({
       model: MODEL_FOR_SMITH,
       max_tokens: MAX_TOKENS,
       output_config: { effort: EFFORT_FOR_SMITH },
@@ -261,7 +416,7 @@ export async function runTurn({ smith, store, history, message }: TurnInput): Pr
     if (step === MAX_STEPS - 1) cutShort = true;
   }
 
-  return { reply: reply || "(nothing said)", drafted, costMicro, budget: await ledger.budget(), cutShort };
+  return { reply: reply || "(nothing said)", drafted, costMicro, budget: await ledger.budget(), cutShort, source: "api" };
 }
 
 /**

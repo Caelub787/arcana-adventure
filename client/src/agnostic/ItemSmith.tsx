@@ -10,7 +10,7 @@
 // and edits exactly like any other, and approving is only moving it out. No
 // separate editor, no second idea of what a sheet is.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink } from "lucide-react";
+import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink, Laptop, Cloud } from "lucide-react";
 import { AgPanel } from "./float";
 import { useAg } from "./hooks";
 import { useToast } from "@/hooks/use-toast";
@@ -31,10 +31,23 @@ const INPUT_MIN = 54;
 const INPUT_MAX = 260;
 
 interface Spend { used: number; cap: number; month: string; room: boolean }
+/** Where the thinking happens: the GM's own computer, or the API. */
+interface Brain {
+  prefer: "pc" | "api";
+  pc: { awake: boolean; secondsSince: number | null; version: string | null };
+  hasApi: boolean;
+  /** Whether the deployment is set up for a computer to connect at all. */
+  pcSetUp: boolean;
+  using: "pc" | "api" | null;
+}
 interface Drafted { id: string; name: string; type: string; template: string; note: string; ignored: string[] }
-interface Turn { role: "user" | "assistant"; text: string; drafted?: Drafted[]; cost?: number }
+interface Turn {
+  role: "user" | "assistant"; text: string; drafted?: Drafted[]; cost?: number;
+  /** Which brain answered this one, and why it wasn't the other. */
+  source?: "pc" | "api"; fellBack?: string;
+}
 
-interface Status { available: boolean; model?: string; spend?: Spend }
+interface Status { available: boolean; model?: string; spend?: Spend; brain?: Brain }
 /** A Status plus whether it is an answer yet, or still the default. */
 export interface SmithStatus extends Status { settled: boolean }
 
@@ -129,6 +142,48 @@ function SpendBar({ spend }: { spend: Spend }) {
   );
 }
 
+/**
+ * Which brain is answering, and a way to change it.
+ *
+ * Shown because the difference matters: one is free and one is billed, and
+ * the only way to tell is to be told. The dot is live — the computer's
+ * heartbeat changes without anybody in the browser doing anything, so this is
+ * the one thing in the panel that has to be asked about rather than pushed,
+ * and it is asked about every few seconds while the panel is open.
+ *
+ * Clicking it switches which one is preferred. The switch is the GM's, not the
+ * campaign's: it is a fact about where they are sitting, so it reads the same
+ * in every campaign.
+ */
+function BrainPill({ brain, onSwitch }: { brain: Brain; onSwitch: (to: "pc" | "api") => void }) {
+  const onPc = brain.using === "pc";
+  const canSwitch = brain.pcSetUp && brain.hasApi;
+  const label = brain.using === null ? "Nothing connected" : onPc ? "On your PC" : "On the API";
+  const why =
+    brain.using === null ? "Your computer isn't connected and there's no API key set up."
+    : onPc ? `Your computer is answering, so this costs nothing.${brain.pc.version ? ` (agent ${brain.pc.version})` : ""}`
+    : brain.pcSetUp && !brain.pc.awake ? "Your computer isn't connected, so the API is answering and this is billed."
+    : brain.prefer === "api" ? "Set to use the API. Click to go back to your computer."
+    : "The API is answering and this is billed.";
+
+  return (
+    <button
+      type="button"
+      onClick={canSwitch ? () => onSwitch(brain.prefer === "pc" ? "api" : "pc") : undefined}
+      disabled={!canSwitch}
+      title={canSwitch ? `${why}\n\nClick to prefer the ${brain.prefer === "pc" ? "API" : "computer"} instead.` : why}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] transition-colors ${
+        canSwitch ? "hover:border-stone-600" : "cursor-default"} ${
+        onPc ? "border-emerald-800/60 bg-emerald-950/30 text-emerald-300" : "border-stone-800 bg-stone-900 text-stone-400"}`}
+      data-testid="ag-smith-brain"
+    >
+      {onPc ? <Laptop className="h-3 w-3" /> : <Cloud className="h-3 w-3" />}
+      <span>{label}</span>
+      {onPc && <span className="text-emerald-500/70">free</span>}
+    </button>
+  );
+}
+
 export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; onClose: () => void }) {
   const { state, openNote, request } = useAg();
   const { toast } = useToast();
@@ -136,6 +191,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [spend, setSpend] = useState<Spend | null>(null);
+  const [brain, setBrain] = useState<Brain | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -158,9 +214,31 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
     el.style.height = `${Math.max(INPUT_MIN, Math.min(el.scrollHeight, INPUT_MAX))}px`;
   }, [draft]);
 
+  // Whether the GM's computer is there changes on its own, with nothing in
+  // the browser to notice it, so this is asked rather than pushed. Every few
+  // seconds while the panel is open, and never when it isn't.
   useEffect(() => {
-    fetch("/api/ca/item-smith/status", { credentials: "include" })
-      .then((r) => r.json()).then((d) => d?.spend && setSpend(d.spend)).catch(() => {});
+    let live = true;
+    const look = () => fetch("/api/ca/item-smith/status", { credentials: "include" })
+      .then((r) => r.json())
+      .then((d) => { if (!live) return; if (d?.spend) setSpend(d.spend); if (d?.brain) setBrain(d.brain); })
+      .catch(() => {});
+    look();
+    const every = setInterval(look, 6000);
+    return () => { live = false; clearInterval(every); };
+  }, []);
+
+  const switchBrain = useCallback(async (to: "pc" | "api") => {
+    // Shown at once and corrected by the next look, so the click feels like
+    // a switch rather than a request.
+    setBrain((b) => (b ? { ...b, prefer: to, using: to === "pc" && b.pc.awake ? "pc" : b.hasApi ? "api" : b.pc.awake ? "pc" : null } : b));
+    try {
+      await fetch("/api/ca/item-smith/prefer", {
+        method: "PUT", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prefer: to }),
+      });
+    } catch { /* the next look puts it right */ }
   }, []);
 
   const say = useCallback(async () => {
@@ -178,7 +256,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "That didn't work");
-      setTurns((t) => [...t, { role: "assistant", text: body.reply, drafted: body.drafted ?? [], cost: body.cost }]);
+      setTurns((t) => [...t, { role: "assistant", text: body.reply, drafted: body.drafted ?? [], cost: body.cost, source: body.source, fellBack: body.fellBack }]);
       if (body.spend) setSpend(body.spend);
       if (body.cutShort) toast({ title: "It stopped partway", description: "Ask it to carry on and it'll pick up where it left off." });
     } catch (e: any) {
@@ -213,7 +291,12 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
     <AgPanel
       title={<span className="inline-flex items-center gap-1.5"><Wand2 className="h-3.5 w-3.5" style={{ color: GILT }} /> Item smith</span>}
       onClose={onClose} width={520} height={640} testId="ag-item-smith" panelKey="item-smith" padded={false}
-      footer={spend ? <SpendBar spend={spend} /> : undefined}
+      footer={(brain || spend) ? (
+        <div className="flex w-full items-center justify-between gap-2">
+          {brain ? <BrainPill brain={brain} onSwitch={switchBrain} /> : <span />}
+          {spend && brain?.hasApi ? <SpendBar spend={spend} /> : <span />}
+        </div>
+      ) : undefined}
     >
       <div className="flex h-full flex-col">
         {/* The conversation */}
@@ -232,6 +315,12 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
                 t.role === "user" ? "bg-stone-800 text-stone-200" : "bg-stone-900 border border-stone-800 text-stone-300"}`}>
                 {t.text}
               </div>
+              {t.fellBack && (
+                <div className="mt-1 text-[10px] text-amber-500/80 inline-flex items-start gap-1" data-testid="ag-smith-fellback">
+                  <Cloud className="h-3 w-3 mt-px shrink-0" />
+                  <span>answered on the API: {t.fellBack}</span>
+                </div>
+              )}
               {!!t.drafted?.length && (
                 <div className="mt-1.5 space-y-1">
                   {t.drafted.map((d) => (

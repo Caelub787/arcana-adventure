@@ -32,6 +32,7 @@ import { getStore as getAgnosticStore } from "./agnostic/store";
 import { itemSmith, isSmithOwner, MODEL_FOR_SMITH } from "./itemSmith";
 import * as smithChat from "./itemSmithChat";
 import * as smithBudget from "./itemSmithBudget";
+import * as smithPc from "./itemSmithPc";
 import * as agSnap from "./agnostic/snapshot";
 import { canViewNote as canViewAgNote, canSeeAction as canSeeAgAction } from "@shared/agnostic/acl";
 import multer from "multer";
@@ -18032,11 +18033,92 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const smith = await smithOwner(req);
     if (!smith) return res.json({ available: false });
     const b = await smithBudget.budget();
+    const prefer = await smithPc.preferred(smith.ownerEmail);
+    const pcState = smithPc.pcState();
     res.json({
       available: true,
       model: MODEL_FOR_SMITH,
       spend: { used: b.usedMicro / 1e6, cap: b.capMicro / 1e6, month: b.month, room: b.room },
+      // Which brain would answer right now, and why. Nothing here is a
+      // credential: it says whether a computer is connected, never how to be
+      // one.
+      brain: {
+        prefer,
+        pc: pcState,
+        hasApi: !!smith.api,
+        pcSetUp: !!smithPc.agentSecret(),
+        using: smithPc.chooseBrain(prefer, pcState.awake, !!smith.api),
+      },
     });
+  });
+
+  /** Which brain to use. The owner's own switch, so it is the same in every campaign. */
+  app.put("/api/ca/item-smith/prefer", requireAuth, async (req, res) => {
+    const smith = await smithOwner(req);
+    if (!smith) return res.status(404).json({ error: "Not found" });
+    const prefer = req.body?.prefer === "api" ? "api" : "pc";
+    try {
+      await smithPc.setPreferred(smith.ownerEmail, prefer);
+      res.json({ prefer });
+    } catch (e: any) {
+      console.error("Item smith: couldn't save the brain preference:", e?.message || e);
+      res.status(500).json({ error: "Couldn't save that" });
+    }
+  });
+
+  /**
+   * The owner's computer, asking for work.
+   *
+   * Authorised by the shared secret alone — no session, no cookie, no user.
+   * That is the whole of what the secret buys: taking a job off the queue and
+   * answering it. There is no route here that reads a campaign, a sheet or an
+   * account, and the queue only ever holds the owner's own questions, because
+   * the owner's account is the only one that can ask one. See
+   * ./itemSmithPc for the reasoning.
+   */
+  const agentOnly = (req: any, res: any): boolean => {
+    const header = String(req.headers["authorization"] || "");
+    const given = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+    if (!smithPc.isAgent(given)) { res.status(404).json({ error: "Not found" }); return false; }
+    // Nothing a browser is looking at changes here, so there is nothing to
+    // tell anyone. Said out loud because the claim route is held open for
+    // half a minute at a time and comes back forever: without this, the
+    // liveness net in ./liveness would read every poll as a change nobody
+    // announced and sweep every query in every open tab, around the clock.
+    // The sheets a job does produce are announced by the sheet layer itself,
+    // inside the browser request that asked the question.
+    markTold();
+    return true;
+  };
+
+  app.post("/api/ca/item-smith/agent/claim", async (req, res) => {
+    if (!agentOnly(req, res)) return;
+    smithPc.seen(String(req.body?.version || ""));
+    // Held open for a while rather than answered at once: the computer polls
+    // rarely and still gets a job the moment it is made.
+    const wait = Math.min(Math.max(Number(req.body?.waitMs) || 25_000, 0), 55_000);
+    try {
+      const job = await smithPc.claimWaiting(wait);
+      res.json({ job });
+    } catch (e: any) {
+      console.error("Item smith agent claim failed:", e?.message || e);
+      res.status(500).json({ error: "Couldn't hand out work" });
+    }
+  });
+
+  app.post("/api/ca/item-smith/agent/answer", async (req, res) => {
+    if (!agentOnly(req, res)) return;
+    smithPc.seen(String(req.body?.version || ""));
+    const id = String(req.body?.id || "");
+    if (!id) return res.status(400).json({ error: "Which job?" });
+    if (req.body?.error) {
+      return res.json({ taken: smithPc.fail(id, String(req.body.error)) });
+    }
+    // Cut to shape here, not trusted: this is text from a process the server
+    // doesn't run. An answer it can't read is a failure, not a silent nothing.
+    const answer = smithPc.readAnswer(req.body?.answer);
+    if (!answer) return res.json({ taken: smithPc.fail(id, "Your computer sent an answer the server couldn't read") });
+    res.json({ taken: smithPc.finish(id, answer) });
   });
 
   /** Say something to the smith and see what it says or makes. */
@@ -18058,11 +18140,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
     try {
       const store = await getAgnosticStore({ kind: "campaign", id: campaignId });
-      const out = await smithChat.runTurn({ smith, store, history, message });
+      const prefer = await smithPc.preferred(smith.ownerEmail);
+      const out = await smithChat.runTurn({ smith, store, history, message, prefer });
       res.json({
         reply: out.reply,
         drafted: out.drafted,
         cutShort: out.cutShort,
+        source: out.source,
+        fellBack: out.fellBack,
         cost: out.costMicro / 1e6,
         spend: { used: out.budget.usedMicro / 1e6, cap: out.budget.capMicro / 1e6, month: out.budget.month, room: out.budget.room },
       });

@@ -1,0 +1,4 @@
+# Your server address and your secret. Never committed.
+config.json
+# Where the system prompt is written for the CLI to read.
+.work/
