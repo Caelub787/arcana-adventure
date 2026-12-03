@@ -56,7 +56,11 @@ if not, the launcher says so and points you at nodejs.org.
 
 ## Afterwards
 
-Double-click the launcher again any time and it offers to:
+Setup leaves a copy of the launcher in the folder it installed into, so
+deleting your downloads doesn't take the off switch with it. Right-click it
+and **Send to → Desktop** if you want it handy.
+
+Double-click either copy any time and it offers to:
 
 1. start it
 2. stop it
@@ -64,8 +68,11 @@ Double-click the launcher again any time and it offers to:
 4. set it up again, with a new secret or address
 5. take it off the computer entirely
 
-Keeping the launcher on your Desktop gives you that menu whenever you want it.
 You never have to use it for the normal case.
+
+**It starts when you log in, not when the computer powers on.** So after a
+shutdown: turn the computer on, sign in to Windows, and it's running. If you
+have more than one Windows account, it starts under the one you set it up on.
 
 ## Where it puts itself
 

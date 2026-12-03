@@ -9,13 +9,15 @@
 // an ordinary folder in the Sheets panel — so a drafted sheet opens, reads
 // and edits exactly like any other, and approving is only moving it out. No
 // separate editor, no second idea of what a sheet is.
-import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink, Laptop, Cloud, Download, X } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink, Laptop, Cloud, Download, X, Plus, MessageSquare } from "lucide-react";
 import { AgPanel } from "./float";
 import { useAg } from "./hooks";
 import { useToast } from "@/hooks/use-toast";
 import { SMITH_ROOT, isPending } from "@shared/agnostic/smithFolders";
 import { agTypeLabel, type AgNote } from "@shared/agnostic/types";
+import * as chats from "./smithChatStore";
+import { currentOf, ordered, busyCount, type Chat } from "./smithChats";
 
 const GILT = "#d4a24c";
 
@@ -39,12 +41,6 @@ interface Brain {
   /** Whether the deployment is set up for a computer to connect at all. */
   pcSetUp: boolean;
   using: "pc" | "api" | null;
-}
-interface Drafted { id: string; name: string; type: string; template: string; note: string; ignored: string[] }
-interface Turn {
-  role: "user" | "assistant"; text: string; drafted?: Drafted[]; cost?: number;
-  /** Which brain answered this one, and why it wasn't the other. */
-  source?: "pc" | "api"; fellBack?: string;
 }
 
 interface Status { available: boolean; model?: string; spend?: Spend; brain?: Brain }
@@ -296,12 +292,79 @@ function SetUpThisPc({ onClose }: { onClose: () => void }) {
   );
 }
 
+/**
+ * The row of conversations.
+ *
+ * Deliberately plain: the point is to see at a glance which one you are in,
+ * which ones are still thinking, and to start another. A conversation waiting
+ * on an answer keeps a spinner whether or not you are looking at it, which is
+ * the whole reason the answers live outside this panel.
+ */
+function ChatStrip({ key_, now }: { key_: string; now: ReturnType<typeof chats.snapshot> }) {
+  const list = ordered(now.list);
+  const waiting = busyCount(now);
+  return (
+    <div className="flex items-center gap-1 border-b border-stone-800 px-2 py-1.5" data-testid="ag-smith-chats">
+      <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto">
+        {list.map((c: Chat) => {
+          const here = c.id === now.currentId;
+          return (
+            <div
+              key={c.id}
+              className={`group inline-flex max-w-[180px] shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] ${
+                here ? "border-amber-700/60 bg-amber-950/25 text-amber-100" : "border-stone-800 bg-stone-900 text-stone-400 hover:border-stone-600"}`}
+              data-testid={here ? "ag-smith-chat-here" : "ag-smith-chat"}
+            >
+              <button type="button" onClick={() => chats.showChat(key_, c.id)} className="flex min-w-0 items-center gap-1" title={c.title}>
+                {c.busy ? <Loader2 className="h-3 w-3 shrink-0 animate-spin" style={{ color: GILT }} />
+                        : <MessageSquare className="h-3 w-3 shrink-0 opacity-60" />}
+                <span className="truncate">{c.title}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => chats.closeChat(key_, c.id)}
+                className="shrink-0 rounded p-px opacity-0 transition-opacity hover:bg-stone-800 group-hover:opacity-60 hover:!opacity-100"
+                title="Close this chat"
+                data-testid="ag-smith-chat-close"
+              >
+                <X className="h-2.5 w-2.5" />
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {waiting > 1 && (
+        <span className="shrink-0 text-[10px] text-stone-500" title={`${waiting} chats are waiting on an answer`}>
+          {waiting} thinking
+        </span>
+      )}
+      <button
+        type="button" onClick={() => chats.startChat(key_)}
+        className="shrink-0 inline-flex items-center gap-1 rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-[11px] text-stone-300 hover:border-stone-500"
+        title="Start a new chat (the others keep going)"
+        data-testid="ag-smith-new-chat"
+      >
+        <Plus className="h-3 w-3" /> New
+      </button>
+    </div>
+  );
+}
+
 export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; onClose: () => void }) {
-  const { state, openNote, request } = useAg();
+  const { state, openNote, request, viewer } = useAg();
   const { toast } = useToast();
-  const [turns, setTurns] = useState<Turn[]>([]);
+  // The conversations live outside this panel, so an answer lands in the
+  // chat it was asked in whether or not that chat — or this panel — is on
+  // screen when it arrives. See ./smithChatStore.
+  const key = chats.keyFor(viewer.userId, campaignId);
+  const now = useSyncExternalStore(
+    useCallback((tell) => chats.subscribe(key, tell), [key]),
+    useCallback(() => chats.snapshot(key), [key]),
+  );
+  const chat = currentOf(now);
+  const turns = chat.turns;
+  const busy = chat.busy;
   const [draft, setDraft] = useState("");
-  const [busy, setBusy] = useState(false);
   const [spend, setSpend] = useState<Spend | null>(null);
   const [brain, setBrain] = useState<Brain | null>(null);
   const [setUp, setSetUp] = useState(false);
@@ -316,7 +379,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
     .filter((n) => !n.isTemplate && isPending(n))
     .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns, busy]);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns, busy, chat.id]);
 
   // Measured from nothing each time so the box shrinks back as well as grows
   // — after sending, and when a line is deleted.
@@ -354,30 +417,14 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
     } catch { /* the next look puts it right */ }
   }, []);
 
-  const say = useCallback(async () => {
+  const say = useCallback(() => {
     const message = draft.trim();
     if (!message || busy) return;
     setDraft("");
-    setBusy(true);
-    const history = turns.map((t) => ({ role: t.role, text: t.text }));
-    setTurns((t) => [...t, { role: "user", text: message }]);
-    try {
-      const res = await fetch("/api/ca/item-smith/chat", {
-        method: "POST", credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ campaignId, message, history }),
-      });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || "That didn't work");
-      setTurns((t) => [...t, { role: "assistant", text: body.reply, drafted: body.drafted ?? [], cost: body.cost, source: body.source, fellBack: body.fellBack }]);
-      if (body.spend) setSpend(body.spend);
-      if (body.cutShort) toast({ title: "It stopped partway", description: "Ask it to carry on and it'll pick up where it left off." });
-    } catch (e: any) {
-      setTurns((t) => [...t, { role: "assistant", text: `— ${e.message} —` }]);
-    } finally {
-      setBusy(false);
-    }
-  }, [draft, busy, turns, campaignId, toast]);
+    // Not awaited: the answer goes to the chat it was asked in, so this panel
+    // is free to be switched, closed or asked something else meanwhile.
+    void chats.say(key, chat.id, campaignId, message);
+  }, [draft, busy, key, chat.id, campaignId]);
 
   const approve = async (ids: string[]) => {
     if (!ids.length) return;
@@ -424,6 +471,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
     >
       {setUp ? <SetUpThisPc onClose={() => setSetUp(false)} /> : (
       <div className="flex h-full flex-col">
+        <ChatStrip key_={key} now={now} />
         {/* The conversation */}
         <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5">
           {!turns.length && (
@@ -462,6 +510,14 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
                 <div className="mt-1 text-[10px] text-amber-500/80 inline-flex items-start gap-1" data-testid="ag-smith-fellback">
                   <Cloud className="h-3 w-3 mt-px shrink-0" />
                   <span>answered on the API: {t.fellBack}</span>
+                </div>
+              )}
+              {/* On the turn rather than a toast, which would be gone by the
+                  time you came back to this chat from another one. */}
+              {t.cutShort && (
+                <div className="mt-1 text-[10px] text-amber-500/80 inline-flex items-start gap-1" data-testid="ag-smith-cutshort">
+                  <AlertTriangle className="h-3 w-3 mt-px shrink-0" />
+                  <span>it stopped partway — ask it to carry on and it picks up where it left off</span>
                 </div>
               )}
               {!!t.drafted?.length && (

@@ -41,7 +41,7 @@
 import { spawn } from "node:child_process";
 import {
   readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, unlinkSync,
-  statSync, openSync, closeSync,
+  statSync, openSync, closeSync, chmodSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -556,9 +556,37 @@ async function firstRun() {
   say("Open the item smith in Arcana and the bottom left should say \"On your PC\"");
   say("in green within a few seconds.");
   say();
+  const panel = writeControlPanel();
   say("You can delete the two files you downloaded. This is set up now.");
-  say("To change anything later, download it again and double-click it.");
+  say();
+  say("To stop it, start it, check it or remove it later, double-click:");
+  say(`  ${panel}`);
+  say("(right-click it and Send to > Desktop if you want that handy)");
   hold(0);
+}
+
+/**
+ * A second copy of the launcher, left in the install folder.
+ *
+ * Because the last line of setup says the downloads can be deleted, and the
+ * downloaded launcher was also the only way back to the menu. Deleting what
+ * you were told you could delete should not take the off switch with it.
+ */
+function writeControlPanel() {
+  const script = installedScript();
+  if (win) {
+    const path = join(HOME, "Arcana AI.cmd");
+    writeFileSync(path,
+      "@echo off\r\n" +
+      "title Arcana AI\r\n" +
+      "cd /d \"%~dp0\"\r\n" +
+      `"${process.execPath}" "${script}" %*\r\n`, "utf8");
+    return path;
+  }
+  const path = join(HOME, mac ? "Arcana AI.command" : "arcana-ai.sh");
+  writeFileSync(path, `#!/bin/sh\ncd "$(dirname "$0")" || exit 1\nexec "${process.execPath}" "${script}" "$@"\n`, "utf8");
+  try { chmodSync(path, 0o755); } catch { /* whatever the filesystem allows */ }
+  return path;
 }
 
 // --- running it again later ------------------------------------------------------
@@ -570,6 +598,7 @@ async function menu() {
   say("Arcana item smith — already set up on this computer.");
   say();
   say(`Installed:    ${HOME}`);
+  say(`This window:  ${win ? "Arcana AI.cmd" : mac ? "Arcana AI.command" : "arcana-ai.sh"} in that folder`);
   say(`Your Arcana:  ${cfg?.url ?? "(unreadable — choose 4 to set it up again)"}`);
   say(`Right now:    ${pid ? `running (process ${pid})` : "not running"}`);
   say(`At log in:    ${autostartInstalled() ? "yes, starts automatically" : "no"}`);

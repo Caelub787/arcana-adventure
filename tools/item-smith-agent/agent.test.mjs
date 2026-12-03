@@ -294,6 +294,12 @@ console.log(JSON.stringify({ authMethod: ${JSON.stringify(how)} })); process.exi
       expect(pid).toBeGreaterThan(0);
       expect(() => process.kill(pid, 0)).not.toThrow();
       expect(r.out).toMatch(/Running now/);
+      // And left a way back to the menu in the folder it installed into,
+      // because the line above it says the downloads can be deleted.
+      const panel = join(m.installed, "arcana-ai.sh");
+      expect(existsSync(panel), "should leave a control panel behind").toBe(true);
+      expect(read(panel, "utf8")).toContain(join(m.installed, "arcana-ai.mjs"));
+      expect(r.out).toContain(panel);
       void bin;
     } finally { cleanUp(m); }
   }, 40_000);
