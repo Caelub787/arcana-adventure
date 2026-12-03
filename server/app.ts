@@ -256,6 +256,8 @@ async function ensureKnowledgeSystemSchema() {
     `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS anchor_iso text NOT NULL DEFAULT '2000-01-01'`,
     `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS anchor_date jsonb NOT NULL DEFAULT '{"year":1,"month":0,"day":0,"hour":0}'::jsonb`,
     `ALTER TABLE IF EXISTS campaigns ADD COLUMN IF NOT EXISTS calendar_instant double precision`,
+    `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS leap jsonb`,
+    `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS holidays jsonb NOT NULL DEFAULT '[]'::jsonb`,
     `CREATE TABLE IF NOT EXISTS calendar_events (
        id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
        campaign_id varchar NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,

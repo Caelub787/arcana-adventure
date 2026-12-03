@@ -2588,6 +2588,14 @@ export const worldCalendars = pgTable("world_calendars", {
   // date is the baseline because it's the one everybody already has.
   anchorIso: text("anchor_iso").default("2000-01-01").notNull(),
   anchorDate: jsonb("anchor_date").notNull().default(sql`'{"year":1,"month":0,"day":0,"hour":0}'::jsonb`),
+  // A year that's one day longer now and then, as the rule rather than a
+  // list. Null on a made-up calendar, which is most of them; the Earth
+  // calendar needs it or it slips a day against reality every four years.
+  leap: jsonb("leap"),
+  // Days that come round every year by rule: a fixed date, or the nth
+  // weekday of a month. They belong to the calendar, so importing one brings
+  // its holidays and nobody ends up with a second copy to maintain.
+  holidays: jsonb("holidays").notNull().default(sql`'[]'::jsonb`),
   yearSuffix: text("year_suffix").default(""),
   notes: jsonb("notes").default(sql`'{}'::jsonb`),
   events: jsonb("events").default(sql`'[]'::jsonb`),

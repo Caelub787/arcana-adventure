@@ -139,6 +139,14 @@ export function useCampaignCalendars(campaignId: string | undefined) {
     onSuccess: () => qc.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] }),
   });
 
+  const addEarth = useMutation({
+    mutationFn: () => send(`/api/campaigns/${campaignId}/calendars/earth`, { method: "POST" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: calendarsKey(campaignId) });
+      qc.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] });
+    },
+  });
+
   const importFrom = useMutation({
     mutationFn: (calendarId: string) =>
       send(`/api/campaigns/${campaignId}/calendars/import`, { method: "POST", body: JSON.stringify({ calendarId }) }),
@@ -180,7 +188,8 @@ export function useCampaignCalendars(campaignId: string | undefined) {
     deleteCalendar: remove.mutateAsync,
     chooseCalendar: choose.mutateAsync,
     importCalendar: importFrom.mutateAsync,
-    busy: patch.isPending || create.isPending || remove.isPending || choose.isPending || importFrom.isPending || setClock.isPending,
+    addEarthCalendar: addEarth.mutateAsync,
+    busy: patch.isPending || create.isPending || remove.isPending || choose.isPending || importFrom.isPending || setClock.isPending || addEarth.isPending,
   };
 }
 
@@ -210,7 +219,7 @@ export interface CalEvent {
    * Worked out from a sheet rather than stored as a row, so it can't be
    * edited here and changing the sheet changes the calendar at once.
    */
-  derived?: "birthday";
+  derived?: "birthday" | "holiday";
 }
 
 const eventsKey = (campaignId: string | undefined) => ["campaign-calendar-events", campaignId];

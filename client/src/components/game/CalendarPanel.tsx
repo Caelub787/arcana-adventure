@@ -12,7 +12,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import {
-  CalendarDays, Check, ChevronLeft, ChevronRight, Download, Plus, Trash2, X,
+  CalendarDays, Check, ChevronLeft, ChevronRight, Download, Globe, Plus, Trash2, X,
 } from "lucide-react";
 import { FloatingPanel } from "@/components/ui/floating-panel";
 import { PanelSection } from "@/components/ui/panel-section";
@@ -25,7 +25,8 @@ import { CalendarMonthGrid } from "./CalendarMonthGrid";
 import {
   type GameCalendar, type GameDate,
   addDays, addHours, byDay, dateAtInstant, dayOf, dayToIso, daysInMonth, eventsBetween,
-  formatDate, formatTime, instantOf, normalize, realDateOf, todayDay, weekdayName,
+  formatDate, formatTime, holidayEvents, instantOf, normalize, realDateOf,
+  todayDay, weekdayName,
 } from "@shared/calendar";
 
 const num = (v: string, fallback: number) => {
@@ -178,9 +179,28 @@ function MonthSection({ calendar, calendars, date, isGM, campaignId }: {
   // to answer "is anything on the 4th".
   const first = dayOf(calendar, { year, month, day: 0, hour: 0 });
   const last = first + daysInMonth(calendar, month) - 1;
+  /**
+   * The calendar's own holidays, as events.
+   *
+   * Worked out from the rules on the calendar rather than stored, so a
+   * calendar copied into another campaign brings its holidays with it and
+   * there is never a second copy going stale.
+   */
+  const asHolidays = (fromDay: number, toDay: number): { event: CalEvent; day: number }[] =>
+    holidayEvents(calendar, fromDay, toDay).map((h) => ({
+      day: h.day,
+      event: {
+        id: h.id, calendarId: calendar.id, instant: h.day, title: h.title,
+        body: null, noteId: null, color: "#86a7d8", gmOnly: false, yearly: true,
+        derived: "holiday",
+      },
+    }));
+
   const inMonth = useMemo(
-    () => eventsBetween(all, calendarOf, first, last),
-    [all, calendarOf, first, last],
+    () => [...eventsBetween(all, calendarOf, first, last), ...asHolidays(first, last)]
+      .sort((a, b) => a.day - b.day),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, calendarOf, first, last, calendar],
   );
   const marked = useMemo(() => {
     const days = new Set<number>();
@@ -190,8 +210,10 @@ function MonthSection({ calendar, calendars, date, isGM, campaignId }: {
 
   const today = dayOf(calendar, date);
   const soon = useMemo(
-    () => eventsBetween(all, calendarOf, today, today + 120),
-    [all, calendarOf, today],
+    () => [...eventsBetween(all, calendarOf, today, today + 120), ...asHolidays(today, today + 120)]
+      .sort((a, b) => a.day - b.day),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, calendarOf, today, calendar],
   );
 
   const pickedDay = picked === null ? null : first + picked;
@@ -293,6 +315,13 @@ function CalendarsSection({ cal, calendars, activeId, isGM, campaignId, onProble
           )}
         </div>
       ))}
+
+      {isGM && !calendars.some((c) => c.leap) && (
+        <button type="button" className={`${small} w-full inline-flex items-center justify-center gap-1`}
+          onClick={() => run(cal.addEarthCalendar())} data-testid="calendar-add-earth">
+          <Globe className="h-3.5 w-3.5" /> Add the Earth calendar
+        </button>
+      )}
 
       {isGM && (
         <div className="flex gap-2">

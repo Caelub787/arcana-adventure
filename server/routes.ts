@@ -13,7 +13,7 @@ import { WebSocketServer } from "ws";
 import { sendPasswordResetEmail } from "./email";
 import crypto from "crypto";
 import { db } from "./db";
-import { visibleEvents } from "@shared/calendar";
+import { visibleEvents, gregorianCalendar, rowFromCalendar, rowFromDate, dateAtInstant, instantOf, todayDay } from "@shared/calendar";
 import { eq, sql, and, inArray, or, isNull } from "drizzle-orm";
 import { realmsTable } from "@shared/cr-schema";
 import { createRollResult, createWebSocketDiceRollMessage, type RollRequest } from "./dice/serverRollHandler";
@@ -3975,6 +3975,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Set the default scene as active
       await storage.setActiveScene(campaign.id, defaultScene.id);
+
+      // Every campaign starts with the real calendar. It is the one the
+      // table already has, so it is both useful on its own and the thing a
+      // made-up calendar gets pinned to later. A campaign that never opens
+      // the calendar never notices it.
+      try {
+        await seedEarthCalendar(campaign.id);
+      } catch (calErr) {
+        // A campaign without a calendar is still a campaign; the GM can add
+        // one from the panel. Better that than failing the whole creation.
+        console.error('[POST /api/campaigns] Failed to provision the default calendar:', calErr);
+      }
 
       res.json(campaign);
     } catch (err) {
@@ -22227,6 +22239,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   /**
+   * Give a campaign the real calendar, set to today.
+   *
+   * Starting it on the actual date rather than on year 1 means the holidays
+   * and the week along the top say something true the moment it is opened,
+   * and a GM who wants a fantasy calendar pins it to a real date they can
+   * recognise rather than to an arbitrary epoch.
+   */
+  async function seedEarthCalendar(campaignId: string) {
+    const cal = gregorianCalendar("seed");
+    const now = dateAtInstant(cal, todayDay());
+    const row = await storage.createWorldCalendar({
+      campaignId,
+      ...(rowFromCalendar(cal) as any),
+      ...(rowFromDate(now) as any),
+    } as any);
+    await storage.updateCampaign(campaignId, {
+      activeCalendarId: row.id,
+      calendarInstant: instantOf(cal, now),
+    } as any);
+    return row;
+  }
+
+  /** The same thing, for a campaign that predates calendars. */
+  app.post("/api/campaigns/:campaignId/calendars/earth", requireAuth, async (req, res) => {
+    try {
+      const { campaignId } = req.params;
+      const campaign = await storage.getCampaign(campaignId);
+      if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+      const isGM = await hasGmAccess(req.session.userId!, campaignId, campaign.gmUserId, req);
+      if (!isGM) return res.status(403).json({ error: "Only GMs can add calendars" });
+      const row = await seedEarthCalendar(campaignId);
+      broadcastToCampaign(campaignId, { type: "world_calendar_created", calendar: row });
+      broadcastToCampaign(campaignId, { type: "calendar_active_changed", campaignId, calendarId: row.id });
+      res.status(201).json(row);
+    } catch (e) {
+      console.error("Failed to add the Earth calendar:", e);
+      res.status(500).json({ error: "Failed to add the calendar" });
+    }
+  });
+
+  /**
    * Move the table's clock.
    *
    * One instant for the campaign, not a date per calendar: the GM switching
@@ -22430,6 +22483,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         hoursPerDay: (source as any).hoursPerDay ?? 24,
         dayParts: (source as any).dayParts ?? [],
         firstWeekday: (source as any).firstWeekday ?? 0,
+        anchorIso: (source as any).anchorIso ?? "2000-01-01",
+        anchorDate: (source as any).anchorDate ?? { year: 1, month: 0, day: 0, hour: 0 },
+        leap: (source as any).leap ?? null,
+        holidays: (source as any).holidays ?? [],
         yearSuffix: source.yearSuffix,
       } as any);
       broadcastToCampaign(campaignId, { type: "world_calendar_created", calendar: copy });

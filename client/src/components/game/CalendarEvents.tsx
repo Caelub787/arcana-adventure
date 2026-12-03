@@ -13,7 +13,7 @@
  * nobody trusts it again.
  */
 import { useMemo, useState } from "react";
-import { Cake, FileText, Link2, Lock, Plus, Repeat, Trash2 } from "lucide-react";
+import { Cake, FileText, Link2, Lock, PartyPopper, Plus, Repeat, Trash2 } from "lucide-react";
 import { useAgMaybe } from "@/agnostic/hooks";
 import type { CalEvent } from "@/lib/campaignCalendar";
 import {
@@ -39,7 +39,9 @@ export function EventRow({ event, cal, onRemove }: {
       <span className="mt-0.5 shrink-0">
         {event.derived === "birthday"
           ? <Cake className="h-3.5 w-3.5 text-pink-300" />
-          : <span className="block h-2.5 w-2.5 rounded-full mt-0.5" style={{ background: event.color || "#d4a24c" }} />}
+          : event.derived === "holiday"
+            ? <PartyPopper className="h-3.5 w-3.5 text-sky-300" />
+            : <span className="block h-2.5 w-2.5 rounded-full mt-0.5" style={{ background: event.color || "#d4a24c" }} />}
       </span>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5">
@@ -48,7 +50,7 @@ export function EventRow({ event, cal, onRemove }: {
           {event.yearly && event.derived !== "birthday" && <Repeat className="h-3 w-3 text-stone-500 shrink-0" aria-label="Every year" />}
         </span>
         {event.body && <span className="block text-[11px] text-stone-400 whitespace-pre-wrap">{event.body}</span>}
-        <span className="block text-[10px] text-stone-500">{formatTime(cal, when)}</span>
+        {!event.derived && <span className="block text-[10px] text-stone-500">{formatTime(cal, when)}</span>}
         {openable && (
           <button
             type="button"
@@ -196,6 +198,7 @@ export function ComingUp({ cal, now, found }: {
           <span className="flex-1 min-w-0">
             <span className="block text-xs text-stone-200 truncate">
               {event.derived === "birthday" && <Cake className="inline h-3 w-3 text-pink-300 mr-1" />}
+              {event.derived === "holiday" && <PartyPopper className="inline h-3 w-3 text-sky-300 mr-1" />}
               {event.title}
             </span>
             <span className="block text-[10px] text-stone-500 truncate">{formatDate(cal, dateAtInstant(cal, day))}</span>

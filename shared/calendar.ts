@@ -53,6 +53,54 @@ export interface GameCalendar {
    */
   anchorIso: string;
   anchorDate: GameDate;
+  /**
+   * A year that is one day longer, now and then. Null on most made-up
+   * calendars, which is why every other sum here can assume a fixed year
+   * length and stay simple.
+   *
+   * It exists because a real calendar is one of the faces a table wants, and
+   * a 365 day Gregorian would slip a day every four years — which, with the
+   * anchor tying it to real dates, you would actually see.
+   */
+  leap: CalLeap | null;
+  /** Days that come round every year on this calendar, by rule. */
+  holidays: CalHoliday[];
+}
+
+/**
+ * When a year gets an extra day.
+ *
+ * The rule rather than a list, so it is right for every year instead of for
+ * the range somebody remembered to fill in. Gregorian is every 4, except
+ * every 100, except that every 400 counts after all.
+ */
+export interface CalLeap {
+  /** Which month the extra day goes on the end of. */
+  month: number;
+  every: number;
+  /** ...but not these. */
+  exceptEvery?: number;
+  /** ...except these after all. */
+  alsoEvery?: number;
+}
+
+/**
+ * A day that comes round every year.
+ *
+ * Either a fixed date (the 4th of July) or an nth weekday of a month (the
+ * fourth Thursday of November), because half the ones people actually mark
+ * move around. `nth: -1` is the last one in the month.
+ */
+export interface CalHoliday {
+  name: string;
+  /** 0-based. */
+  month: number;
+  /** 0-based day of the month, for a fixed date. */
+  day?: number;
+  /** Index into the calendar's weekdays, for a moving one. */
+  weekday?: number;
+  /** Which one: 1 is the first, -1 is the last. */
+  nth?: number;
 }
 
 /** A moment on a calendar. `month` and `day` are 0-based; `year` may be negative. */
@@ -111,6 +159,8 @@ export function starterCalendar(id: string, name = "Campaign Calendar"): GameCal
     firstWeekday: 0,
     anchorIso: DEFAULT_ANCHOR_ISO,
     anchorDate: { year: 1, month: 0, day: 0, hour: 0 },
+    leap: null,
+    holidays: [],
   };
 }
 
@@ -158,6 +208,13 @@ export function sanitizeCalendar(raw: unknown, id: string): GameCalendar {
     dayParts,
     yearSuffix: typeof r.yearSuffix === "string" ? r.yearSuffix.trim().slice(0, 40) : "",
     firstWeekday: weekdays.length ? Math.min(weekdays.length - 1, Math.max(0, whole(r.firstWeekday, 0))) : 0,
+    leap: cleanLeap(r.leap, months.length || 1),
+    holidays: Array.isArray(r.holidays)
+      ? r.holidays
+          .map((h, i) => cleanHoliday(h, months.length || 1, weekdays.length, i))
+          .filter((h): h is CalHoliday => !!h)
+          .slice(0, 100)
+      : [],
     anchorIso: cleanIso(r.anchorIso),
     anchorDate: {
       year: whole((r.anchorDate as Partial<GameDate> | undefined)?.year, 1),
@@ -176,6 +233,38 @@ export function sanitizeCalendar(raw: unknown, id: string): GameCalendar {
  * the month after that, so "2026-13-99" is a finite number and looks fine
  * right up until the anchor is three months off.
  */
+function cleanLeap(raw: unknown, monthCount: number): CalLeap | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<CalLeap>;
+  const every = whole(r.every, 0);
+  // "Every 0 years" is a division by nothing waiting to happen, so it
+  // becomes no leap rule at all rather than an infinity in the arithmetic.
+  if (every < 1) return null;
+  const out: CalLeap = { month: Math.min(monthCount - 1, Math.max(0, whole(r.month, 0))), every };
+  const except = whole(r.exceptEvery, 0);
+  if (except > 0) out.exceptEvery = except;
+  const also = whole(r.alsoEvery, 0);
+  if (also > 0) out.alsoEvery = also;
+  return out;
+}
+
+function cleanHoliday(raw: unknown, monthCount: number, weekdayCount: number, i: number): CalHoliday | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Partial<CalHoliday>;
+  const out: CalHoliday = {
+    name: text(r.name, `Holiday ${i + 1}`),
+    month: Math.min(monthCount - 1, Math.max(0, whole(r.month, 0))),
+  };
+  if (r.weekday !== undefined && r.weekday !== null && weekdayCount > 0) {
+    out.weekday = Math.min(weekdayCount - 1, Math.max(0, whole(r.weekday, 0)));
+    const nth = whole(r.nth, 1);
+    out.nth = nth === 0 ? 1 : Math.max(-1, Math.min(10, nth));
+  } else {
+    out.day = Math.max(0, whole(r.day, 0));
+  }
+  return out;
+}
+
 export function cleanIso(raw: unknown): string {
   const s = typeof raw === "string" ? raw.trim() : "";
   if (!/^-?\d{4,6}-\d{2}-\d{2}$/.test(s)) return DEFAULT_ANCHOR_ISO;
@@ -185,12 +274,46 @@ export function cleanIso(raw: unknown): string {
 }
 
 /** Every year is this long, which is what makes the rest of the file simple. */
-export function daysInYear(cal: GameCalendar): number {
-  return cal.months.reduce((n, m) => n + Math.max(1, m.days), 0);
+export function daysInYear(cal: GameCalendar, year?: number): number {
+  const base = cal.months.reduce((n, m) => n + Math.max(1, m.days), 0);
+  return base + (year !== undefined && isLeapYear(cal, year) ? 1 : 0);
 }
 
-export function daysInMonth(cal: GameCalendar, month: number): number {
-  return Math.max(1, cal.months[clampMonth(cal, month)]?.days ?? 1);
+export function daysInMonth(cal: GameCalendar, month: number, year?: number): number {
+  const m = clampMonth(cal, month);
+  const base = Math.max(1, cal.months[m]?.days ?? 1);
+  const extra = year !== undefined && cal.leap?.month === m && isLeapYear(cal, year) ? 1 : 0;
+  return base + extra;
+}
+
+/** Whole division that treats negative years the way a number line does. */
+const divides = (year: number, n: number): boolean => n > 0 && ((year % n) + n) % n === 0;
+
+export function isLeapYear(cal: GameCalendar, year: number): boolean {
+  const rule = cal.leap;
+  if (!rule) return false;
+  let leap = divides(year, rule.every);
+  if (leap && rule.exceptEvery) leap = !divides(year, rule.exceptEvery);
+  if (!leap && rule.alsoEvery && divides(year, rule.alsoEvery)) leap = true;
+  return leap;
+}
+
+/**
+ * How many longer years there have been before this one.
+ *
+ * Counted with a formula rather than by walking the years, because walking
+ * from year 1 to year 2026 on every weekday lookup and every event on the
+ * grid adds up fast. Math.floor is floor division for negatives too, which
+ * is exactly the signed count wanted on the far side of year 1.
+ */
+function leapsBefore(cal: GameCalendar, year: number): number {
+  const rule = cal.leap;
+  if (!rule) return 0;
+  const n = year - 1;
+  let count = Math.floor(n / rule.every);
+  if (rule.exceptEvery) count -= Math.floor(n / rule.exceptEvery);
+  if (rule.alsoEvery) count += Math.floor(n / rule.alsoEvery);
+  return count;
 }
 
 const clampMonth = (cal: GameCalendar, month: number): number =>
@@ -199,9 +322,10 @@ const clampMonth = (cal: GameCalendar, month: number): number =>
 /** How far into its year a date sits, counting from 0. */
 export function dayOfYear(cal: GameCalendar, date: GameDate): number {
   const month = clampMonth(cal, date.month);
+  const year = whole(date.year, 1);
   let n = 0;
-  for (let i = 0; i < month; i++) n += Math.max(1, cal.months[i].days);
-  return n + Math.min(daysInMonth(cal, month) - 1, Math.max(0, whole(date.day, 0)));
+  for (let i = 0; i < month; i++) n += daysInMonth(cal, i, year);
+  return n + Math.min(daysInMonth(cal, month, year) - 1, Math.max(0, whole(date.day, 0)));
 }
 
 /**
@@ -212,17 +336,26 @@ export function dayOfYear(cal: GameCalendar, date: GameDate): number {
  * and pretending otherwise would only put a hole in the number line.
  */
 export function absoluteDay(cal: GameCalendar, date: GameDate): number {
-  return (whole(date.year, 1) - 1) * daysInYear(cal) + dayOfYear(cal, date);
+  const year = whole(date.year, 1);
+  return (year - 1) * daysInYear(cal) + leapsBefore(cal, year) + dayOfYear(cal, date);
 }
 
 /** Turn a day number back into a date. The inverse of absoluteDay. */
 export function dateFromAbsoluteDay(cal: GameCalendar, abs: number, hour = 0): GameDate {
   const perYear = daysInYear(cal);
-  const year = Math.floor(abs / perYear) + 1;
-  let left = abs - (year - 1) * perYear;
+  const startOf = (y: number) => (y - 1) * perYear + leapsBefore(cal, y);
+  // Guess, then step. With a leap rule the years aren't all the same length,
+  // so there is no closed form; but the guess is never more than a day or
+  // two out, so this settles in one or two turns rather than counting up
+  // from year 1.
+  let year = Math.floor(abs / perYear) + 1;
+  for (let i = 0; i < 8 && startOf(year) > abs; i++) year--;
+  for (let i = 0; i < 8 && startOf(year + 1) <= abs; i++) year++;
+
+  let left = abs - startOf(year);
   let month = 0;
-  while (month < cal.months.length - 1 && left >= Math.max(1, cal.months[month].days)) {
-    left -= Math.max(1, cal.months[month].days);
+  while (month < cal.months.length - 1 && left >= daysInMonth(cal, month, year)) {
+    left -= daysInMonth(cal, month, year);
     month++;
   }
   return { year, month, day: left, hour: Math.min(cal.hoursPerDay - 1, Math.max(0, whole(hour, 0))) };
@@ -232,10 +365,11 @@ export function dateFromAbsoluteDay(cal: GameCalendar, abs: number, hour = 0): G
 export function normalize(cal: GameCalendar, date: Partial<GameDate> | null | undefined): GameDate {
   const d = date ?? {};
   const month = clampMonth(cal, d.month ?? 0);
+  const year = whole(d.year, 1);
   return {
-    year: whole(d.year, 1),
+    year,
     month,
-    day: Math.min(daysInMonth(cal, month) - 1, Math.max(0, whole(d.day, 0))),
+    day: Math.min(daysInMonth(cal, month, year) - 1, Math.max(0, whole(d.day, 0))),
     hour: Math.min(cal.hoursPerDay - 1, Math.max(0, whole(d.hour, 0))),
   };
 }
@@ -439,6 +573,8 @@ export interface CalendarRow {
   yearSuffix?: string | null;
   anchorIso?: string | null;
   anchorDate?: unknown;
+  leap?: unknown;
+  holidays?: unknown;
 }
 
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
@@ -462,6 +598,8 @@ export function calendarFromRow(row: CalendarRow): GameCalendar {
       firstWeekday: row.firstWeekday ?? 0,
       anchorIso: row.anchorIso ?? DEFAULT_ANCHOR_ISO,
       anchorDate: row.anchorDate ?? { year: 1, month: 0, day: 0, hour: 0 },
+      leap: row.leap ?? null,
+      holidays: row.holidays ?? [],
     },
     row.id,
   );
@@ -491,6 +629,8 @@ export function rowFromCalendar(cal: GameCalendar): Record<string, unknown> {
     firstWeekday: cal.firstWeekday,
     anchorIso: cal.anchorIso,
     anchorDate: { ...cal.anchorDate },
+    leap: cal.leap ? { ...cal.leap } : null,
+    holidays: cal.holidays.map((h) => ({ ...h })),
   };
 }
 
@@ -703,4 +843,138 @@ export function byDay<E extends PlacedEvent>(found: readonly Occurrence<E>[]): M
  */
 export function visibleEvents<E extends { gmOnly?: boolean | null }>(events: readonly E[], isGM: boolean): E[] {
   return isGM ? [...events] : events.filter((e) => !e.gmOnly);
+}
+
+// --------------------------------------------------------------------------- holidays
+
+/**
+ * Where a holiday lands in a given year.
+ *
+ * Returns null when the rule asks for something that year hasn't got — a
+ * fifth Monday in a month with four of them. Better nothing than a day
+ * quietly moved into the next month.
+ */
+export function holidayDay(cal: GameCalendar, h: CalHoliday, year: number): number | null {
+  const month = clampMonth(cal, h.month);
+  const length = daysInMonth(cal, month, year);
+  if (h.weekday === undefined || !cal.weekdays.length) {
+    const day = Math.max(0, whole(h.day, 0));
+    return day < length ? day : null;
+  }
+  const week = cal.weekdays.length;
+  const firstOn = weekdayOf(cal, { year, month, day: 0, hour: 0 }) ?? 0;
+  const offset = ((h.weekday - firstOn) % week + week) % week;
+  const nth = h.nth ?? 1;
+  const day = nth === -1
+    ? offset + Math.floor((length - 1 - offset) / week) * week
+    : offset + (nth - 1) * week;
+  return day >= 0 && day < length ? day : null;
+}
+
+/** Every holiday this calendar keeps, placed in one of its years. */
+export function holidaysInYear(cal: GameCalendar, year: number): { name: string; date: GameDate }[] {
+  const out: { name: string; date: GameDate }[] = [];
+  for (const h of cal.holidays) {
+    const day = holidayDay(cal, h, year);
+    if (day === null) continue;
+    out.push({ name: h.name, date: { year, month: clampMonth(cal, h.month), day, hour: 0 } });
+  }
+  return out.sort((a, b) => absoluteDay(cal, a.date) - absoluteDay(cal, b.date));
+}
+
+/**
+ * Holidays between two day numbers, as events the calendar can show.
+ *
+ * Worked out on the spot rather than stored, the same way birthdays are:
+ * they are a property of the calendar, so importing one brings its holidays
+ * with it and nobody ends up with a copy to maintain.
+ */
+export function holidayEvents(
+  cal: GameCalendar,
+  fromDay: number,
+  toDay: number,
+): { id: string; title: string; day: number; date: GameDate }[] {
+  if (!cal.holidays.length || toDay < fromDay) return [];
+  const first = dateAtInstant(cal, fromDay).year;
+  const last = dateAtInstant(cal, toDay).year;
+  const out: { id: string; title: string; day: number; date: GameDate }[] = [];
+  // A window wider than a few years is the month grid being asked something
+  // silly; the cap keeps it from turning into thousands of rows.
+  for (let year = first; year <= last && year - first < 200; year++) {
+    for (const { name, date } of holidaysInYear(cal, year)) {
+      const day = dayOf(cal, date);
+      if (day >= fromDay && day <= toDay) out.push({ id: `holiday:${cal.id}:${year}:${name}`, title: name, day, date });
+    }
+  }
+  return out.sort((a, b) => a.day - b.day);
+}
+
+// --------------------------------------------------------------------------- the real one
+
+export const GREGORIAN_MONTHS: CalMonth[] = [
+  { name: "January", days: 31 }, { name: "February", days: 28 }, { name: "March", days: 31 },
+  { name: "April", days: 30 }, { name: "May", days: 31 }, { name: "June", days: 30 },
+  { name: "July", days: 31 }, { name: "August", days: 31 }, { name: "September", days: 30 },
+  { name: "October", days: 31 }, { name: "November", days: 30 }, { name: "December", days: 31 },
+];
+
+export const GREGORIAN_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** Sunday is 0, as in the list above. */
+const SUN = 0, MON = 1, THU = 4;
+
+export const US_HOLIDAYS: CalHoliday[] = [
+  { name: "New Year's Day", month: 0, day: 0 },
+  { name: "Martin Luther King Jr. Day", month: 0, weekday: MON, nth: 3 },
+  { name: "Valentine's Day", month: 1, day: 13 },
+  { name: "Presidents' Day", month: 1, weekday: MON, nth: 3 },
+  { name: "St. Patrick's Day", month: 2, day: 16 },
+  { name: "Mother's Day", month: 4, weekday: SUN, nth: 2 },
+  { name: "Memorial Day", month: 4, weekday: MON, nth: -1 },
+  { name: "Juneteenth", month: 5, day: 18 },
+  { name: "Father's Day", month: 5, weekday: SUN, nth: 3 },
+  { name: "Independence Day", month: 6, day: 3 },
+  { name: "Labor Day", month: 8, weekday: MON, nth: 1 },
+  { name: "Indigenous Peoples' Day", month: 9, weekday: MON, nth: 2 },
+  { name: "Halloween", month: 9, day: 30 },
+  { name: "Veterans Day", month: 10, day: 10 },
+  { name: "Thanksgiving", month: 10, weekday: THU, nth: 4 },
+  { name: "Christmas Eve", month: 11, day: 23 },
+  { name: "Christmas Day", month: 11, day: 24 },
+  { name: "New Year's Eve", month: 11, day: 30 },
+];
+
+/**
+ * The real calendar, as one of the faces.
+ *
+ * It is the one every table already has, which makes it the natural thing
+ * to pin a made-up calendar to: say that the 3rd of January 2012 is the 12th
+ * of Frostfall in year 814, and every conversion after that falls out of it.
+ *
+ * Leap years are the reason this file grew a leap rule at all. Without one
+ * it would slip a day every four years against the real dates it is supposed
+ * to be the reference for, which is the one thing a reference may not do.
+ *
+ * Easter and the rest of the moveable feasts are not here. They are worked
+ * out from the moon rather than from a weekday rule, and a calendar that
+ * quietly got Easter wrong would be worse than one that doesn't claim to
+ * know.
+ */
+export function gregorianCalendar(id: string, name = "Earth Calendar"): GameCalendar {
+  return {
+    id,
+    name,
+    months: GREGORIAN_MONTHS.map((m) => ({ ...m })),
+    weekdays: [...GREGORIAN_WEEKDAYS],
+    hoursPerDay: 24,
+    dayParts: [],
+    yearSuffix: "",
+    // Chosen so the anchor day comes out on the weekday it really was; see
+    // the test that checks real dates against the ones a browser agrees with.
+    firstWeekday: 1,
+    anchorIso: "2000-01-01",
+    anchorDate: { year: 2000, month: 0, day: 0, hour: 0 },
+    leap: { month: 1, every: 4, exceptEvery: 100, alsoEvery: 400 },
+    holidays: US_HOLIDAYS.map((h) => ({ ...h })),
+  };
 }

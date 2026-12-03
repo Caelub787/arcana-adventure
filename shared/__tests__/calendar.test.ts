@@ -17,6 +17,8 @@ import {
   calendarFromRow, dateFromRow, rowFromCalendar, rowFromDate, shouldBecomeDateField,
   instantOf, dateAtInstant, convert, realDateOf, isoToDay, dayToIso, cleanIso,
   occurrences, eventsBetween, byDay, dayOf, visibleEvents,
+  gregorianCalendar, isLeapYear, holidaysInYear, holidayDay, holidayEvents,
+  GREGORIAN_WEEKDAYS, US_HOLIDAYS,
 } from "../calendar";
 
 /** Three months, 10 + 1 + 5 = 16 days a year. Four day week. Ten hour day. */
@@ -636,5 +638,174 @@ describe("what a player is allowed to see", () => {
     const original = [...rows];
     visibleEvents(rows, true).pop();
     expect(rows).toEqual(original);
+  });
+});
+
+/**
+ * The real calendar, as one of the faces.
+ *
+ * It is the reference every other calendar gets pinned to, so it has to be
+ * right rather than nearly right. The tests here check it against what a
+ * browser's own Date says, because "I worked out the arithmetic and it
+ * looked fine" is exactly how a calendar ends up a day out in 2100.
+ */
+describe("the Earth calendar", () => {
+  const g = gregorianCalendar("g");
+  /** The same date, read by the thing that already knows. */
+  const real = (iso: string) => new Date(`${iso}T00:00:00Z`);
+
+  it("has twelve months, January to December", () => {
+    expect(g.months.map((m) => m.name)).toEqual([
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December",
+    ]);
+    expect(daysInYear(g)).toBe(365);
+  });
+
+  it("knows which years are longer", () => {
+    for (const [year, leap] of [[1999, false], [2000, true], [2004, true], [1900, false], [2100, false], [2400, true]] as const) {
+      expect(isLeapYear(g, year), String(year)).toBe(leap);
+    }
+    expect(daysInMonth(g, 1, 2024)).toBe(29);
+    expect(daysInMonth(g, 1, 2023)).toBe(28);
+    expect(daysInYear(g, 2024)).toBe(366);
+  });
+
+  it("agrees with a real date, across leap years and centuries", () => {
+    const check = (iso: string) => {
+      const d = real(iso);
+      const mine = { year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate() - 1, hour: 0 };
+      expect(realDateOf(g, mine), iso).toBe(iso);
+    };
+    for (const iso of [
+      "1970-01-01", "1999-12-31", "2000-01-01", "2000-02-29", "2001-03-01",
+      "2024-02-29", "2026-12-03", "2100-03-01", "2400-02-29", "1900-03-01",
+    ]) check(iso);
+  });
+
+  it("says the right day of the week", () => {
+    for (const iso of ["1970-01-01", "2000-01-01", "2024-02-29", "2026-12-03", "2100-03-01"]) {
+      const d = real(iso);
+      const mine = { year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate() - 1, hour: 0 };
+      expect(weekdayName(g, mine), iso).toBe(GREGORIAN_WEEKDAYS[d.getUTCDay()]);
+    }
+  });
+
+  it("counts the days between two real dates the way the calendar does", () => {
+    const from = { year: 2024, month: 0, day: 0, hour: 0 };
+    const to = { year: 2025, month: 0, day: 0, hour: 0 };
+    expect(daysBetween(g, from, to)).toBe(366); // 2024 is a leap year
+  });
+
+  it("round-trips every day of a leap February", () => {
+    for (let day = 0; day < 29; day++) {
+      const date = { year: 2024, month: 1, day, hour: 0 };
+      expect(dateFromAbsoluteDay(g, absoluteDay(g, date)), `day ${day + 1}`).toEqual(date);
+    }
+  });
+
+  it("round-trips across the 1900 and 2000 century rules", () => {
+    for (const year of [1899, 1900, 1901, 1999, 2000, 2001, 2099, 2100, 2101]) {
+      for (const month of [0, 1, 2, 11]) {
+        const date = { year, month, day: 0, hour: 0 };
+        expect(dateFromAbsoluteDay(g, absoluteDay(g, date)), `${year}-${month}`).toEqual(date);
+      }
+    }
+  });
+
+  it("lets a fantasy calendar be pinned to a real date", () => {
+    // The thing the whole feature is for: "the 3rd of January 2012 is the
+    // 8th of Longmonth, year 814" and every conversion follows.
+    const pinned = { year: 814, month: 0, day: 7, hour: 0 };
+    const fantasy: GameCalendar = { ...odd, anchorIso: "2012-01-03", anchorDate: pinned };
+    expect(convert(g, { year: 2012, month: 0, day: 2, hour: 0 }, fantasy)).toEqual(pinned);
+    // And a day later on each is still a day later on the other.
+    expect(convert(g, { year: 2012, month: 0, day: 3, hour: 0 }, fantasy))
+      .toEqual(addDays(fantasy, pinned, 1));
+    // Including across a leap day on the real side, which the fantasy
+    // calendar knows nothing about and must not be confused by.
+    expect(daysBetween(fantasy,
+      convert(g, { year: 2012, month: 1, day: 27, hour: 0 }, fantasy),
+      convert(g, { year: 2012, month: 2, day: 0, hour: 0 }, fantasy))).toBe(2);
+  });
+});
+
+describe("American holidays", () => {
+  const g = gregorianCalendar("g");
+  const on = (year: number, name: string) => {
+    const hit = holidaysInYear(g, year).find((h) => h.name === name);
+    return hit ? realDateOf(g, hit.date) : null;
+  };
+
+  it("puts the fixed ones on their date", () => {
+    expect(on(2026, "New Year's Day")).toBe("2026-01-01");
+    expect(on(2026, "Independence Day")).toBe("2026-07-04");
+    expect(on(2026, "Juneteenth")).toBe("2026-06-19");
+    expect(on(2026, "Halloween")).toBe("2026-10-31");
+    expect(on(2026, "Veterans Day")).toBe("2026-11-11");
+    expect(on(2026, "Christmas Day")).toBe("2026-12-25");
+    expect(on(2026, "New Year's Eve")).toBe("2026-12-31");
+  });
+
+  it("works out the moving ones", () => {
+    // Checked against the real 2026 dates.
+    expect(on(2026, "Martin Luther King Jr. Day")).toBe("2026-01-19");
+    expect(on(2026, "Presidents' Day")).toBe("2026-02-16");
+    expect(on(2026, "Memorial Day")).toBe("2026-05-25");
+    expect(on(2026, "Labor Day")).toBe("2026-09-07");
+    expect(on(2026, "Thanksgiving")).toBe("2026-11-26");
+  });
+
+  it("gets the moving ones right in a different year too", () => {
+    expect(on(2024, "Thanksgiving")).toBe("2024-11-28");
+    expect(on(2024, "Memorial Day")).toBe("2024-05-27");
+    expect(on(2025, "Thanksgiving")).toBe("2025-11-27");
+    expect(on(2025, "Labor Day")).toBe("2025-09-01");
+  });
+
+  it("always lands a 'last Monday' inside its own month", () => {
+    for (let year = 2020; year <= 2040; year++) {
+      const iso = on(year, "Memorial Day")!;
+      const d = new Date(`${iso}T00:00:00Z`);
+      expect(d.getUTCMonth(), iso).toBe(4);
+      expect(d.getUTCDay(), iso).toBe(1);
+      expect(d.getUTCDate(), iso).toBeGreaterThan(24);
+    }
+  });
+
+  it("always lands a 'fourth Thursday' on a Thursday", () => {
+    for (let year = 2020; year <= 2040; year++) {
+      const d = new Date(`${on(year, "Thanksgiving")}T00:00:00Z`);
+      expect(d.getUTCDay(), String(year)).toBe(4);
+      expect(d.getUTCDate()).toBeGreaterThanOrEqual(22);
+      expect(d.getUTCDate()).toBeLessThanOrEqual(28);
+    }
+  });
+
+  it("gives nothing rather than spilling into the next month", () => {
+    // There is no fifth Monday in most Februaries, and quietly answering
+    // "the 3rd of March" would be worse than answering nothing.
+    expect(holidayDay(g, { name: "Nope", month: 1, weekday: 1, nth: 5 }, 2026)).toBeNull();
+    expect(holidayDay(g, { name: "Nope", month: 0, day: 60 }, 2026)).toBeNull();
+  });
+
+  it("shows up as events on the days it should", () => {
+    const from = dayOf(g, { year: 2026, month: 10, day: 0, hour: 0 });
+    const to = from + 29;
+    const found = holidayEvents(g, from, to);
+    expect(found.map((f) => f.title)).toEqual(["Veterans Day", "Thanksgiving"]);
+  });
+
+  it("brings its holidays with it when the calendar is copied", () => {
+    // They live on the calendar, not in an events table, so there is never
+    // a second copy to keep in step.
+    const copy = sanitizeCalendar(JSON.parse(JSON.stringify(g)), "copy");
+    expect(copy.holidays).toHaveLength(US_HOLIDAYS.length);
+    expect(copy.leap).toEqual(g.leap);
+  });
+
+  it("drops a leap rule that would divide by nothing", () => {
+    expect(sanitizeCalendar({ leap: { month: 1, every: 0 } }, "x").leap).toBeNull();
+    expect(sanitizeCalendar({ leap: { month: 1, every: -4 } }, "x").leap).toBeNull();
   });
 });
