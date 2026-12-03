@@ -52,15 +52,17 @@ import {
   // Level 41: a saving throw per attribute, and a DC that is one of them.
   saveKey, SAVE_ARRAY, WOUND_HEALED_CONDITION, WOUND_STATE_FORMULA, WOUND_STATE_COLORS, WOUND_HEALED_HELP, SAVE_ARRAY_FORMULA, CREATION_FORMULA, CREATION_SKILLS_FORMULA, skillPicksNode, DC_FORMULA, DC_SAVE_PICK, DC_SAVE_CHOICES, DC_SAVE_NONE, DC_SAVE_HELP, DC_SAVE_N_HELP, DC_SAVE_LABEL, ATTR_CANVAS_W, ATTR_CANVAS_H,
   ensureKitTemplates,
+  ITEM_FOLD_ID,
 } from "./ca";
 import type { AgAction, AgRollSpec } from "@shared/agnostic/types";
 import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
 import { defaultScaleStep } from "@shared/agnostic/types";
 import { RENAMED_TEMPLATES, isKitFolder } from "./caFolders";
+import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 66;
+export const CA_KIT_LEVEL = 67;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -151,6 +153,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 64) await upgrade64(store);
   if (level < 65) await upgrade65(store);
   if (level < 66) await upgrade66(store);
+  if (level < 67) await upgrade67(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3377,4 +3380,75 @@ async function healKitTemplates(store: ScopeStore) {
   if (!Array.from(store.notes.values()).some((n) => n.isTemplate && n.name === "CA Character")) return;
   const added = await store.run((cs) => ensureKitTemplates(store, cs));
   if (added.length) console.log(`[agnostic] ${store.key}: added the kit's missing templates (${added.join(", ")})`);
+}
+
+
+/**
+ * An item's bookkeeping folds away.
+ *
+ * The slab at the top of every item sheet — what it is, what it weighs, what
+ * it sells for, how worn it is — matters when you are pricing something and
+ * is in the way every other time. It goes into one block that folds shut,
+ * open to start with, and each viewer's own after that.
+ *
+ * Identified by exactly the run of blocks the kit has always put there, in
+ * order: the chips, the GM note, the stats line, the durability bar. A sheet
+ * somebody has rearranged does not match, and is left alone — a fold wrapped
+ * round the wrong half of somebody's page would be worse than no fold.
+ */
+async function upgrade67(store: ScopeStore) {
+  const notes = Array.from(store.notes.values());
+  const itemTemplateIds = new Set(notes.filter((n) => n.isTemplate && CA_ITEM_TEMPLATE_NAMES.includes(n.name)).map((n) => n.id));
+  const items = notes.filter((n) => itemTemplateIds.has(n.id) || (n.templateId && itemTemplateIds.has(n.templateId)));
+
+  for (const note of items) {
+    await editPage(note, (_doc, frag) => {
+      // Already done, or done by hand.
+      if (hasType(frag, "agFold")) return;
+      const top = frag.toArray();
+      // Find the chips line: the first paragraph holding the type badge.
+      const chipsAt = top.findIndex((el) =>
+        el instanceof Y.XmlElement && el.nodeName === "paragraph"
+        && findAll(el, (f) => f.nodeName === "agField" && f.getAttribute("ref") === "item_type").length > 0);
+      if (chipsAt < 0) return;
+
+      // The run the kit puts there, and nothing else: chips, GM note, stats,
+      // durability. Any other shape and this is not a sheet we recognise.
+      const want: Array<(el: Y.XmlElement) => boolean> = [
+        (el) => el.nodeName === "paragraph",
+        (el) => el.nodeName === "agRegion",
+        (el) => el.nodeName === "paragraph" && findAll(el, (f) => f.getAttribute("ref") === "qty").length > 0,
+        (el) => el.nodeName === "agFieldBlock" && el.getAttribute("ref") === "durability",
+      ];
+      const run: Y.XmlElement[] = [];
+      for (let i = 0; i < want.length; i++) {
+        const el = top[chipsAt + i];
+        if (!(el instanceof Y.XmlElement) || !want[i](el)) return;
+        run.push(el);
+      }
+
+      // Rebuilt rather than moved: a Yjs element belongs to one parent, so
+      // the only way into a new one is as a fresh node from its own shape.
+      const inner = run.map(nodeOf);
+      frag.delete(chipsAt, run.length);
+      insertNodes(frag, chipsAt, [fold(ITEM_FOLD_ID, "Item", inner, note.name !== "CA Book" && !/\bBook\b/.test(note.name))]);
+    });
+  }
+}
+
+/** A live Yjs element read back as the plain shape the DSL builds from. */
+function nodeOf(el: Y.XmlElement): DocNode {
+  const attrs: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(el.getAttributes() ?? {})) attrs[k] = v;
+  const content: DocNode[] = [];
+  let text: Array<{ text: string; marks?: Record<string, unknown> }> = [];
+  for (const child of el.toArray()) {
+    if (child instanceof Y.XmlElement) content.push(nodeOf(child));
+    else if (child instanceof Y.XmlText) {
+      for (const d of child.toDelta() as any[]) {
+        if (typeof d.insert === "string") text.push({ text: d.insert, ...(d.attributes ? { marks: d.attributes } : {}) });
+      }
+    }
+  }
+  return { type: el.nodeName, attrs, ...(text.length ? { text } : {}), ...(content.length ? { content } : {}) } as DocNode;
 }

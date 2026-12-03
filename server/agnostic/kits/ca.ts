@@ -35,6 +35,7 @@ import { applyCACrafting } from "./caCrafting";
 import { CA_KIT_FOLDER } from "./caFolders";
 import { folderForTemplate } from "./caCrafting";
 import {
+  fold, pages,
   buildDocState, type DocNode, p, pAlign, h, hr, b, i, muted, t, icon, tip, val, block, button, columns, section, tabs, links, canvas, table, rolls, effects,
 } from "./doc";
 
@@ -150,6 +151,17 @@ export const RUNE_SOCKETS_HELP = "Rune sockets come with the item's rank: none U
 /** An item rank from anything (an old rank or a character rank): one of ITEM_RANKS, Unranked if it isn't one. */
 export const itemRankOf = (v: unknown) => { const r = String(v ?? "").split(" ")[0]; return RANK_NAMES.includes(r) ? r : "Unranked"; };
 /** Item kinds that can carry runes (gear, not supplies). */
+/**
+ * The ids the kit's own blocks are known by.
+ *
+ * Fixed rather than generated, because an upgrade has to find the block it
+ * made last time: a fresh id each run would leave a trail of folds nobody
+ * can match up.
+ */
+export const ITEM_FOLD_ID = "item_keeping";
+export const BOOK_PAGES_ID = "book_pages";
+export const BOOK_HELP = "Turn with the arrows; two pages open side by side when the window is wide enough. Add or tear out pages below, and tick Scroll to take the pages away and leave one long sheet. Everything on a page is written like any other sheet.";
+
 export const RUNEABLE_KINDS = ["Weapon", "Ranged Weapon", "Armor", "Container", "Miscellaneous"];
 /** What a ranged weapon fires: it uses up one of the matching ammunition each Attack. */
 export const AMMO_TYPES = ["Arrow", "Bolt", "Dart", "Pistol Round", "Rifle Round"];
@@ -414,7 +426,7 @@ export const LEGACY_ITEM_RANK_CHOICES = ["Unranked", ...LEGACY_RANK_NAMES.flatMa
 const ABILITY_CATEGORIES = ["Attack", "Defense", "Support", "Movement", "Utility", "Passive"];
 const ABILITY_COLORS: Record<string, string> = { Attack: "#f87171", Defense: "#60a5fa", Support: "#34d399", Movement: "#fbbf24", Utility: "#c084fc", Passive: "#a8a29e" };
 
-export const ITEM_TYPES = ["Ammunition", "Armor", "Beast Orb", "Consumable", "Container", "Crafter", "Currency", "Ingredient", "Ink", "Material", "Miscellaneous", "Part", "Ranged Weapon", "Rune", "Scroll", "Station", "Tool", "Weapon"];
+export const ITEM_TYPES = ["Ammunition", "Armor", "Beast Orb", "Book", "Consumable", "Container", "Crafter", "Currency", "Ingredient", "Ink", "Material", "Miscellaneous", "Part", "Ranged Weapon", "Rune", "Scroll", "Station", "Tool", "Weapon"];
 export const ITEM_TYPE_COLORS: Record<string, string> = { Weapon: "#f87171", "Ranged Weapon": "#fb7185", Armor: "#60a5fa", Consumable: "#34d399", Rune: "#c084fc", Container: "#fbbf24", Currency: "#facc15", Ammunition: "#fb923c", "Beast Orb": "#2dd4bf", Crafter: "#a3e635", Miscellaneous: "#a8a29e", Material: "#d6d3d1", Ingredient: "#86efac", Ink: "#f0abfc", Tool: "#fdba74", Part: "#cbd5e1", Station: "#fb923c", Scroll: "#fcd34d" };
 const SEVERITIES = ["Minor", "Moderate", "Severe"];
 const SEVERITY_COLORS: Record<string, string> = { Minor: "#a8a29e", Moderate: "#ea580c", Severe: "#dc2626" };
@@ -1024,7 +1036,7 @@ export function itemRollsNodes(): DocNode[] {
 export const CA_BEAST_TEMPLATE_NAME = "CA Beast";
 /** The beast sheet on its own, for bringing an older campaign up to date. */
 export const beastTemplateSnapshot = (): AgSnapshot => characterTemplate(true);
-export const CA_ITEM_TEMPLATE_NAMES = ["CA Weapon", "CA Ranged Weapon", "CA Armor", "CA Consumable", "CA Rune", "CA Container", "CA Currency", "CA Ammunition", "CA Item", "CA Training Item"];
+export const CA_ITEM_TEMPLATE_NAMES = ["CA Weapon", "CA Ranged Weapon", "CA Armor", "CA Consumable", "CA Rune", "CA Container", "CA Currency", "CA Ammunition", "CA Miscellaneous", "CA Training Item", "CA Book"];
 export function trainingTemplateSnapshot(): AgSnapshot { return itemTemplate("Training"); }
 
 function legacyAbilityTemplate(): AgSnapshot {
@@ -1055,12 +1067,29 @@ export const CONSUMABLE_HELP = "**Heal HP** rolls its dice and heals the owner. 
 export const consumableLine = (): DocNode => p(muted("Heals "), val("heal_dice", { look: { bold: true } }), muted(" HP, or one wound up to "), val("heal_wounds", { look: { bold: true } }));
 export const RUNE_HELP = "Attach it to a weapon or armor from that item's Runes list. The GM can also make it change values (Links → Changes values).";
 export const CONTAINER_HELP = "A Backpack raises its owner's carry weight by its capacity while equipped. A Storage Ring holds its own items (below).";
-export type ItemKind = "Weapon" | "Ranged Weapon" | "Armor" | "Consumable" | "Rune" | "Container" | "Currency" | "Ammunition" | "Miscellaneous" | "Training" | "Material" | "Ingredient" | "Ink" | "Tool" | "Part" | "Station" | "Scroll";
+export type ItemKind = "Weapon" | "Ranged Weapon" | "Armor" | "Consumable" | "Rune" | "Container" | "Currency" | "Ammunition" | "Miscellaneous" | "Training" | "Material" | "Ingredient" | "Ink" | "Tool" | "Part" | "Station" | "Scroll" | "Book";
 /** Crafting supplies and parts (see kits/caCrafting.ts). */
 export const CA_CRAFT_ITEM_KINDS: ItemKind[] = ["Material", "Ingredient", "Ink", "Tool", "Part", "Station", "Scroll"];
 
 /** What a training item can raise: every attribute and skill, by name → value key. */
 const RAISABLE = [...ATTRS.map((a) => ({ name: a.name, key: a.key, kind: "attribute" })), ...SKILLS.map((k) => ({ name: k.name, key: k.key, kind: "skill" }))];
+
+/**
+ * How an item's page is laid out.
+ *
+ * Its own function so the shape can be looked at without building a document
+ * — the snapshot keeps the page as Yjs state, which is the right thing to
+ * store and the wrong thing to make assertions about.
+ */
+export function itemPage(kind: ItemKind, keeping: DocNode[], body: DocNode[]): DocNode[] {
+  return [
+    block("summary", { display: "value", showLabel: false, look: { bold: true } }),
+    // The bookkeeping folds away. Open everywhere except a book, where it is
+    // between you and the page you opened it to read.
+    fold(ITEM_FOLD_ID, "Item", keeping, kind !== "Book"),
+    ...(body.length ? [hr(), ...body] : []),
+  ];
+}
 
 export function itemTemplate(kind: ItemKind): AgSnapshot {
   const s = new Sheet();
@@ -1214,23 +1243,38 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
       p(muted("PART OF "), val("part_of", { look: { bold: true } }), "    ", muted("MATERIAL "), val("material", { look: { bold: true } })),
       p(muted("QUALITY "), val("quality", { look: { bold: true } }), muted("%    DAMAGE "), val("damage_bonus", { look: { bold: true } }), muted("    ACCURACY "), val("accuracy", { look: { bold: true } })));
   }
+  if (kind === "Book") {
+    body.push(
+      h(3, icon("BookOpen", GILT, 16), " Pages ", tip(BOOK_HELP)),
+      pages(BOOK_PAGES_ID, [
+        { content: [p(t("Write here.", { bold: {} })), p(muted("Add a page with the button below. Turn with the arrows — two pages open side by side when the window is wide enough."))] },
+        { content: [p()] },
+      ]),
+    );
+  }
   // Every item can have rolls (a weapon starts with Attack and Damage) and effects on its owner.
   body.push(...itemRollsNodes(), ...effectsNodes("owner", "equipped", ITEM_EFFECTS_HELP));
   if (RUNEABLE_KINDS.includes(kind)) body.push(...runeSlotNodes());
 
   s.region("r_gm", "GM notes", [p(t("GM only: ", { bold: {}, textStyle: { color: "#fbbf24" } }), i("notes about this item only the GM sees."))], { view: "gm", edit: "gm" });
-  const page: DocNode[] = [
-    block("summary", { display: "value", showLabel: false, look: { bold: true } }),
+  // The bookkeeping — what it is, what it weighs, what it sells for — folded
+  // into one block. It matters when you are pricing something and is in the
+  // way every other time; on a book it is in the way always, because you
+  // opened it to read the page.
+  const keeping: DocNode[] = [
     p(val("item_type", { display: "badge" }), " ", val("rank_tag", { display: "badge" })),
     section("r_gm", { bg: "#451a0322", outline: "#f59e0b66", radius: 8, padding: 8 }),
     stats,
     block("durability", { maxRef: "durability_max", display: "bar", label: "Durability", showLabel: true, look: { color: "#22c55e", height: 8, radius: 4, labelPos: "left", numbers: "fraction", width: 60 } }),
-    ...(body.length ? [hr(), ...body] : []),
   ];
-  return s.snapshot({
-    type: "item", name: kind === "Miscellaneous" ? "CA Item" : kind === "Training" ? "CA Training Item" : `CA ${kind}`, playersCanCreate: true,
-    description: { Weapon: "Weapon Type, Attack and Damage rolls (add more), runes.", "Ranged Weapon": "A bow, crossbow, blowgun or gun: its Attack uses up one equipped ammunition of its Ammo category from the owner's inventory; Damage roll; runes.", Armor: "Adds to the owner's DC while equipped; runes.", Consumable: "Use it to heal HP or a wound; the stack goes down.", Rune: "Boosts; attach it to a weapon or armor.", Container: "Backpack (more carry weight) or Storage Ring (its own contents).", Currency: "Coins: quantity × value counts toward Currency.", Ammunition: "Arrows, bolts, shot.", Miscellaneous: "Anything else: crafters, beast orbs, trinkets.", Training: "Manuals, pills, elixirs: using one permanently raises an attribute or skill, or grants points to spend.", Material: "A smithing material: heat range, hardness, colour.", Ingredient: "An alchemy or rune ingredient.", Ink: "A liquid or ink: its colour and glow show on runes drawn with it.", Tool: "A carving tool or pen: runes made with it look carved or drawn.", Part: "A forged weapon part, ready to assemble.", Station: "A crafting station: a forge, an alchemist's pot, a rune pen. Its sheet is where its holder crafts.", Scroll: "Teaches a blueprint, alchemy recipe or rune to whoever carries it." }[kind],
+  const page: DocNode[] = itemPage(kind, keeping, body);
+  const out = s.snapshot({
+    type: "item", name: kind === "Miscellaneous" ? "CA Miscellaneous" : kind === "Training" ? "CA Training Item" : `CA ${kind}`, playersCanCreate: true,
+    description: { Weapon: "Weapon Type, Attack and Damage rolls (add more), runes.", "Ranged Weapon": "A bow, crossbow, blowgun or gun: its Attack uses up one equipped ammunition of its Ammo category from the owner's inventory; Damage roll; runes.", Armor: "Adds to the owner's DC while equipped; runes.", Consumable: "Use it to heal HP or a wound; the stack goes down.", Rune: "Boosts; attach it to a weapon or armor.", Container: "Backpack (more carry weight) or Storage Ring (its own contents).", Currency: "Coins: quantity × value counts toward Currency.", Ammunition: "Arrows, bolts, shot.", Miscellaneous: "Anything else: crafters, beast orbs, trinkets.", Training: "Manuals, pills, elixirs: using one permanently raises an attribute or skill, or grants points to spend.", Material: "A smithing material: heat range, hardness, colour.", Ingredient: "An alchemy or rune ingredient.", Ink: "A liquid or ink: its colour and glow show on runes drawn with it.", Tool: "A carving tool or pen: runes made with it look carved or drawn.", Part: "A forged weapon part, ready to assemble.", Station: "A crafting station: a forge, an alchemist's pot, a rune pen. Its sheet is where its holder crafts.", Scroll: "Teaches a blueprint, alchemy recipe or rune to whoever carries it.", Book: "A book with pages you turn between — two side by side when there is room. Tick Scroll on the pages block to take the pages away and leave one long sheet. An ordinary sheet otherwise, GM notes and all." }[kind],
   }, page);
+  // The page it was built from, kept alongside the document it became: the
+  // document is the right thing to store and the wrong thing to read back.
+  return Object.assign(out, { __page: page });
 }
 
 // --------------------------------------------------------------------------- wounds & traits
@@ -1597,7 +1641,7 @@ export const CA_TRACKER_CARD: AgTrackerCard = {
  * anything added later reached exactly nobody.
  */
 export function kitTemplates(): Array<[key: string, snapshot: AgSnapshot]> {
-  const items = ["Weapon", "Ranged Weapon", "Armor", "Consumable", "Rune", "Container", "Currency", "Ammunition", "Miscellaneous", "Training"] as ItemKind[];
+  const items = ["Weapon", "Ranged Weapon", "Armor", "Consumable", "Rune", "Container", "Currency", "Ammunition", "Miscellaneous", "Training", "Book"] as ItemKind[];
   return [
     ["character", characterTemplate()],
     ["beast", characterTemplate(true)],

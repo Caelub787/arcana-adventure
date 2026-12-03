@@ -5,7 +5,7 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from "
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, NodeViewContent, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import * as Y from "yjs";
-import { Settings2, GripVertical, Trash2, Lock, EyeOff, LayoutGrid, Check, Plus, Minus, ArrowUp, ArrowDown } from "lucide-react";
+import { Settings2, GripVertical, Trash2, Lock, EyeOff, LayoutGrid, Check, Plus, Minus, ArrowUp, ArrowDown, ChevronRight, ChevronLeft } from "lucide-react";
 import { Fragment } from "@tiptap/pm/model";
 import type { AgLayout, AgLayoutItem, AgLook } from "@shared/agnostic/types";
 import { regionDocName } from "@shared/agnostic/types";
@@ -29,6 +29,7 @@ import { ShiftBlock } from "../Shapeshift";
 import { SkillsBlock } from "../skills";
 import { FateBlock, TokensBlock } from "../AgTable";
 import { mergeLook } from "../lookUtil";
+import { pagesAcross, pagesShown, turnTo } from "./pageTurn";
 // Circular by design: regions contain editors that contain regions.
 import { AgEditor } from "./AgEditor";
 
@@ -859,27 +860,37 @@ export const AgTipNode = Node.create({
 });
 
 // --------------------------------------------------------------------------- tabs
-// A row of tabs, each holding its own part of the page. Which tab is open is
-// each viewer's own (remembered on this device); the content is shared.
-const activeTabs = new Map<string, number>();
-const tabListeners = new Set<() => void>();
-const tabKey = (noteId: string, tabsId: string) => `ag-tab:${noteId}:${tabsId}`;
-function getActiveTab(noteId: string, tabsId: string): number {
-  const k = tabKey(noteId, tabsId);
-  if (!activeTabs.has(k)) { let v = 0; try { v = Number(localStorage.getItem(k) ?? 0) || 0; } catch { /* storage blocked */ } activeTabs.set(k, v); }
-  return activeTabs.get(k)!;
+// Which tab is open, which page of a book you are on, whether a section is
+// folded away: each viewer's own, remembered on this device, while the
+// content itself is shared. Three blocks want exactly this, so it is one
+// store rather than three copies of it.
+const viewState = new Map<string, number>();
+const viewListeners = new Set<() => void>();
+const viewKey = (kind: string, noteId: string, id: string) => `ag-${kind}:${noteId}:${id}`;
+function getView(kind: string, noteId: string, id: string, fallback = 0): number {
+  const k = viewKey(kind, noteId, id);
+  if (!viewState.has(k)) {
+    let v = fallback;
+    try { const raw = localStorage.getItem(k); if (raw !== null) v = Number(raw) || 0; } catch { /* storage blocked */ }
+    viewState.set(k, v);
+  }
+  return viewState.get(k)!;
 }
-function setActiveTab(noteId: string, tabsId: string, i: number) {
-  const k = tabKey(noteId, tabsId);
-  activeTabs.set(k, i);
-  try { localStorage.setItem(k, String(i)); } catch { /* storage blocked */ }
-  tabListeners.forEach((l) => l());
+function setView(kind: string, noteId: string, id: string, v: number) {
+  const k = viewKey(kind, noteId, id);
+  viewState.set(k, v);
+  try { localStorage.setItem(k, String(v)); } catch { /* storage blocked */ }
+  viewListeners.forEach((l) => l());
 }
-function useActiveTab(noteId: string, tabsId: string) {
+function useView(kind: string, noteId: string, id: string, fallback = 0): number {
   const [, force] = useState(0);
-  useEffect(() => { const l = () => force((n) => n + 1); tabListeners.add(l); return () => { tabListeners.delete(l); }; }, []);
-  return getActiveTab(noteId, tabsId);
+  useEffect(() => { const l = () => force((n) => n + 1); viewListeners.add(l); return () => { viewListeners.delete(l); }; }, []);
+  return getView(kind, noteId, id, fallback);
 }
+
+const getActiveTab = (noteId: string, tabsId: string) => getView("tab", noteId, tabsId);
+const setActiveTab = (noteId: string, tabsId: string, i: number) => setView("tab", noteId, tabsId, i);
+const useActiveTab = (noteId: string, tabsId: string) => useView("tab", noteId, tabsId);
 
 function TabsView(p: NodeViewProps) {
   const ctx = useDocCtx();
@@ -1004,5 +1015,225 @@ export const AgTab = Node.create({
   addNodeView: () => ReactNodeViewRenderer(TabView),
 });
 
-export const AG_NODES = [AgTabs, AgTab, AgFate, AgTokens, AgIconNode, AgTipNode, AgCraftStation, AgCraftBench, AgCraftDef, AgCraftExperiment, AgShift, AgSkills, AgField, AgFieldBlock, AgRegion, AgSecret, AgColumns, AgColumn, AgCanvas, AgButton, AgChart, AgLinks, AgRolls, AgEffects, AgNoteLink, AgComponent];
+// --------------------------------------------------------------------------- a section that folds away
+
+/**
+ * A block that can be folded shut.
+ *
+ * An item sheet opens with a slab of bookkeeping — quantity, weight, value,
+ * durability — that matters when you are pricing something and is in the way
+ * every other time. On a book it is in the way always: you opened it to read
+ * the page.
+ *
+ * Whether it is shut is each viewer's own and remembered on this device. The
+ * `open` attribute is only what it does the first time somebody sees it, so a
+ * GM can say "shut by default on books" without deciding it for everyone
+ * forever.
+ */
+function FoldView(p: NodeViewProps) {
+  const ctx = useDocCtx();
+  const a = p.node.attrs;
+  const foldId: string = a.foldId || "f";
+  const noteId = ctx?.noteId ?? "";
+  // 1 open, 0 shut — a number, because that is what the store keeps.
+  const open = useView("fold", noteId, foldId, a.open === false ? 0 : 1) === 1;
+  const editable = p.editor.isEditable;
+  const look = nodeLook(a);
+
+  return (
+    <NodeViewWrapper data-ag-fold="">
+      <BlockFrame look={look} onLook={(l) => p.updateAttributes({ look: { ...look, ...l } })} editable={editable}>
+        <div className="rounded-lg border border-stone-800 bg-stone-900/40">
+          <div className="flex items-center gap-1.5 px-2 py-1">
+            <button
+              type="button"
+              onClick={() => setView("fold", noteId, foldId, open ? 0 : 1)}
+              className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[12px] font-semibold text-stone-300 hover:text-amber-200"
+              title={open ? "Fold this away" : "Open this"}
+              data-testid="ag-fold-toggle"
+            >
+              <ChevronRight className={`h-3.5 w-3.5 shrink-0 transition-transform ${open ? "rotate-90" : ""}`} />
+              <span className="truncate">{a.title || "Section"}</span>
+            </button>
+            {editable && (
+              <input
+                defaultValue={a.title ?? ""}
+                onBlur={(e) => e.target.value !== a.title && p.updateAttributes({ title: e.target.value })}
+                placeholder="Title"
+                className="h-6 w-28 shrink-0 rounded border border-stone-700 bg-stone-950 px-1.5 text-[11px] text-stone-200"
+                data-testid="ag-fold-title"
+              />
+            )}
+            {editable && (
+              <label className="shrink-0 text-[10px] text-stone-500 inline-flex items-center gap-1" title="Whether it starts open for somebody seeing this sheet for the first time">
+                <input
+                  type="checkbox" className="accent-amber-500"
+                  checked={a.open !== false}
+                  onChange={(e) => p.updateAttributes({ open: e.target.checked })}
+                  data-testid="ag-fold-default-open"
+                />
+                open by default
+              </label>
+            )}
+          </div>
+          {/* Hidden rather than unmounted: the editor keeps one document, and
+              a node that stops existing when it is folded away is a node the
+              editor would happily let somebody delete by folding it. */}
+          <div className="px-2 pb-1.5" style={open ? undefined : { display: "none" }}>
+            <NodeViewContent />
+          </div>
+        </div>
+      </BlockFrame>
+    </NodeViewWrapper>
+  );
+}
+
+export const AgFold = Node.create({
+  name: "agFold", group: "block", content: "block+", draggable: true, isolating: true,
+  addAttributes: () => ({ foldId: { default: "" }, title: { default: "" }, open: { default: true }, look: { default: {} } }),
+  parseHTML: () => [{ tag: "div[data-ag-fold]" }],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-ag-fold": "" }), 0],
+  addNodeView: () => ReactNodeViewRenderer(FoldView),
+});
+
+// --------------------------------------------------------------------------- a book of pages
+
+function PagesView(p: NodeViewProps) {
+  const ctx = useDocCtx();
+  const a = p.node.attrs;
+  const pagesId: string = a.pagesId || "p";
+  const noteId = ctx?.noteId ?? "";
+  const total = p.node.childCount;
+  const at = Math.min(useView("page", noteId, pagesId, 0), Math.max(0, total - 1));
+  const editable = p.editor.isEditable;
+  const look = nodeLook(a);
+
+  // Measured rather than guessed from the viewport: a sheet lives in a window
+  // somebody has resized, and what matters is how wide THIS is.
+  const boxRef = React.useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width));
+    ro.observe(el);
+    setWidth(el.getBoundingClientRect().width);
+    return () => ro.disconnect();
+  }, []);
+
+  const mode: string = a.mode === "scroll" ? "scroll" : "book";
+  const across = pagesAcross(width, mode);
+  const shown = pagesShown(at, across, total);
+  const turn = (by: number) => setView("page", noteId, pagesId, turnTo(at, by, across, total));
+
+  const addPage = () => {
+    const end = (p.getPos() as number) + p.node.nodeSize - 1;
+    p.editor.chain().insertContentAt(end, { type: "agPage", attrs: { title: "" }, content: [{ type: "paragraph" }] }).run();
+    setView("page", noteId, pagesId, total);
+  };
+  const removePage = () => {
+    if (total <= 1) return;
+    const i = Math.min(at, total - 1);
+    const child = p.node.child(i);
+    const from = (p.getPos() as number) + 1 + Array.from({ length: i }, (_, k) => p.node.child(k).nodeSize).reduce((x, y) => x + y, 0);
+    const go = () => {
+      p.editor.view.dispatch(p.editor.state.tr.delete(from, from + child.nodeSize));
+      setView("page", noteId, pagesId, Math.max(0, i - 1));
+    };
+    if (!child.textContent.trim()) go();
+    else agConfirm("What is written on it goes too (Ctrl+Z brings it back).", { title: `Tear out page ${i + 1}?`, confirm: "Tear it out" }).then((ok) => ok && go());
+  };
+
+  return (
+    <NodeViewWrapper data-ag-pages="">
+      <BlockFrame look={look} onLook={(l) => p.updateAttributes({ look: { ...look, ...l } })} editable={editable}>
+        <div ref={boxRef}>
+          {mode === "book" && total > 1 && (
+            <div className="mb-1 flex items-center gap-1.5" data-testid="ag-pages-bar">
+              <button
+                type="button" onClick={() => turn(-1)} disabled={shown[0] === 0}
+                className="h-7 w-7 grid place-items-center rounded border border-stone-700 bg-stone-900 text-stone-300 hover:border-stone-500 disabled:opacity-25"
+                title="Back" data-testid="ag-page-back"
+              ><ChevronLeft className="h-4 w-4" /></button>
+              <div className="flex-1 text-center text-[11px] text-stone-500" data-testid="ag-page-where">
+                {shown.length === 2 ? `Pages ${shown[0] + 1}–${shown[1] + 1} of ${total}` : `Page ${(shown[0] ?? 0) + 1} of ${total}`}
+              </div>
+              <button
+                type="button" onClick={() => turn(1)} disabled={(shown[shown.length - 1] ?? 0) >= total - 1}
+                className="h-7 w-7 grid place-items-center rounded border border-stone-700 bg-stone-900 text-stone-300 hover:border-stone-500 disabled:opacity-25"
+                title="Forward" data-testid="ag-page-next"
+              ><ChevronRight className="h-4 w-4" /></button>
+            </div>
+          )}
+          <AgPagesContext.Provider value={{ shown, across, mode }}>
+            <div className={across === 2 ? "flex gap-3 [&>*]:min-w-0 [&>*]:flex-1" : undefined}>
+              <NodeViewContent />
+            </div>
+          </AgPagesContext.Provider>
+          {editable && (
+            <div className="mt-1 flex items-center gap-1.5">
+              <button type="button" onClick={addPage} className="h-7 rounded border border-dashed border-stone-700 px-2 text-[11px] text-stone-300 hover:border-amber-600 inline-flex items-center gap-1" data-testid="ag-page-add">
+                <Plus className="h-3 w-3" /> Add a page
+              </button>
+              {total > 1 && (
+                <button type="button" onClick={removePage} className="h-7 rounded border border-stone-800 px-2 text-[11px] text-stone-400 hover:border-red-800 hover:text-red-300 inline-flex items-center gap-1" data-testid="ag-page-remove">
+                  <Trash2 className="h-3 w-3" /> Tear this one out
+                </button>
+              )}
+              <label className="ml-auto text-[10px] text-stone-500 inline-flex items-center gap-1" title="A scroll has no pages: everything on one long sheet.">
+                <input
+                  type="checkbox" className="accent-amber-500"
+                  checked={mode === "scroll"}
+                  onChange={(e) => p.updateAttributes({ mode: e.target.checked ? "scroll" : "book" })}
+                  data-testid="ag-pages-scroll"
+                />
+                scroll
+              </label>
+            </div>
+          )}
+        </div>
+      </BlockFrame>
+    </NodeViewWrapper>
+  );
+}
+
+/** Which pages the book around them is showing, for the pages themselves. */
+const AgPagesContext = createContext<{ shown: number[]; across: number; mode: string } | null>(null);
+
+function PageView(p: NodeViewProps) {
+  const book = useContext(AgPagesContext);
+  const pos = typeof p.getPos === "function" ? p.getPos() : undefined;
+  let index = 0;
+  if (typeof pos === "number") index = p.editor.state.doc.resolve(pos).index();
+  const on = !book || book.mode === "scroll" || book.shown.includes(index);
+  const a = p.node.attrs;
+  return (
+    <NodeViewWrapper data-ag-page="" style={on ? undefined : { display: "none" }}>
+      <div className={book && book.mode !== "scroll" ? "rounded-lg border border-stone-800 bg-stone-950/40 px-3 py-2" : undefined}>
+        {a.title ? <div className="mb-1 text-[11px] uppercase tracking-wide text-amber-400/70">{a.title}</div> : null}
+        <NodeViewContent />
+        {book && book.mode !== "scroll" && (
+          <div className="mt-1 text-right text-[10px] text-stone-600" data-testid="ag-page-number">{index + 1}</div>
+        )}
+      </div>
+    </NodeViewWrapper>
+  );
+}
+
+export const AgPages = Node.create({
+  name: "agPages", group: "block", content: "agPage+", draggable: true, isolating: true,
+  addAttributes: () => ({ pagesId: { default: "" }, mode: { default: "book" }, look: { default: {} } }),
+  parseHTML: () => [{ tag: "div[data-ag-pages]" }],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-ag-pages": "" }), 0],
+  addNodeView: () => ReactNodeViewRenderer(PagesView),
+});
+export const AgPage = Node.create({
+  name: "agPage", content: "block+", isolating: true, defining: true,
+  addAttributes: () => ({ title: { default: "" } }),
+  parseHTML: () => [{ tag: "div[data-ag-page]" }],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-ag-page": "" }), 0],
+  addNodeView: () => ReactNodeViewRenderer(PageView),
+});
+
+export const AG_NODES = [AgTabs, AgTab, AgFold, AgPages, AgPage, AgFate, AgTokens, AgIconNode, AgTipNode, AgCraftStation, AgCraftBench, AgCraftDef, AgCraftExperiment, AgShift, AgSkills, AgField, AgFieldBlock, AgRegion, AgSecret, AgColumns, AgColumn, AgCanvas, AgButton, AgChart, AgLinks, AgRolls, AgEffects, AgNoteLink, AgComponent];
 

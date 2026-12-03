@@ -75,6 +75,25 @@ export const button = (actionId: string, label = "", look: Record<string, unknow
 export const columns = (cols: DocNode[][], look: Record<string, unknown> = {}): DocNode =>
   ({ type: "agColumns", attrs: { look }, content: cols.map((c) => ({ type: "agColumn", content: c.length ? c : [p()] })) });
 export const section = (regionId: string, look: Record<string, unknown>): DocNode => ({ type: "agRegion", attrs: { regionId, look } });
+/**
+ * A block that folds away.
+ *
+ * `open` is only what it does the first time somebody sees it: whether it is
+ * shut after that is each viewer's own, remembered on their own device. So a
+ * sheet can say "this starts folded" without deciding it for everyone.
+ */
+export const fold = (foldId: string, title: string, content: DocNode[], open = true, look: Record<string, unknown> = {}): DocNode =>
+  ({ type: "agFold", attrs: { foldId, title, open, look }, content: content.length ? content : [p()] });
+
+/**
+ * A book: pages you turn between, two at a time when there is room.
+ *
+ * `mode: "scroll"` takes the pages away and leaves one long sheet, which is
+ * what a scroll is.
+ */
+export const pages = (pagesId: string, list: Array<{ title?: string; content: DocNode[] }>, mode: "book" | "scroll" = "book", look: Record<string, unknown> = {}): DocNode =>
+  ({ type: "agPages", attrs: { pagesId, mode, look }, content: list.map((pg) => ({ type: "agPage", attrs: { title: pg.title ?? "" }, content: pg.content.length ? pg.content : [p()] })) });
+
 export const tabs = (tabsId: string, list: Array<{ title: string; icon?: string; content: DocNode[] }>, look: Record<string, unknown> = {}): DocNode =>
   ({ type: "agTabs", attrs: { tabsId, look }, content: list.map((tb) => ({ type: "agTab", attrs: { title: tb.title, icon: tb.icon ?? "", color: "" }, content: tb.content.length ? tb.content : [p()] })) });
 export const links = (label: string, cols: unknown[], config: Record<string, unknown>, look: Record<string, unknown> = {}): DocNode =>

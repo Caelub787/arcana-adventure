@@ -18,7 +18,7 @@ import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, Heading1, Heading2, Heading3, List, ListOrdered, ListChecks, Quote,
-  AlignLeft, AlignCenter, AlignRight, Undo2, Redo2, Plus, Hash, Gauge, Dices, EyeOff, Lock, Columns2, Columns3, LayoutGrid,
+  AlignLeft, AlignCenter, AlignRight, Undo2, Redo2, Plus, Hash, Gauge, Dices, EyeOff, Lock, Columns2, Columns3, LayoutGrid, ChevronRight, BookOpen,
   Shuffle, Image as ImageIcon, Table as TableIcon, BarChart3, Link2, Puzzle, Minus, Highlighter, Palette, Loader2, FileText, Code, Sparkles, PanelsTopLeft, Backpack,
   Activity, HelpCircle, Hammer, FlaskConical, Zap, Flame, Coins,
 } from "lucide-react";
@@ -272,6 +272,8 @@ function InsertMenu({ editor, noteId, isGM, disabled }: { editor: Editor | null;
     { label: "Hidden section", icon: <EyeOff className="h-4 w-4" />, gm: true, run: () => makeRegion(false), hint: "Its own who-can-see / who-can-edit" },
     { label: "Secret words", icon: <Lock className="h-4 w-4" />, gm: true, run: () => makeRegion(true), hint: "Hidden words inside a sentence" },
     { label: "Tabs", hint: "Split the page into tabs (Overview, Skills, Inventory…)", icon: <PanelsTopLeft className="h-4 w-4" />, run: () => insert({ type: "agTabs", attrs: { tabsId: uid() }, content: ["Overview", "Details", "Notes"].map((title) => ({ type: "agTab", attrs: { title }, content: [{ type: "paragraph" }] })) }) },
+    { label: "Folding section", hint: "A block that folds away — bookkeeping you don't want in the way", icon: <ChevronRight className="h-4 w-4" />, run: () => insert({ type: "agFold", attrs: { foldId: uid(), title: "Section", open: true }, content: [{ type: "paragraph" }] }) },
+    { label: "Book pages", hint: "Pages you turn between, two side by side when there's room", icon: <BookOpen className="h-4 w-4" />, run: () => insert({ type: "agPages", attrs: { pagesId: uid(), mode: "book" }, content: [{ type: "agPage", attrs: { title: "" }, content: [{ type: "paragraph" }] }, { type: "agPage", attrs: { title: "" }, content: [{ type: "paragraph" }] }] }) },
     { label: "2 columns", hint: "Side by side", icon: <Columns2 className="h-4 w-4" />, run: () => insert({ type: "agColumns", content: [col(), col()] }) },
     { label: "3 columns", hint: "Side by side", icon: <Columns3 className="h-4 w-4" />, run: () => insert({ type: "agColumns", content: [col(), col(), col()] }) },
     { label: "Free canvas", icon: <LayoutGrid className="h-4 w-4" />, run: () => insert({ type: "agCanvas", attrs: { canvasId: uid(), width: 600, height: 260 } }), hint: "Drag & drop anything anywhere" },
