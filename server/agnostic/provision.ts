@@ -2,6 +2,7 @@
 // account as GM. Each runs once. A marker in agnostic_scope_meta records that
 // it's done, so deleting or renaming the campaign later never brings it back.
 import { randomUUID } from "crypto";
+import { DEFAULT_BATTLEMAP } from "@shared/battlemapDefaults";
 import type { AgCampaignSettings } from "@shared/agnostic/types";
 import { storage } from "../storage";
 import * as repo from "./repo";
@@ -42,7 +43,7 @@ async function createCampaign(userId: string, name: string, system: string) {
   const scene = await storage.createScene({
     campaignId: campaign.id,
     name: "Default Scene",
-    backgroundImage: "/attached_assets/default_battlemap.webp",
+    backgroundImage: DEFAULT_BATTLEMAP,
     gridEnabled: true,
     gridType: "square",
     gridSize: 50,

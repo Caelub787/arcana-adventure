@@ -1,4 +1,5 @@
 import { type Server } from "node:http";
+import { DEFAULT_BATTLEMAP, PAST_DEFAULT_BATTLEMAPS } from "@shared/battlemapDefaults";
 import path from "node:path";
 
 import express, { type Express, type Request, Response, NextFunction } from "express";
@@ -161,6 +162,9 @@ function withDeadline<T>(label: string, ms: number, work: Promise<T>, fallback: 
  * Returns the statements that did not apply, for the caller to retry once the
  * port is open and the old instance has gone.
  */
+/** A string as a Postgres literal. Only ever used on constants from our own source. */
+const sqlText = (v: string) => `'${v.replace(/'/g, "''")}'`;
+
 async function runSchemaGuard(label: string, statements: string[]): Promise<string[]> {
   const failed: string[] = [];
   const client = await dbPool.connect();
@@ -293,6 +297,14 @@ async function ensureKnowledgeSystemSchema() {
     // this table is the thing that makes "it cannot run the budget dry" true
     // rather than hopeful. Money is whole millionths of a dollar: a month of
     // fractions of a cent added up as floating point drifts.
+    // The default battlemap moved. A scene still showing one of the pictures
+    // that used to be the default is a scene nobody chose a picture for, so
+    // it follows; one somebody picked themselves is theirs and is left alone.
+    // A no-op on every boot after the first, and on a boot where the default
+    // has not changed.
+    `UPDATE scenes SET background_image = ${sqlText(DEFAULT_BATTLEMAP)}
+      WHERE background_image IN (${PAST_DEFAULT_BATTLEMAPS.map(sqlText).join(", ")})
+        AND background_image <> ${sqlText(DEFAULT_BATTLEMAP)}`,
     `CREATE TABLE IF NOT EXISTS item_smith_spend (
        id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
        month text NOT NULL,

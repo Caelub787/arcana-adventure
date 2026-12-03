@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react';
+import { AgPanel } from "@/agnostic/float";
 import { createPortal } from 'react-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { SceneWall, SceneDoor, SceneWindow, SceneLight } from '@shared/schema';
@@ -2622,36 +2623,6 @@ export function FogToolsPanel({
   const queryClient = useQueryClient();
   const sceneId = scene?.id;
 
-  const panelPosRef = useRef({ x: Math.max(0, (window.innerWidth - 256) / 2), y: window.innerWidth < 640 ? 10 : Math.max(0, (window.innerHeight - 400) / 2) });
-  const panelElRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
-  const dragHandleRef = useRef<HTMLDivElement>(null);
-
-  const handleDragPointerDown = useCallback((e: React.PointerEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: panelPosRef.current.x, origY: panelPosRef.current.y };
-  }, []);
-
-  const handleDragPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!dragRef.current || !panelElRef.current) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const newX = Math.max(0, Math.min(window.innerWidth - 260, dragRef.current.origX + (e.clientX - dragRef.current.startX)));
-    const newY = Math.max(0, Math.min(window.innerHeight - 100, dragRef.current.origY + (e.clientY - dragRef.current.startY)));
-    panelPosRef.current = { x: newX, y: newY };
-    panelElRef.current.style.left = `${newX}px`;
-    panelElRef.current.style.top = `${newY}px`;
-  }, []);
-
-  const handleDragPointerUp = useCallback((e: React.PointerEvent) => {
-    if (!dragRef.current) return;
-    e.stopPropagation();
-    (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-    dragRef.current = null;
-  }, []);
-
   const fogEnabled = scene?.fogEnabled ?? false;
   const fogOpacity = scene?.fogOpacity ?? 0.85;
   const fogExploredDimness = scene?.fogExploredDimness ?? 0.5;
@@ -2787,44 +2758,20 @@ export function FogToolsPanel({
 
   const wallTypes: WallType[] = ['solid', 'transparent', 'one_way', 'invisible'];
 
-  return createPortal(
-    <div
-      ref={panelElRef}
-      className="fixed z-[80] w-64 rounded-lg border border-stone-700 bg-stone-900/95 shadow-2xl backdrop-blur-sm"
-      style={{ left: panelPosRef.current.x, top: panelPosRef.current.y, maxHeight: 'calc(100dvh - 20px)', overflowY: 'auto', touchAction: 'none' }}
-      onPointerDown={(e) => e.stopPropagation()}
-      onWheel={(e) => e.stopPropagation()}
-      onMouseMove={(e) => e.stopPropagation()}
-      data-testid="fog-tools-panel"
+  // The app's own floating panel rather than a hand-rolled one: dragging,
+  // resizing, minimising, remembering where it was and coming to the front
+  // when its button is pressed all come with it, and it looks like every
+  // other panel — which the old one, with its own drag code and its own
+  // borders, did not.
+  return (
+    <AgPanel
+      title={<span className="inline-flex items-center gap-1.5"><Layers className="h-3.5 w-3.5 text-amber-400" /> Fog of War</span>}
+      onClose={() => { clearMode(); onFogToolToggle(false); }}
+      panelKey="fog-tools"
+      width={300} height={560}
+      testId="fog-tools-panel"
+      padded={false}
     >
-      <div
-        ref={dragHandleRef}
-        className="flex items-center justify-between border-b border-stone-700 px-3 py-2 cursor-grab active:cursor-grabbing select-none"
-        style={{ touchAction: 'none' }}
-        onPointerDown={handleDragPointerDown}
-        onPointerMove={handleDragPointerMove}
-        onPointerUp={handleDragPointerUp}
-        onPointerCancel={handleDragPointerUp}
-      >
-        <div className="flex items-center gap-2">
-          <Layers className="h-4 w-4 text-amber-400" />
-          <span className="text-sm font-semibold text-amber-200">Fog of War</span>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-6 w-6 text-stone-400 hover:text-stone-200"
-          onClick={() => {
-            clearMode();
-            onFogToolToggle(false);
-          }}
-          onPointerDown={(e) => e.stopPropagation()}
-          data-testid="close-fog-panel"
-        >
-          <X className="h-4 w-4" />
-        </Button>
-      </div>
-
       <div className="space-y-3 p-3">
         <div className="flex items-center justify-between">
           <span className="text-xs text-stone-300">Fog Enabled</span>
@@ -3240,6 +3187,6 @@ export function FogToolsPanel({
           </Button>
         </div>
       </div>
-    </div>
-  , document.body);
+    </AgPanel>
+  );
 }

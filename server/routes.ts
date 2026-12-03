@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import { DEFAULT_BATTLEMAP } from "@shared/battlemapDefaults";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import {
@@ -3962,7 +3963,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const defaultScene = await storage.createScene({
         campaignId: campaign.id,
         name: "Default Scene",
-        backgroundImage: "/attached_assets/default_battlemap.webp",
+        backgroundImage: DEFAULT_BATTLEMAP,
         gridEnabled: true,
         gridType: "square",
         gridSize: gridSize || 50,

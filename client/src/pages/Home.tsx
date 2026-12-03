@@ -7,7 +7,10 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Play, Users, BookOpen, ScrollText, Plus, Heart, Shield, FileText, Download, Smartphone, Map as MapIcon } from "lucide-react";
-import bgImage from "@assets/home_background.webp";
+// The world of Mara behind the main menu. The webp rather than the original
+// jpg: the same picture at a quarter of a megabyte instead of four, and the
+// main menu is the first thing anybody waits for.
+import bgImage from "@assets/home_mara.webp";
 import { useAuth } from "@/lib/AuthContext";
 import { api, getTerms, getTermsStatus, acceptTerms, type TermsAndConditions } from "@/lib/api";
 import { getSystemLabel, formatCreatedDate, formatLastOpened } from "@/lib/campaignDisplay";

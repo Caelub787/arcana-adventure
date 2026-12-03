@@ -31,7 +31,7 @@ interface ImageBrowserProps {
   floating?: boolean;
 }
 
-export function ImageBrowser({ open, onOpenChange, onSelect, title = "Browse Image Library", saveToFile = false, floating = false }: ImageBrowserProps) {
+export function ImageBrowser({ open, onOpenChange, onSelect, title = "Browse Image Library", saveToFile = false, floating = true }: ImageBrowserProps) {
   const queryClient = useQueryClient();
   const [currentFolderId, setCurrentFolderId] = useState<string | undefined>(undefined);
   const [folderStack, setFolderStack] = useState<{ id: string | undefined; name: string }[]>([
@@ -367,7 +367,11 @@ export function ImageBrowser({ open, onOpenChange, onSelect, title = "Browse Ima
     </div>
   );
 
-  // Opt-in (Agnostic): the same browser as a floating, non-blocking panel.
+  // A floating panel, like every other window in the app: draggable,
+  // resizable, and it does not black out what is behind it. That matters
+  // most here — picking a scene's background while you cannot see the scene
+  // is picking it blind. The modal below is what this used to be, kept for
+  // anywhere that genuinely needs to block.
   if (floating) {
     return (
       <FloatingPanel open onClose={() => onOpenChange(false)} title={<span className="text-amber-500">{title}</span>} panelKey="image-browser-floating"

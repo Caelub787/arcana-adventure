@@ -74,6 +74,7 @@ import { CraftRecipesEditor } from './CraftRecipesEditor';
 import { TemplateManager } from './TemplateManager';
 import { V3RuneAttachEditor } from './V3RuneAttachEditor';
 import { ImageBrowser } from '@/components/ImageBrowser';
+import { AgPanel } from '@/agnostic/float';
 import { BattlemapAoeOverlay } from './BattlemapAoeOverlay';
 import { FogOfWarOverlay, WallDrawingOverlay, ZoneDrawingOverlay, FogToolsPanel, FogCanvasOverlay, FogMoveOverlay } from './FogOfWarOverlay';
 import { type AoeTargetState, getTokensInAoe, getTokenGridSpan, getDistanceToTokenEdge, getDistanceBetweenTokensFeet, isTokenInRangeOfToken, type WallSegment, type DoorSegment } from '@/lib/aoeHelpers';
@@ -10479,12 +10480,20 @@ function SceneSettingsDialog({ open, onOpenChange, scene, onUpdateScene }: Scene
     onOpenChange(false);
   };
 
+  if (!open) return null;
+
+  // A floating panel rather than a modal, like every other window in the app.
+  // Scene settings are the clearest case for it: a grid size or a background
+  // is something you judge against the scene, and a modal blacks the scene
+  // out while you choose.
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="bg-stone-900 border-stone-700 text-stone-200 sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="text-amber-500 font-display text-2xl">Scene Settings</DialogTitle>
-        </DialogHeader>
+    <AgPanel
+      title={<span className="inline-flex items-center gap-1.5"><Settings className="h-3.5 w-3.5 text-amber-400" /> Scene settings</span>}
+      onClose={() => onOpenChange(false)}
+      panelKey="scene-settings"
+      width={460} height={620}
+      testId="scene-settings"
+    >
         <div className="space-y-6">
           {/* Grid Toggle */}
           <div className="flex items-center justify-between">
@@ -10649,8 +10658,7 @@ function SceneSettingsDialog({ open, onOpenChange, scene, onUpdateScene }: Scene
             </Button>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+    </AgPanel>
   );
 }
 export const SelectionModeButtons = SelectionModeButtonsInner;
