@@ -11,6 +11,17 @@ import WebSocket from "ws";
 // sync worker. Mirrors the harness in v3SpellCensoring.test.ts.
 // ---------------------------------------------------------------------------
 
+// Modules pulled in by routes.ts throw at import time when these are unset,
+// which happens before any mock can intervene. Hoisted so it runs first.
+// The values are deliberately unreachable: nothing here should ever open a
+// connection, and a real-looking value would hide it if something did.
+vi.hoisted(() => {
+  process.env.DATABASE_URL ||= "postgres://unused:unused@127.0.0.1:1/none";
+  process.env.R2_ACCOUNT_ID ||= "test-not-a-real-account";
+  process.env.R2_ACCESS_KEY_ID ||= "test-not-a-real-key";
+  process.env.R2_SECRET_ACCESS_KEY ||= "test-not-a-real-secret";
+});
+
 const h = vi.hoisted(() => {
   const fn = () => vi.fn();
   const query = () => {
@@ -48,6 +59,8 @@ const h = vi.hoisted(() => {
     updateWorldMapPin: fn(),
     deleteWorldMapPin: fn(),
     getWorldCalendar: fn(),
+    getWorldCalendars: fn(),
+    getUserCampaigns: fn(),
     createWorldCalendar: fn(),
     updateWorldCalendar: fn(),
     deleteWorldCalendar: fn(),
@@ -91,6 +104,12 @@ vi.mock("../lib/library-acl", () => ({
   canReadLibraryRow: () => true,
   canWriteLibraryRow: () => true,
   requireLibraryAaV2: async () => true,
+  // These two were added to library-acl after this harness was written, and
+  // a vi.mock has to name every export the module under test imports — one
+  // missing name makes registerRoutes throw at import, which is why this
+  // whole file stopped collecting rather than failing a test.
+  requireLibraryItemSystem: async () => true,
+  requireLibraryCraftingSystem: async () => true,
 }));
 
 import { registerRoutes } from "../routes";
@@ -1006,5 +1025,94 @@ describe("campaign-linked world live sync — dual fan-out", () => {
     } finally {
       closeAll(wsCampaign);
     }
+  });
+});
+
+/**
+ * Copying a calendar out of one campaign and into another.
+ *
+ * The whole point of the check here is that being the GM of the campaign you
+ * are importing INTO is permission to add a calendar, and nothing else. It
+ * is not permission to read the months, the festivals and the year count out
+ * of somebody else's campaign, and the request names that campaign's
+ * calendar by an id the caller supplies. So both ends get checked, separately.
+ */
+describe("importing a calendar from another campaign", () => {
+  const here = "campHere";
+  const there = "campThere";
+  const gm = "gmUser";
+  const stranger = "someoneElse";
+
+  const calendarThere = {
+    id: "calThere",
+    campaignId: there,
+    name: "Harptos",
+    monthNames: ["Hammer", "Alturiak"],
+    daysPerMonth: [30, 30],
+    weekDayNames: ["First", "Second"],
+    currentYear: 1492, currentMonth: 1, currentDay: 5, currentHour: 9,
+    hoursPerDay: 24, dayParts: [], firstWeekday: 0, yearSuffix: "DR",
+  };
+
+  /** `gm` runs `here`; whoever is named runs `there`. */
+  function campaigns(gmOfThere: string) {
+    h.storage.getCampaign.mockImplementation(async (id: string) => {
+      if (id === here) return { id: here, name: "This One", gmUserId: gm };
+      if (id === there) return { id: there, name: "That One", gmUserId: gmOfThere };
+      return undefined;
+    });
+    h.storage.getWorldCalendar.mockResolvedValue(calendarThere);
+    h.storage.createWorldCalendar.mockImplementation(async (row: any) => ({ ...row, id: "newCal" }));
+  }
+
+  it("copies it when the same person runs both campaigns", async () => {
+    campaigns(gm);
+    const res = await api(`/api/campaigns/${here}/calendars/import`, {
+      method: "POST", user: gm, body: { calendarId: "calThere" },
+    });
+    expect(res.status).toBe(201);
+    const written = h.storage.createWorldCalendar.mock.calls.at(-1)![0];
+    expect(written.campaignId).toBe(here);
+    expect(written.monthNames).toEqual(["Hammer", "Alturiak"]);
+    expect(written.hoursPerDay).toBe(24);
+    expect(written.yearSuffix).toBe("DR");
+  });
+
+  it("refuses a calendar from a campaign the caller doesn't run", async () => {
+    campaigns(stranger);
+    const res = await api(`/api/campaigns/${here}/calendars/import`, {
+      method: "POST", user: gm, body: { calendarId: "calThere" },
+    });
+    expect(res.status).toBe(403);
+    expect(h.storage.createWorldCalendar).not.toHaveBeenCalled();
+  });
+
+  it("refuses a player of this campaign outright", async () => {
+    campaigns(gm);
+    const res = await api(`/api/campaigns/${here}/calendars/import`, {
+      method: "POST", user: stranger, body: { calendarId: "calThere" },
+    });
+    expect(res.status).toBe(403);
+    expect(h.storage.createWorldCalendar).not.toHaveBeenCalled();
+  });
+
+  it("lists only the campaigns this person runs", async () => {
+    // "importable" is a literal path sitting under the same prefix as
+    // "/calendars/:calendarId". Express matches in registration order, so if
+    // it ever moves below that route it silently becomes a lookup for a
+    // calendar with the id "importable" and 404s instead.
+    campaigns(gm);
+    h.storage.getUserCampaigns.mockResolvedValue({
+      created: [{ id: here, name: "This One" }, { id: there, name: "That One" }],
+      joined: [{ id: "campJoined", name: "Someone Else's" }],
+    });
+    h.storage.getWorldCalendars.mockImplementation(async (id: string) =>
+      id === there ? [calendarThere] : []);
+
+    const res = await api(`/api/campaigns/${here}/calendars/importable`, { user: gm });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.map((c: any) => c.campaignId)).toEqual([there]);
+    expect(body[0].calendars).toEqual([{ id: "calThere", name: "Harptos" }]);
   });
 });

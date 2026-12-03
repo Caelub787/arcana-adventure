@@ -119,6 +119,10 @@ export const campaigns = pgTable("campaigns", {
   rollFeed: jsonb("roll_feed").$type<any[]>().notNull().default(sql`'[]'::jsonb`),
   // The Soundscape mix the GM last set — survives refreshes and restarts; only the GM stops it.
   soundscapeState: jsonb("soundscape_state").$type<any>(),
+  // Which of this campaign's calendars the table is currently keeping time
+  // on. Each calendar carries its own date, so switching between them and
+  // back doesn't lose where you were on either.
+  activeCalendarId: varchar("active_calendar_id"),
   // Swampy only: the GM's Fear pool, the other half of the Duality Dice. It
   // belongs to the table rather than to any character, so it lives here.
   swampyFear: integer("swampy_fear").notNull().default(0),
@@ -2564,6 +2568,17 @@ export const worldCalendars = pgTable("world_calendars", {
   currentYear: integer("current_year").default(1),
   currentMonth: integer("current_month").default(0),
   currentDay: integer("current_day").default(1),
+  // The clock, and how long a day is on this calendar. A made-up world is
+  // under no obligation to have twenty-four hours in a day, so the length is
+  // the calendar's business and the current hour is read against it.
+  currentHour: integer("current_hour").default(0).notNull(),
+  hoursPerDay: integer("hours_per_day").default(24).notNull(),
+  // Optional names for stretches of the day — Dawn, High Sun, Dark — shown
+  // instead of a clock when the calendar has them. [{ name, from }].
+  dayParts: jsonb("day_parts").notNull().default(sql`'[]'::jsonb`),
+  // Which weekday the first day of year 1 lands on, so a GM can line the
+  // week up with whatever their world already says it is.
+  firstWeekday: integer("first_weekday").default(0).notNull(),
   yearSuffix: text("year_suffix").default(""),
   notes: jsonb("notes").default(sql`'{}'::jsonb`),
   events: jsonb("events").default(sql`'[]'::jsonb`),

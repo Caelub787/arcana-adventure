@@ -242,6 +242,14 @@ async function ensureKnowledgeSystemSchema() {
     `ALTER TABLE IF EXISTS characters ADD COLUMN IF NOT EXISTS ca_physique_effects jsonb NOT NULL DEFAULT '[]'::jsonb`,
     `ALTER TABLE IF EXISTS characters ADD COLUMN IF NOT EXISTS ca_age integer`,
     `ALTER TABLE IF EXISTS characters ADD COLUMN IF NOT EXISTS ca_birthday text`,
+    // Calendars grew a clock, parts of the day, and a choice of which
+    // weekday the world starts on. Campaigns grew a pointer at whichever of
+    // their calendars the table is keeping time on.
+    `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS current_hour integer NOT NULL DEFAULT 0`,
+    `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS hours_per_day integer NOT NULL DEFAULT 24`,
+    `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS day_parts jsonb NOT NULL DEFAULT '[]'::jsonb`,
+    `ALTER TABLE IF EXISTS world_calendars ADD COLUMN IF NOT EXISTS first_weekday integer NOT NULL DEFAULT 0`,
+    `ALTER TABLE IF EXISTS campaigns ADD COLUMN IF NOT EXISTS active_calendar_id varchar`,
     `ALTER TABLE IF EXISTS characters ADD COLUMN IF NOT EXISTS ca_languages text`,
     `ALTER TABLE IF EXISTS characters ADD COLUMN IF NOT EXISTS ca_aura_color text`,
     `ALTER TABLE IF EXISTS characters ADD COLUMN IF NOT EXISTS ca_aura_shape text`,

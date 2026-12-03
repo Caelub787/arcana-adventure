@@ -22102,6 +22102,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  /**
+   * The calendars this user could copy in from their other campaigns.
+   *
+   * Only campaigns they GM: a calendar is world-building, and being a player
+   * somewhere is not a reason to be able to read that table's months back
+   * out of it.
+   */
+  app.get("/api/campaigns/:campaignId/calendars/importable", requireAuth, async (req, res) => {
+    try {
+      const { campaignId } = req.params;
+      const campaign = await storage.getCampaign(campaignId);
+      if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+      const isGM = await hasGmAccess(req.session.userId!, campaignId, campaign.gmUserId, req);
+      if (!isGM) return res.status(403).json({ error: "Only GMs can import calendars" });
+      const mine = await storage.getUserCampaigns(req.session.userId!);
+      const out: { campaignId: string; campaignName: string; calendars: { id: string; name: string }[] }[] = [];
+      for (const c of mine.created) {
+        if (c.id === campaignId) continue;
+        const calendars = await storage.getWorldCalendars(c.id);
+        if (calendars.length) {
+          out.push({ campaignId: c.id, campaignName: c.name, calendars: calendars.map((k: any) => ({ id: k.id, name: k.name })) });
+        }
+      }
+      res.json(out);
+    } catch (e) {
+      console.error("Failed to list importable calendars:", e);
+      res.status(500).json({ error: "Failed to list importable calendars" });
+    }
+  });
+
   app.get("/api/campaigns/:campaignId/calendars/:calendarId", requireAuth, async (req, res) => {
     try {
       const { campaignId, calendarId } = req.params;
@@ -22164,11 +22194,92 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const existing = await storage.getWorldCalendar(calendarId);
       if (!existing || existing.campaignId !== campaignId) return res.status(404).json({ error: "Calendar not found" });
       await storage.deleteWorldCalendar(calendarId);
+      // Otherwise the campaign keeps pointing at a calendar that is gone,
+      // and the tracker along the top has nothing to read.
+      if ((campaign as any).activeCalendarId === calendarId) {
+        await storage.updateCampaign(campaignId, { activeCalendarId: null } as any);
+        broadcastToCampaign(campaignId, { type: "calendar_active_changed", campaignId, calendarId: null });
+      }
       broadcastToCampaign(campaignId, { type: "world_calendar_deleted", calendarId });
       res.json({ success: true });
     } catch (e) {
       console.error("Failed to delete calendar:", e);
       res.status(500).json({ error: "Failed to delete calendar" });
+    }
+  });
+
+  /**
+   * Which calendar the table is keeping time on.
+   *
+   * Separate from the calendars themselves because each one carries its own
+   * date: switching to a second calendar and back has to land you where you
+   * left off on the first, not reset it.
+   */
+  app.put("/api/campaigns/:campaignId/active-calendar", requireAuth, async (req, res) => {
+    try {
+      const { campaignId } = req.params;
+      const campaign = await storage.getCampaign(campaignId);
+      if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+      const isGM = await hasGmAccess(req.session.userId!, campaignId, campaign.gmUserId, req);
+      if (!isGM) return res.status(403).json({ error: "Only GMs can change the calendar" });
+      const wanted = req.body?.calendarId ?? null;
+      if (wanted !== null) {
+        const calendar = await storage.getWorldCalendar(String(wanted));
+        if (!calendar || calendar.campaignId !== campaignId) return res.status(404).json({ error: "Calendar not found" });
+      }
+      await storage.updateCampaign(campaignId, { activeCalendarId: wanted } as any);
+      broadcastToCampaign(campaignId, { type: "calendar_active_changed", campaignId, calendarId: wanted });
+      res.json({ calendarId: wanted });
+    } catch (e) {
+      console.error("Failed to set the active calendar:", e);
+      res.status(500).json({ error: "Failed to set the active calendar" });
+    }
+  });
+
+  /**
+   * Copy a calendar in from another campaign.
+   *
+   * GM of both ends, checked separately: being the GM here is permission to
+   * add a calendar, not permission to read one out of a campaign that isn't
+   * yours. The copy is a copy — editing it later leaves the original alone.
+   */
+  app.post("/api/campaigns/:campaignId/calendars/import", requireAuth, async (req, res) => {
+    try {
+      const { campaignId } = req.params;
+      const campaign = await storage.getCampaign(campaignId);
+      if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+      const isGM = await hasGmAccess(req.session.userId!, campaignId, campaign.gmUserId, req);
+      if (!isGM) return res.status(403).json({ error: "Only GMs can import calendars" });
+
+      const sourceId = String(req.body?.calendarId || "");
+      const source = sourceId ? await storage.getWorldCalendar(sourceId) : undefined;
+      if (!source || !source.campaignId) return res.status(404).json({ error: "Calendar not found" });
+
+      const from = await storage.getCampaign(source.campaignId);
+      if (!from) return res.status(404).json({ error: "Calendar not found" });
+      const gmThere = await hasGmAccess(req.session.userId!, from.id, from.gmUserId, req);
+      if (!gmThere) return res.status(403).json({ error: "That calendar isn't yours to copy" });
+
+      const copy = await storage.createWorldCalendar({
+        campaignId,
+        name: req.body?.name ? String(req.body.name).slice(0, 120) : source.name,
+        monthNames: source.monthNames as any,
+        daysPerMonth: source.daysPerMonth as any,
+        weekDayNames: source.weekDayNames as any,
+        currentYear: source.currentYear,
+        currentMonth: source.currentMonth,
+        currentDay: source.currentDay,
+        currentHour: (source as any).currentHour ?? 0,
+        hoursPerDay: (source as any).hoursPerDay ?? 24,
+        dayParts: (source as any).dayParts ?? [],
+        firstWeekday: (source as any).firstWeekday ?? 0,
+        yearSuffix: source.yearSuffix,
+      } as any);
+      broadcastToCampaign(campaignId, { type: "world_calendar_created", calendar: copy });
+      res.status(201).json(copy);
+    } catch (e) {
+      console.error("Failed to import a calendar:", e);
+      res.status(500).json({ error: "Failed to import a calendar" });
     }
   });
 
