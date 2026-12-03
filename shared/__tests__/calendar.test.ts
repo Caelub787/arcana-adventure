@@ -16,6 +16,7 @@ import {
   formatDayAndMonth, ageOn, daysBetween, ordinal, parseBirthday, sanitizeState,
   calendarFromRow, dateFromRow, rowFromCalendar, rowFromDate, shouldBecomeDateField,
   instantOf, dateAtInstant, convert, realDateOf, isoToDay, dayToIso, cleanIso,
+  occurrences, eventsBetween, byDay, dayOf, visibleEvents,
 } from "../calendar";
 
 /** Three months, 10 + 1 + 5 = 16 days a year. Four day week. Ten hour day. */
@@ -514,5 +515,126 @@ describe("real dates", () => {
     const two = { ...starterCalendar("two"), months: [{ name: "Only", days: 7 }] };
     expect(convert(one, { year: 1, month: 0, day: 0, hour: 0 }, two))
       .toEqual({ year: 1, month: 0, day: 0, hour: 0 });
+  });
+});
+
+/**
+ * Putting events on a calendar.
+ *
+ * The two that matter: a one-off stays on the morning it was set even after
+ * the GM switches calendars, and a yearly one comes round on ITS calendar's
+ * anniversary rather than on whatever date happens to share a number on
+ * whichever calendar you're looking at.
+ */
+describe("events on a calendar", () => {
+  const home: GameCalendar = { ...odd, anchorIso: "2000-01-01", anchorDate: at(1, 0, 0) };
+  const other: GameCalendar = {
+    id: "other", name: "Other", months: [{ name: "Alpha", days: 7 }, { name: "Beta", days: 7 }],
+    weekdays: [], hoursPerDay: 24, dayParts: [], yearSuffix: "", firstWeekday: 0,
+    anchorIso: "2000-01-01", anchorDate: { year: 100, month: 0, day: 0, hour: 0 },
+  };
+  const lookup = (id: string | null | undefined) =>
+    id === "home" ? home : id === "other" ? other : undefined;
+
+  /** Midwinter (the one-day month) of year 3 on `home`. */
+  const midwinter = instantOf(home, at(3, 1, 0));
+  const festival = { id: "f", instant: midwinter, calendarId: "home", yearly: true };
+  const oneOff = { id: "o", instant: midwinter, calendarId: "home", yearly: false };
+
+  it("shows a one-off once, on its own day", () => {
+    const found = occurrences(oneOff, home, dayOf(home, at(1, 0, 0)), dayOf(home, at(9, 0, 0)));
+    expect(found).toHaveLength(1);
+    expect(found[0].day).toBe(Math.floor(midwinter));
+  });
+
+  it("leaves a one-off out when it's outside the window", () => {
+    expect(occurrences(oneOff, home, dayOf(home, at(5, 0, 0)), dayOf(home, at(9, 0, 0)))).toHaveLength(0);
+  });
+
+  it("brings a yearly one round once a year", () => {
+    const found = occurrences(festival, home, dayOf(home, at(1, 0, 0)), dayOf(home, at(6, 2, 4)));
+    expect(found).toHaveLength(6); // years 1 through 6
+    for (const { day } of found) {
+      expect(dateAtInstant(home, day)).toMatchObject({ month: 1, day: 0 });
+    }
+  });
+
+  it("keeps a yearly one on its own calendar's anniversary when read off another", () => {
+    // 16 days a year here, 14 there: the numbers never line up, so a naive
+    // month/day match would scatter it.
+    const found = occurrences(festival, home, dayOf(home, at(1, 0, 0)), dayOf(home, at(4, 0, 0)));
+    for (const { day } of found) {
+      expect(dateAtInstant(home, day).month).toBe(1);
+      // And the same day read on the other calendar is the same morning.
+      expect(dayOf(other, dateAtInstant(other, day))).toBe(day);
+    }
+  });
+
+  it("doesn't repeat an event whose calendar has gone", () => {
+    // Showing it every year on a date nobody chose is worse than showing it
+    // once on the day it was actually set.
+    const orphan = { id: "x", instant: midwinter, calendarId: "deleted", yearly: true };
+    const found = occurrences(orphan, lookup("deleted"), dayOf(home, at(1, 0, 0)), dayOf(home, at(9, 0, 0)));
+    expect(found).toHaveLength(1);
+    expect(found[0].day).toBe(Math.floor(midwinter));
+  });
+
+  it("stops rather than looping forever on a silly range", () => {
+    const tiny = { ...home, months: [{ name: "Only", days: 1 }] };
+    const yearly = { id: "y", instant: instantOf(tiny, { year: 1, month: 0, day: 0, hour: 0 }), calendarId: "home", yearly: true };
+    expect(occurrences(yearly, tiny, -100000, 100000).length).toBeLessThanOrEqual(500);
+  });
+
+  it("sorts what's happening by when", () => {
+    const later = { id: "l", instant: midwinter + 5, calendarId: "home", yearly: false };
+    const found = eventsBetween([later, oneOff], lookup, Math.floor(midwinter) - 1, Math.floor(midwinter) + 10);
+    expect(found.map((f) => f.event.id)).toEqual(["o", "l"]);
+  });
+
+  it("groups them by day for the grid", () => {
+    const also = { id: "a", instant: midwinter, calendarId: "home", yearly: false };
+    const map = byDay(eventsBetween([oneOff, also], lookup, Math.floor(midwinter), Math.floor(midwinter)));
+    expect(map.get(Math.floor(midwinter))?.map((e) => e.id).sort()).toEqual(["a", "o"]);
+  });
+
+  it("puts a birthday on the right morning every year", () => {
+    // The thing this is really for: a sheet says 3rd of Shortmonth, 1000,
+    // and it should come round on the 3rd of Shortmonth for ever after.
+    const born = { id: "b", instant: instantOf(home, { year: 1000, month: 2, day: 2, hour: 0 }), calendarId: "home", yearly: true };
+    const found = occurrences(born, home, dayOf(home, at(1030, 0, 0)), dayOf(home, at(1032, 2, 4)));
+    expect(found.length).toBeGreaterThanOrEqual(2);
+    for (const { day } of found) {
+      expect(dateAtInstant(home, day)).toMatchObject({ month: 2, day: 2 });
+    }
+  });
+});
+
+describe("what a player is allowed to see", () => {
+  const rows = [
+    { id: "a", gmOnly: false, title: "Harvest Festival" },
+    { id: "b", gmOnly: true, title: "The cult meets" },
+    { id: "c", gmOnly: null as any, title: "Market day" },
+  ];
+
+  it("gives the GM everything", () => {
+    expect(visibleEvents(rows, true).map((r) => r.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("drops the GM's own notes for a player, rather than flagging them", () => {
+    // Sent with a flag, it only takes one careless render. Not sent, it
+    // cannot leak at all.
+    const seen = visibleEvents(rows, false);
+    expect(seen.map((r) => r.id)).toEqual(["a", "c"]);
+    expect(JSON.stringify(seen)).not.toContain("cult");
+  });
+
+  it("doesn't hide an event whose flag was never set", () => {
+    expect(visibleEvents(rows, false).some((r) => r.id === "c")).toBe(true);
+  });
+
+  it("hands back a copy, so filtering can't edit the list it was given", () => {
+    const original = [...rows];
+    visibleEvents(rows, true).pop();
+    expect(rows).toEqual(original);
   });
 });

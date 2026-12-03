@@ -193,3 +193,68 @@ export function useImportableCalendars(campaignId: string | undefined, enabled: 
     staleTime: 30_000,
   });
 }
+
+// --------------------------------------------------------------------------- events
+
+export interface CalEvent {
+  id: string;
+  calendarId: string | null;
+  instant: number;
+  title: string;
+  body: string | null;
+  noteId: string | null;
+  color: string | null;
+  gmOnly: boolean;
+  yearly: boolean;
+  /**
+   * Worked out from a sheet rather than stored as a row, so it can't be
+   * edited here and changing the sheet changes the calendar at once.
+   */
+  derived?: "birthday";
+}
+
+const eventsKey = (campaignId: string | undefined) => ["campaign-calendar-events", campaignId];
+
+export function useCalendarEvents(campaignId: string | undefined) {
+  const qc = useQueryClient();
+
+  const { data: events = [] } = useQuery<CalEvent[]>({
+    queryKey: eventsKey(campaignId),
+    queryFn: () => send(`/api/campaigns/${campaignId}/calendar-events`),
+    enabled: !!campaignId,
+  });
+
+  useEffect(() => {
+    if (!campaignId) return;
+    const off = gameWs.onMessage((msg: any) => {
+      if (msg?.type === "calendar_events_changed") qc.invalidateQueries({ queryKey: eventsKey(campaignId) });
+    });
+    return () => { off?.(); };
+  }, [campaignId, qc]);
+
+  const done = { onSuccess: () => qc.invalidateQueries({ queryKey: eventsKey(campaignId) }) };
+
+  const add = useMutation({
+    mutationFn: (body: Partial<CalEvent>) =>
+      send(`/api/campaigns/${campaignId}/calendar-events`, { method: "POST", body: JSON.stringify(body) }),
+    ...done,
+  });
+  const change = useMutation({
+    mutationFn: ({ id, ...body }: Partial<CalEvent> & { id: string }) =>
+      send(`/api/campaigns/${campaignId}/calendar-events/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+    ...done,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      send(`/api/campaigns/${campaignId}/calendar-events/${id}`, { method: "DELETE" }),
+    ...done,
+  });
+
+  return {
+    events,
+    addEvent: add.mutateAsync,
+    changeEvent: change.mutateAsync,
+    removeEvent: remove.mutateAsync,
+    savingEvent: add.isPending || change.isPending || remove.isPending,
+  };
+}

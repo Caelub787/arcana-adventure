@@ -18,12 +18,14 @@ import { FloatingPanel } from "@/components/ui/floating-panel";
 import { PanelSection } from "@/components/ui/panel-section";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { useCampaignCalendars, useImportableCalendars } from "@/lib/campaignCalendar";
+import { useCalendarEvents, useCampaignCalendars, useImportableCalendars, type CalEvent } from "@/lib/campaignCalendar";
+import { useTrackerBirthdays } from "@/agnostic/trackerBirthdays";
+import { AddEvent, ComingUp, EventRow } from "./CalendarEvents";
 import { CalendarMonthGrid } from "./CalendarMonthGrid";
 import {
   type GameCalendar, type GameDate,
-  addDays, addHours, dayToIso, daysInMonth, formatDate, formatTime, instantOf,
-  normalize, realDateOf, todayDay, weekdayName,
+  addDays, addHours, byDay, dateAtInstant, dayOf, dayToIso, daysInMonth, eventsBetween,
+  formatDate, formatTime, instantOf, normalize, realDateOf, todayDay, weekdayName,
 } from "@shared/calendar";
 
 const num = (v: string, fallback: number) => {
@@ -60,7 +62,10 @@ export function CalendarPanel({ campaignId, isGM, onClose }: {
           {active && date ? (
             <>
               <NowSection cal={cal} calendar={active} date={date} isGM={isGM} />
-              <MonthSection calendar={active} date={date} />
+              <MonthSection
+                calendar={active} calendars={calendars} date={date} isGM={isGM}
+                campaignId={campaignId}
+              />
             </>
           ) : (
             <div className="py-6 text-center text-sm text-stone-500">
@@ -145,13 +150,52 @@ function NowSection({ cal, calendar, date, isGM }: {
 
 // --------------------------------------------------------------------------- the month
 
-function MonthSection({ calendar, date }: { calendar: GameCalendar; date: GameDate }) {
+function MonthSection({ calendar, calendars, date, isGM, campaignId }: {
+  calendar: GameCalendar;
+  calendars: GameCalendar[];
+  date: GameDate;
+  isGM: boolean;
+  campaignId: string;
+}) {
   const [month, setMonth] = useState(date.month);
   const [year, setYear] = useState(date.year);
+  const [picked, setPicked] = useState<number | null>(null);
+  const { events, addEvent, removeEvent } = useCalendarEvents(campaignId);
+  const birthdays = useTrackerBirthdays(calendars);
 
   // Follow the GM when they move the date, rather than stranding everyone on
   // whatever month they were browsing when it changed.
-  useEffect(() => { setMonth(date.month); setYear(date.year); }, [date.month, date.year]);
+  useEffect(() => { setMonth(date.month); setYear(date.year); setPicked(null); }, [date.month, date.year]);
+
+  const all = useMemo<CalEvent[]>(() => [...events, ...birthdays], [events, birthdays]);
+  const calendarOf = useMemo(
+    () => (id: string | null | undefined) => calendars.find((c) => c.id === id),
+    [calendars],
+  );
+
+  // Only ever asked for the month on screen (plus a wide "coming up"
+  // window), so a yearly festival doesn't get expanded across all of time
+  // to answer "is anything on the 4th".
+  const first = dayOf(calendar, { year, month, day: 0, hour: 0 });
+  const last = first + daysInMonth(calendar, month) - 1;
+  const inMonth = useMemo(
+    () => eventsBetween(all, calendarOf, first, last),
+    [all, calendarOf, first, last],
+  );
+  const marked = useMemo(() => {
+    const days = new Set<number>();
+    for (const { day } of inMonth) days.add(day - first);
+    return days;
+  }, [inMonth, first]);
+
+  const today = dayOf(calendar, date);
+  const soon = useMemo(
+    () => eventsBetween(all, calendarOf, today, today + 120),
+    [all, calendarOf, today],
+  );
+
+  const pickedDay = picked === null ? null : first + picked;
+  const onPickedDay = pickedDay === null ? [] : byDay(inMonth).get(pickedDay) ?? [];
 
   const step = (by: number) => {
     const next = month + by;
@@ -164,7 +208,9 @@ function MonthSection({ calendar, date }: { calendar: GameCalendar; date: GameDa
 
   return (
     <PanelSection id="calendar-month" title="The month" testId="section-calendar-month"
-      summary={calendar.months[date.month]?.name}>
+      summary={inMonth.length
+        ? `${calendar.months[date.month]?.name} · ${inMonth.length} on`
+        : calendar.months[date.month]?.name}>
       <div className="flex items-center justify-between gap-2">
         <button type="button" className={small} onClick={() => step(-1)} data-testid="calendar-month-back"><ChevronLeft className="h-3.5 w-3.5" /></button>
         <span className="text-xs text-stone-300 truncate" data-testid="calendar-month-label">
@@ -175,11 +221,37 @@ function MonthSection({ calendar, date }: { calendar: GameCalendar; date: GameDa
       <CalendarMonthGrid
         cal={calendar} year={year} month={month}
         today={showingNow ? date.day : null}
+        selected={picked}
+        marked={marked}
+        onPick={(d) => setPicked((was) => (was === d ? null : d))}
         testId="calendar-month-grid"
       />
+
+      {picked === null && (
+        <div className="pt-1 border-t border-stone-800/80 space-y-1.5">
+          <div className="text-[10px] uppercase tracking-wide text-stone-500">Coming up</div>
+          <ComingUp cal={calendar} now={date} found={soon} />
+        </div>
+      )}
+
+      {picked !== null && pickedDay !== null && (
+        <div className="space-y-1.5 pt-1" data-testid="calendar-day-detail">
+          <div className="text-[11px] text-stone-400">
+            {formatDate(calendar, { year, month, day: picked, hour: 0 })}
+          </div>
+          {onPickedDay.length === 0 && <div className="text-[11px] text-stone-500">Nothing on this day.</div>}
+          {onPickedDay.map((e) => (
+            <EventRow key={e.id} event={e} cal={calendar} onRemove={isGM ? (id) => void removeEvent(id) : undefined} />
+          ))}
+          {isGM && (
+            <AddEvent cal={calendar} day={{ year, month, day: picked, hour: 0 }} onAdd={(body) => addEvent(body)} />
+          )}
+        </div>
+      )}
     </PanelSection>
   );
 }
+
 
 // --------------------------------------------------------------------------- the calendars
 

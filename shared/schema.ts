@@ -2649,6 +2649,44 @@ export const insertWorldTimelineEventSchema = createInsertSchema(worldTimelineEv
 export type InsertWorldTimelineEvent = z.infer<typeof insertWorldTimelineEventSchema>;
 export type WorldTimelineEvent = typeof worldTimelineEvents.$inferSelect;
 
+/**
+ * Something that happens on a date.
+ *
+ * Dated by the shared instant rather than by a year/month/day, for the same
+ * reason the campaign's clock is: an event has to stay on the same morning
+ * when the GM switches calendars, not move because the new calendar counts
+ * its months differently. `calendarId` records which calendar it was written
+ * on, which is what a yearly festival needs — "the 3rd of Frostfall" only
+ * means anything against the calendar that has a Frostfall.
+ *
+ * Character birthdays are NOT in here. They are read off the sheets of
+ * whoever is on the player tracker and worked out on the spot, so changing a
+ * birthday changes the calendar at once and there is nothing to keep in step.
+ */
+export const calendarEvents = pgTable("calendar_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  campaignId: varchar("campaign_id").notNull().references(() => campaigns.id, { onDelete: "cascade" }),
+  /** Which calendar it was written on; null if that calendar has since gone. */
+  calendarId: varchar("calendar_id"),
+  /** Real-world day number, time of day as a fraction. See shared/calendar.ts. */
+  instant: doublePrecision("instant").notNull(),
+  title: text("title").notNull(),
+  body: text("body"),
+  /** An Agnostic note this event is about: the session's log, an NPC, a place. */
+  noteId: varchar("note_id"),
+  color: text("color"),
+  /** The GM's own notes on the calendar, which players never see. */
+  gmOnly: boolean("gm_only").default(false).notNull(),
+  /** Comes round every year: a festival, a founding, an anniversary. */
+  yearly: boolean("yearly").default(false).notNull(),
+  createdBy: varchar("created_by"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  campaignIdx: index("calendar_events_campaign_idx").on(table.campaignId, table.instant),
+}));
+
+export type CalendarEvent = typeof calendarEvents.$inferSelect;
+
 export const worldCalendarSyncs = pgTable("world_calendar_syncs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   worldId: varchar("world_id").notNull().references(() => worlds.id, { onDelete: "cascade" }),

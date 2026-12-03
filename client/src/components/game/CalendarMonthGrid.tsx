@@ -15,7 +15,7 @@ import {
   daysInMonth, weekdayOf,
 } from "@shared/calendar";
 
-export function CalendarMonthGrid({ cal, year, month, selected, today, onPick, testId = "month-grid" }: {
+export function CalendarMonthGrid({ cal, year, month, selected, today, marked, onPick, testId = "month-grid" }: {
   cal: GameCalendar;
   year: number;
   month: number;
@@ -23,6 +23,8 @@ export function CalendarMonthGrid({ cal, year, month, selected, today, onPick, t
   selected?: number | null;
   /** Day index to ring as "now", if this month is the current one. */
   today?: number | null;
+  /** Day indexes with something happening on them, so the grid says so. */
+  marked?: ReadonlySet<number>;
   onPick?: (day: number) => void;
   testId?: string;
 }) {
@@ -36,7 +38,8 @@ export function CalendarMonthGrid({ cal, year, month, selected, today, onPick, t
   const cell = (day: number) => {
     const picked = selected === day;
     const isToday = today === day;
-    const base = "h-8 rounded text-xs flex items-center justify-center transition-colors";
+    const busy = marked?.has(day) ?? false;
+    const base = "relative h-8 rounded text-xs flex items-center justify-center transition-colors";
     const look = picked
       ? "bg-amber-600 text-white font-bold"
       : isToday
@@ -54,6 +57,14 @@ export function CalendarMonthGrid({ cal, year, month, selected, today, onPick, t
         aria-pressed={picked}
       >
         {day + 1}
+        {/* A dot rather than a count: the grid answers "is anything on?",
+            and the list underneath answers what. */}
+        {busy && (
+          <span
+            className={`absolute bottom-0.5 left-1/2 -translate-x-1/2 h-1 w-1 rounded-full ${picked ? "bg-white" : "bg-amber-400"}`}
+            data-testid={`${testId}-mark-${day + 1}`}
+          />
+        )}
       </button>
     );
   };

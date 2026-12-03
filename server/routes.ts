@@ -7,12 +7,13 @@ import {
   DEFAULT_MAP_GRID, defaultElementData, mapStyle, normalizeGrid,
   type MapElementKind,
 } from "@shared/mapDoc";
-import { insertUserSchema, insertCampaignSchema, insertCharacterSchema, insertTokenSchema, insertChatMessageSchema, insertSceneSchema, insertHotbarSchema, insertItemSchema, insertSpellSchema, initiativeEntries, insertTokenEffectSchema, insertTokenActiveEffectSchema, rollEntries, insertRollEntrySchema, knowledgeRevisions, items, spells, systemSpells, sceneVisionZones, mapObjects, insertEntitySchema, insertEntityLinkSchema, insertWorldMapSchema, insertWorldMapPinSchema, insertWorldCalendarSchema, insertWorldTimelineEventSchema, insertWorldTimelineSchema, insertWorldSchema, insertWorldCalendarSyncSchema, insertCampaignMapPinSchema, insertShopItemSchema, insertWorldCanvasNodeSchema, campaigns, characters, entities, itemTemplateLinks, spellTemplateLinks, featConnections, OLD_ENTITY_TYPE_TO_TAG, type InsertRollEntry, type RollEntry, type Item, type MapLayer, insertCraftRecipeSchema, insertCraftRecipeIngredientSchema, insertCraftRecipeOutcomeSchema, insertCrafterRecipeTemplateSchema, soundscapeScenes, tokens as tokensTable, users as usersTable } from "@shared/schema";
+import { insertUserSchema, insertCampaignSchema, insertCharacterSchema, insertTokenSchema, insertChatMessageSchema, insertSceneSchema, insertHotbarSchema, insertItemSchema, insertSpellSchema, initiativeEntries, insertTokenEffectSchema, insertTokenActiveEffectSchema, rollEntries, insertRollEntrySchema, knowledgeRevisions, items, spells, systemSpells, sceneVisionZones, mapObjects, insertEntitySchema, insertEntityLinkSchema, insertWorldMapSchema, insertWorldMapPinSchema, insertWorldCalendarSchema, insertWorldTimelineEventSchema, insertWorldTimelineSchema, insertWorldSchema, insertWorldCalendarSyncSchema, insertCampaignMapPinSchema, insertShopItemSchema, insertWorldCanvasNodeSchema, campaigns, characters, entities, itemTemplateLinks, spellTemplateLinks, featConnections, OLD_ENTITY_TYPE_TO_TAG, type InsertRollEntry, type RollEntry, type Item, type MapLayer, insertCraftRecipeSchema, insertCraftRecipeIngredientSchema, insertCraftRecipeOutcomeSchema, insertCrafterRecipeTemplateSchema, soundscapeScenes, calendarEvents, tokens as tokensTable, users as usersTable } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import { WebSocketServer } from "ws";
 import { sendPasswordResetEmail } from "./email";
 import crypto from "crypto";
 import { db } from "./db";
+import { visibleEvents } from "@shared/calendar";
 import { eq, sql, and, inArray, or, isNull } from "drizzle-orm";
 import { realmsTable } from "@shared/cr-schema";
 import { createRollResult, createWebSocketDiceRollMessage, type RollRequest } from "./dice/serverRollHandler";
@@ -22099,6 +22100,129 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (e) {
       console.error("Failed to get calendars:", e);
       res.status(500).json({ error: "Failed to get calendars" });
+    }
+  });
+
+  /**
+   * Things that happen on a date.
+   *
+   * Players read them; the GM writes them. A GM-only event is left out of
+   * the response entirely rather than sent with a flag, because a flag in a
+   * payload is one careless render away from being on screen.
+   */
+  app.get("/api/campaigns/:campaignId/calendar-events", requireAuth, async (req, res) => {
+    try {
+      const { campaignId } = req.params;
+      const campaign = await storage.getCampaign(campaignId);
+      if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+      const isMember = await storage.isCampaignMember(campaignId, req.session.userId!);
+      const isGM = await hasGmAccess(req.session.userId!, campaignId, campaign.gmUserId, req);
+      if (!isMember && !isGM) return res.status(403).json({ error: "Not a campaign member" });
+
+      const rows = await db.select().from(calendarEvents)
+        .where(eq(calendarEvents.campaignId, campaignId))
+        .orderBy(calendarEvents.instant);
+      res.json(visibleEvents(rows, isGM));
+    } catch (e) {
+      console.error("Failed to get calendar events:", e);
+      res.status(500).json({ error: "Failed to get calendar events" });
+    }
+  });
+
+  app.post("/api/campaigns/:campaignId/calendar-events", requireAuth, async (req, res) => {
+    try {
+      const { campaignId } = req.params;
+      const campaign = await storage.getCampaign(campaignId);
+      if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+      const isGM = await hasGmAccess(req.session.userId!, campaignId, campaign.gmUserId, req);
+      if (!isGM) return res.status(403).json({ error: "Only GMs can add events" });
+
+      const instant = Number(req.body?.instant);
+      if (!Number.isFinite(instant) || Math.abs(instant) > 400_000_000) {
+        return res.status(400).json({ error: "That isn't a moment" });
+      }
+      const title = String(req.body?.title ?? "").trim().slice(0, 200);
+      if (!title) return res.status(400).json({ error: "An event needs a name" });
+
+      const [row] = await db.insert(calendarEvents).values({
+        campaignId,
+        calendarId: req.body?.calendarId ? String(req.body.calendarId) : null,
+        instant,
+        title,
+        body: req.body?.body ? String(req.body.body).slice(0, 4000) : null,
+        noteId: req.body?.noteId ? String(req.body.noteId) : null,
+        color: req.body?.color ? String(req.body.color).slice(0, 32) : null,
+        gmOnly: !!req.body?.gmOnly,
+        yearly: !!req.body?.yearly,
+        createdBy: req.session.userId!,
+      }).returning();
+      broadcastToCampaign(campaignId, { type: "calendar_events_changed", campaignId });
+      res.status(201).json(row);
+    } catch (e) {
+      console.error("Failed to add a calendar event:", e);
+      res.status(500).json({ error: "Failed to add the event" });
+    }
+  });
+
+  app.patch("/api/campaigns/:campaignId/calendar-events/:eventId", requireAuth, async (req, res) => {
+    try {
+      const { campaignId, eventId } = req.params;
+      const campaign = await storage.getCampaign(campaignId);
+      if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+      const isGM = await hasGmAccess(req.session.userId!, campaignId, campaign.gmUserId, req);
+      if (!isGM) return res.status(403).json({ error: "Only GMs can change events" });
+
+      const patch: Record<string, unknown> = {};
+      if (req.body?.title !== undefined) {
+        const title = String(req.body.title).trim().slice(0, 200);
+        if (!title) return res.status(400).json({ error: "An event needs a name" });
+        patch.title = title;
+      }
+      if (req.body?.instant !== undefined) {
+        const instant = Number(req.body.instant);
+        if (!Number.isFinite(instant) || Math.abs(instant) > 400_000_000) {
+          return res.status(400).json({ error: "That isn't a moment" });
+        }
+        patch.instant = instant;
+      }
+      if (req.body?.body !== undefined) patch.body = req.body.body ? String(req.body.body).slice(0, 4000) : null;
+      if (req.body?.noteId !== undefined) patch.noteId = req.body.noteId ? String(req.body.noteId) : null;
+      if (req.body?.color !== undefined) patch.color = req.body.color ? String(req.body.color).slice(0, 32) : null;
+      if (req.body?.gmOnly !== undefined) patch.gmOnly = !!req.body.gmOnly;
+      if (req.body?.yearly !== undefined) patch.yearly = !!req.body.yearly;
+      if (req.body?.calendarId !== undefined) patch.calendarId = req.body.calendarId ? String(req.body.calendarId) : null;
+      if (!Object.keys(patch).length) return res.status(400).json({ error: "Nothing to change" });
+
+      // Scoped by campaign as well as id: an event id from another campaign
+      // must not be editable by whoever happens to run this one.
+      const [row] = await db.update(calendarEvents).set(patch)
+        .where(and(eq(calendarEvents.id, eventId), eq(calendarEvents.campaignId, campaignId)))
+        .returning();
+      if (!row) return res.status(404).json({ error: "Event not found" });
+      broadcastToCampaign(campaignId, { type: "calendar_events_changed", campaignId });
+      res.json(row);
+    } catch (e) {
+      console.error("Failed to change a calendar event:", e);
+      res.status(500).json({ error: "Failed to change the event" });
+    }
+  });
+
+  app.delete("/api/campaigns/:campaignId/calendar-events/:eventId", requireAuth, async (req, res) => {
+    try {
+      const { campaignId, eventId } = req.params;
+      const campaign = await storage.getCampaign(campaignId);
+      if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+      const isGM = await hasGmAccess(req.session.userId!, campaignId, campaign.gmUserId, req);
+      if (!isGM) return res.status(403).json({ error: "Only GMs can remove events" });
+      const removed = await db.delete(calendarEvents)
+        .where(and(eq(calendarEvents.id, eventId), eq(calendarEvents.campaignId, campaignId)))
+        .returning({ id: calendarEvents.id });
+      if (!removed.length) return res.status(404).json({ error: "Event not found" });
+      broadcastToCampaign(campaignId, { type: "calendar_events_changed", campaignId });
+      res.json({ success: true });
+    } catch (e) {
+      console.error("Failed to remove a calendar event:", e);
+      res.status(500).json({ error: "Failed to remove the event" });
     }
   });
 

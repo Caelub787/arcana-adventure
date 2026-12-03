@@ -594,3 +594,113 @@ export function convert(from: GameCalendar, date: GameDate, to: GameCalendar): G
 /** The real-world date a moment on this calendar falls on. */
 export const realDateOf = (cal: GameCalendar, date: GameDate): string =>
   dayToIso(Math.floor(instantOf(cal, date) + 1e-9));
+
+// --------------------------------------------------------------------------- events
+
+/**
+ * Enough of an event to place it on a calendar.
+ *
+ * Dated by the shared instant, like everything else, so it stays on the same
+ * morning when the GM switches calendars. `calendarId` is which calendar it
+ * was written on, which only matters for the yearly ones: "the 3rd of
+ * Frostfall, every year" is a statement about a calendar that has a
+ * Frostfall, and reading it off a different one would be nonsense.
+ */
+export interface PlacedEvent {
+  id: string;
+  instant: Instant;
+  calendarId?: string | null;
+  yearly?: boolean;
+}
+
+/** One showing of an event: the event, and the day number it lands on. */
+export interface Occurrence<E extends PlacedEvent> {
+  event: E;
+  /** Real-world day number, so it can be compared with any calendar. */
+  day: number;
+}
+
+/** The day number a date falls on, with the fractions handled. */
+export const dayOf = (cal: GameCalendar, date: GameDate): number =>
+  Math.floor(instantOf(cal, { ...date, hour: 0 }) + 1e-9);
+
+/**
+ * Every day an event shows up on, between two day numbers.
+ *
+ * A one-off is itself, if it's in range. A yearly one repeats on its own
+ * calendar's anniversary — the same month and day of that calendar, which is
+ * then converted back to a day number so a viewer on a different calendar
+ * still sees it land on the right morning rather than on a date that happens
+ * to share a number.
+ *
+ * Capped, because a yearly event and a wide enough range is an unbounded
+ * loop, and a calendar with a one-day year would find that out the hard way.
+ */
+export function occurrences<E extends PlacedEvent>(
+  event: E,
+  writtenOn: GameCalendar | undefined,
+  fromDay: number,
+  toDay: number,
+  cap = 500,
+): Occurrence<E>[] {
+  const own = Math.floor(event.instant + 1e-9);
+  if (!event.yearly || !writtenOn) {
+    return own >= fromDay && own <= toDay ? [{ event, day: own }] : [];
+  }
+  const born = dateAtInstant(writtenOn, event.instant);
+  const perYear = daysInYear(writtenOn);
+  // Which of the calendar's years the window could touch, with a year of
+  // slack either side so an anniversary just inside the edge isn't missed.
+  const firstYear = born.year + Math.floor((fromDay - own) / perYear) - 1;
+  const lastYear = born.year + Math.ceil((toDay - own) / perYear) + 1;
+  const out: Occurrence<E>[] = [];
+  for (let year = firstYear; year <= lastYear && out.length < cap; year++) {
+    const when = normalize(writtenOn, { ...born, year });
+    const day = dayOf(writtenOn, when);
+    if (day >= fromDay && day <= toDay) out.push({ event, day });
+  }
+  return out;
+}
+
+/**
+ * Everything happening between two day numbers, soonest first.
+ *
+ * `calendarOf` looks up the calendar an event was written on; an event whose
+ * calendar has since been deleted falls back to being a one-off, which is
+ * the safe way to be wrong: it shows once, on the day it was actually set,
+ * rather than every year on a date nobody chose.
+ */
+export function eventsBetween<E extends PlacedEvent>(
+  events: readonly E[],
+  calendarOf: (id: string | null | undefined) => GameCalendar | undefined,
+  fromDay: number,
+  toDay: number,
+): Occurrence<E>[] {
+  const out: Occurrence<E>[] = [];
+  for (const event of events) out.push(...occurrences(event, calendarOf(event.calendarId), fromDay, toDay));
+  return out.sort((a, b) => a.day - b.day);
+}
+
+/** Group what's happening by day number, for a month grid. */
+export function byDay<E extends PlacedEvent>(found: readonly Occurrence<E>[]): Map<number, E[]> {
+  const map = new Map<number, E[]>();
+  for (const { event, day } of found) {
+    const list = map.get(day);
+    if (list) list.push(event);
+    else map.set(day, [event]);
+  }
+  return map;
+}
+
+/**
+ * What a given person is allowed to see of the calendar.
+ *
+ * A GM-only event is dropped from the response rather than sent with a flag
+ * on it. A flag is one careless render away from being on screen, and the
+ * whole point of writing something as GM-only is that it is the one thing
+ * that must not turn up in a player's browser. Nothing can leak a field that
+ * was never sent.
+ */
+export function visibleEvents<E extends { gmOnly?: boolean | null }>(events: readonly E[], isGM: boolean): E[] {
+  return isGM ? [...events] : events.filter((e) => !e.gmOnly);
+}
