@@ -10,7 +10,28 @@ import {
   Layers, Eye, EyeOff, Lock, Unlock, DoorOpen, DoorClosed,
   Sun, Moon, Lightbulb, Trash2, Plus, X, Square, Minus, Grid3X3, Move
 } from 'lucide-react';
+import { gameWs } from '@/lib/api';
 import { getBlockingSegments, calculateVisionPolygon, calculateVisionInLight, type VisionPolygon } from '@/lib/visionEngine';
+
+/**
+ * Every message the server sends that means a scene's fog changed.
+ *
+ * There is a test that reads the routes and fails if one of them announces
+ * something that is not in here, because the failure mode is silent: the
+ * person who made the change sees it, everybody else does not, and nobody
+ * thinks to report a map that looks correct to them.
+ */
+const FOG_MESSAGES = new Set([
+  'wall_created', 'walls_batch_created', 'walls_changed', 'walls_cleared',
+  'door_created', 'door_toggled', 'doors_changed', 'doors_cleared',
+  'window_created', 'windows_changed', 'windows_cleared',
+  'light_created', 'lights_changed', 'lights_cleared',
+  'vision_zone_changed',
+  'fog_state_updated',
+]);
+
+/** The queries those messages make stale. */
+const FOG_QUERIES = ['scene-walls', 'scene-doors', 'scene-windows', 'scene-lights', 'scene-vision-zones'];
 import type { MotionValue } from 'framer-motion';
 import { useLevelSelect, levelIdForNew, useViewLevel } from '@/battlemap/levelStore';
 
@@ -219,6 +240,35 @@ export function FogOfWarOverlay({ scene, isGM, gridSize, fogToolActive, onFogToo
     },
     enabled: !!sceneId,
   });
+
+  /*
+   * Anything anybody does to this scene's fog lands here, on every screen,
+   * without a reload.
+   *
+   * The listener sits next to the five queries it refreshes rather than in
+   * the page above, because those two things have to agree and keeping them
+   * apart is how they came to disagree: the page knew about seven of the
+   * messages the server sends, and vision zones were not among any of them,
+   * so a zone drawn mid-session existed only for the GM who drew it until
+   * everyone else reloaded.
+   *
+   * Every fog message refreshes all five rather than just the matching one.
+   * It is a handful of small reads on a thing a person did with a mouse,
+   * and unlike a clever mapping of message to query, it cannot be wrong.
+   */
+  useEffect(() => {
+    if (!sceneId) return;
+    const off = gameWs.onMessage((msg: any) => {
+      if (!msg || !FOG_MESSAGES.has(msg.type)) return;
+      // Scoped messages name their scene; the older ones don't, and a
+      // refresh of a scene nobody is looking at costs nothing.
+      if (msg.sceneId && msg.sceneId !== sceneId) return;
+      for (const key of FOG_QUERIES) {
+        queryClient.invalidateQueries({ queryKey: [key, sceneId] });
+      }
+    });
+    return () => { off?.(); };
+  }, [sceneId, queryClient]);
 
   const doorsRef = useRef(doors);
   doorsRef.current = doors;
