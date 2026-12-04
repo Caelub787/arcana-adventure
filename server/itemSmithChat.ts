@@ -386,6 +386,41 @@ async function runPictures(
   return setPictures(store, wants, pics);
 }
 
+/**
+ * A picture for everything, whether the smith remembered or not.
+ *
+ * It was told to ask for one for every sheet it makes, and it asked for
+ * them for the items and not for the abilities: the sentence telling it so
+ * said "a thing somebody can look at" and gave an item as the example, and
+ * an ability is not a thing you can look at in any literal reading. That is
+ * the prompt's fault rather than the model's, but a prompt is a hope either
+ * way, so this is the rule.
+ *
+ * Anything made in this turn that was not named in the picture list gets
+ * added to it, searched for by its name and whatever it says about itself.
+ * Searching is text against text, no model and no money, so asking for
+ * twenty-five costs the same as asking for one.
+ */
+function picturesForEverything(store: ScopeStore, made: DraftResult[], asked: Wanted[]): Wanted[] {
+  const named = new Set<string>();
+  for (const w of asked) {
+    named.add(String(w?.sheet ?? "").trim().toLowerCase());
+    const found = findSheet(store, w?.sheet);
+    if (found.note) named.add(found.note.id);
+  }
+
+  const extra: Wanted[] = [];
+  for (const d of made) {
+    if (named.has(d.id) || named.has(d.name.trim().toLowerCase())) continue;
+    // Its own summary first: that is the sentence somebody wrote about what
+    // the thing IS, which is exactly what the captions are written like.
+    const summary = String(store.fieldsByNote.get(d.id)?.get("summary")?.value ?? "").trim();
+    const words = [d.name, summary || d.note].filter(Boolean).join(", ").slice(0, 200);
+    extra.push({ sheet: d.id, looking_for: words, note: "" });
+  }
+  return [...asked, ...extra];
+}
+
 /** Find each one and put it on, with a library that has been looked at. */
 async function setPictures(
   store: ScopeStore, wants: Wanted[], pics: Map<string, imageIndex.Pic>,
@@ -887,7 +922,10 @@ async function runBoth(
   // Before giving, not after: handing a sheet over approves it, and an
   // approved sheet's rolls are out of reach.
   const t = await runTune(store, Array.isArray(tunings) ? tunings : []);
-  const p = await runPictures(store, Array.isArray(wants) ? wants : [], client);
+  // Every sheet it just made gets a picture looked for, not only the ones
+  // it remembered to ask about.
+  const everything = picturesForEverything(store, a.made, Array.isArray(wants) ? wants : []);
+  const p = await runPictures(store, everything, client);
 
   // Belt and braces: this list comes from another process on the PC path, and
   // a missing one should mean "nothing to give", not a crashed turn.

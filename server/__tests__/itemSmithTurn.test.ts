@@ -1282,3 +1282,77 @@ describe("a weapon and its kind", () => {
     expect(out.reply).toMatch(/reach and hands/i);
   });
 });
+
+/**
+ * A picture for everything, not only the things you carry.
+ *
+ * The smith was told to ask for one for every sheet, and asked for them
+ * for the items and not for the abilities. The sentence telling it so said
+ * "a thing somebody can look at" and gave an item as the example, and an
+ * ability is not a thing you can look at in any literal reading. So it is
+ * a rule now rather than a sentence: anything made in a turn that was not
+ * named in the picture list is added to it.
+ *
+ * An ability with no picture is a grey square in a row of abilities, which
+ * is the thing a player looks at on their turn.
+ */
+describe("a picture for everything it makes", () => {
+  const looked: string[] = [];
+  const withTemplates = () => {
+    const s = store();
+    s.notes.set("ta", { id: "ta", name: "CA Ability", type: "ability", isTemplate: true, folder: "CA" });
+    s.fieldsByNote.set("ta", new Map([["summary", { key: "summary", type: "text", value: "" }]]));
+    return s;
+  };
+
+  beforeEach(() => { looked.length = 0; });
+
+  /** What the turn ended up asking the picture search for. */
+  async function wantsFrom(answer: any, s: any) {
+    const index = await import("../imageIndex");
+    vi.spyOn(index, "indexState").mockReturnValue({ ready: true, total: 2, indexed: 2, working: false, lastError: null });
+    vi.spyOn(index, "notLookedAt").mockResolvedValue(0);
+    vi.spyOn(index, "savedCaptions").mockResolvedValue(new Map([
+      ["f1", { fileId: "f1", name: "a.png", folder: "", caption: "a hand wreathed in green light" }],
+    ]) as any);
+    vi.spyOn(index, "bestOf").mockImplementation(((want: string) => { looked.push(want); return []; }) as any);
+    const { serve } = pcThatSays(answer);
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: {} as any } as any, store: s, history: [], message: "go" });
+    await serve();
+    await turn;
+  }
+
+  it("asks for one for an ability the smith didn't mention", async () => {
+    const s = withTemplates();
+    await wantsFrom({
+      reply: "made it", change: [], give: [], tune: [], picture: [], scrap: [],
+      make: [{ template: "CA Ability", type: "ability", name: "Soulsteeped Alchemy", values: [], note: "fusing energy into a brew" }],
+    }, s);
+    expect(looked.join(" ")).toMatch(/Soulsteeped Alchemy/);
+  });
+
+  it("uses what the sheet says about itself to search with", async () => {
+    const s = withTemplates();
+    s.fieldsByNote.get("ta")!.set("summary", { key: "summary", type: "text", value: "" });
+    await wantsFrom({
+      reply: "made it", change: [], give: [], tune: [], picture: [], scrap: [],
+      make: [{
+        template: "CA Ability", type: "ability", name: "Spark Infusion",
+        values: [{ key: "summary", value: "a vial boiling over with green light" }], note: "",
+      }],
+    }, s);
+    expect(looked.join(" ")).toMatch(/vial boiling over/);
+  });
+
+  it("leaves alone one the smith asked for itself", async () => {
+    const s = withTemplates();
+    await wantsFrom({
+      reply: "made it", change: [], give: [], tune: [], scrap: [],
+      make: [{ template: "CA Ability", type: "ability", name: "Spark Infusion", values: [], note: "" }],
+      picture: [{ sheet: "Spark Infusion", looking_for: "a rune cut into bark", note: "" }],
+    }, s);
+    // Once, with the smith's own words, not twice.
+    expect(looked.filter((w) => /bark/.test(w))).toHaveLength(1);
+    expect(looked.filter((w) => /Spark Infusion/.test(w))).toHaveLength(0);
+  });
+});

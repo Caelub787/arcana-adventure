@@ -469,3 +469,58 @@ describe("where the smith stands on a DC", () => {
     expect(APP_KNOWLEDGE).toMatch(/Never set up a roll, a value or an effect to try to enforce a DC/i);
   });
 });
+
+/**
+ * What the smith is told a template already holds.
+ *
+ * A template is not a blank. The healing consumable arrives with
+ * heal_dice at 2d6, so a Potion of Featherstep that silences your
+ * footsteps healed 2d6 HP, and bandages healed as much as a health
+ * potion. Neither was a judgement the smith made badly: it was never
+ * shown the number, so it could not decide to change it.
+ */
+describe("the defaults a template comes with", () => {
+  it("are told to the smith, value by value", () => {
+    const store: any = {
+      notes: new Map([["t", { id: "t", name: "CA Consumable", type: "item", isTemplate: true, folder: "CA" }]]),
+      fieldsByNote: new Map([["t", new Map<string, any>([
+        ["heal_dice", { key: "heal_dice", label: "Heals (HP)", type: "dice", formula: "2d6", value: null, options: {} }],
+        ["heal_wounds", { key: "heal_wounds", label: "Heals wounds up to", type: "select", value: "Minor", options: { choices: ["None", "Minor"] } }],
+        ["qty", { key: "qty", label: "Qty", type: "number", value: 1, options: {} }],
+        ["summary", { key: "summary", label: "Summary", type: "text", value: "", options: {} }],
+        ["sell_value", { key: "sell_value", label: "Sells for", type: "formula", value: 5, options: {} }],
+      ])]]),
+      actionsOf: () => [],
+    };
+    // The templates block is the first JSON array in what the smith is sent.
+    const text = campaignKnowledge(store);
+    const from = text.indexOf("[");
+    const out = JSON.parse(text.slice(from, text.indexOf("\n]", from) + 2));
+    const fields: any[] = out[0].fields;
+    const of = (k: string) => fields.find((f) => f.key === k);
+
+    // A dice value keeps its expression, which is where a dice value lives.
+    expect(of("heal_dice").comesWith).toBe("2d6");
+    expect(of("heal_wounds").comesWith).toBe("Minor");
+    expect(of("qty").comesWith).toBe("1");
+    // Nothing there is nothing to say: an empty summary is a blank.
+    expect(of("summary").comesWith).toBeUndefined();
+    // And a formula works itself out, so it is not listed at all.
+    expect(of("sell_value")).toBeUndefined();
+  });
+
+  it("and it is told that a default it leaves is a choice it made", () => {
+    expect(APP_KNOWLEDGE).toMatch(/A default you did not choose is a choice you made by accident/i);
+    expect(APP_KNOWLEDGE).toMatch(/heal_dice/);
+  });
+
+  it("and that the mundane thing is not as good as the one people pay for", () => {
+    expect(APP_KNOWLEDGE).toMatch(/must not be as good as/i);
+    expect(APP_KNOWLEDGE).toMatch(/Bandages/);
+  });
+
+  it("and that every sheet gets a picture, not only the ones you carry", () => {
+    expect(APP_KNOWLEDGE).toMatch(/EVERY sheet you make/);
+    expect(APP_KNOWLEDGE).toMatch(/abilities, ability aspects/);
+  });
+});

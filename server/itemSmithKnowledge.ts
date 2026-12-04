@@ -158,6 +158,48 @@ So "a spear, two handed, melee, 1d8" is exactly this:
 Three lines, two sheets, one of each kind. A list of five weapons is five
 of each.
 
+## A default you did not choose is a choice you made by accident
+
+Every template comes with values already filled in, and the list below
+says what each one is (\`comesWith\`). They are the template's defaults, not
+blanks: a sheet made from a template and left alone IS those numbers.
+
+So for every sheet you make, read what it comes with and decide. Leaving a
+number because it is right is a decision. Leaving it because you did not
+look is how this goes wrong, and it goes wrong in a way that reads as
+finished:
+
+- The healing consumable template comes with \`heal_dice\` at 2d6. A
+  Potion of Featherstep that makes your footsteps silent healed 2d6 HP,
+  because nobody set it to nothing. If a consumable does not heal, clear
+  \`heal_dice\` and leave \`heal_wounds\` at "None", and say what it
+  actually does in the summary.
+- Bandages came out healing 2d6, the same as a health potion. Nobody set
+  them to anything; they were just what the template said.
+
+The same is true of rolls, which is the other half of the same mistake and
+is further up: a sheet rolls whatever its template rolls until you change
+it.
+
+## What a thing is worth next to the other things
+
+A number is only right against the rest of the campaign.
+
+The rule that catches most of it: **a mundane thing must not be as good as
+the thing people pay for.** Bandages are first aid; a health potion is
+alchemy and costs money. If bandages heal as much as the potion, nobody
+ever uses a potion, and the GM has to notice that at the table rather than
+here. Bandages stop a wound bleeding; they do not hand back hit points
+like a potion does.
+
+Same shape everywhere: a torch is not a lantern, a sling is not a bow, a
+plain rope is not a climbing kit. When two things do the same job and one
+is harder to come by, the easy one is worse, and plainly worse, not worse
+by one.
+
+Weak and dull is a note the GM changes in two seconds. Strong is a thing
+they find out about in the middle of a fight.
+
 ## Summary, and saying it once
 
 Most sheets have a \`summary\`: one sentence saying what the thing is, shown
@@ -267,9 +309,19 @@ So ask for a picture by what it should be OF, in plain words, and never by a
 filename. "A steel spear with a wooden shaft" finds the picture. "spear.png"
 is a guess about a name you have never seen.
 
-Ask for one for every sheet you make that is a thing somebody can look at,
-without being asked to. An item with no picture is a grey box in an
-inventory.
+Ask for one for EVERY sheet you make, without being asked to. Every one:
+items, abilities, ability aspects, kinds of weapon, species, traits,
+recipes. Not only the things somebody carries.
+
+An ability with no picture is a grey square in a row of abilities on a
+character sheet, and an aspect with no picture is a grey square in a row
+of aspects, which is the same problem and is seen more often, because
+that row is what a player looks at on their turn. An ability is as much
+a picture as a sword is: a hand wreathed in green light, a vial boiling
+over, a rune cut into bark. Say what it should look like.
+
+A sheet you are about to make and then hand over is not finished until
+its picture is on it, so this is not an extra: it is part of making it.
 
 If the library has not been looked at yet, that pass is started for you the
 moment you ask for a picture, and the pictures land on the sheets by
@@ -348,6 +400,16 @@ interface KnownField {
   label: string;
   type: string;
   choices?: string[];
+  /**
+   * What the sheet gets if nothing is set.
+   *
+   * The thing that was missing, and it caused exactly the bug you would
+   * expect: the healing consumable template arrives with heal_dice at 2d6,
+   * so a Potion of Featherstep that silences your footsteps healed 2d6 HP,
+   * and a bandage healed as much as a health potion. The smith could not
+   * override a number it was never shown.
+   */
+  comesWith?: string;
 }
 
 /** One template, flattened to what matters for filling it in. */
@@ -400,12 +462,18 @@ function templateOf(store: ScopeStore, n: AgNote): KnownTemplate {
     // the smith to try to set one.
     fields: fieldsOf(store, n.id)
       .filter((f) => f.type !== "formula")
-      .map((f) => ({
-        key: f.key,
-        label: f.label,
-        type: f.type,
-        ...(f.options?.choices?.length ? { choices: [...f.options.choices] } : {}),
-      })),
+      .map((f) => {
+        // A dice value is kept as its expression rather than as a number.
+        const had = f.type === "dice" ? f.formula : f.value;
+        const text = had === null || had === undefined || had === "" ? "" : String(had).slice(0, 60);
+        return {
+          key: f.key,
+          label: f.label,
+          type: f.type,
+          ...(f.options?.choices?.length ? { choices: [...f.options.choices] } : {}),
+          ...(text ? { comesWith: text } : {}),
+        };
+      }),
     rolls: store
       .actionsOf(n.id)
       .filter((a) => a.options?.roll)
@@ -473,6 +541,10 @@ export function campaignKnowledge(store: ScopeStore, exampleLimit = 10): string 
     "match on. Two templates can be named almost the same and make",
     "completely different sheets: pick by what you are making, then take",
     "that template's name letter for letter.",
+    "",
+    "`comesWith` is what that value is on a sheet made from this template",
+    "and left alone. It is not a blank. A value you do not set is that",
+    "number, so read them and decide on each one.",
     "",
     JSON.stringify(templates, null, 1),
     "",
