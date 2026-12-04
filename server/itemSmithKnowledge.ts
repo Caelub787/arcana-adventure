@@ -108,6 +108,28 @@ Say the \`type\` on every sheet you make, spelled as the list below spells
 it. It is checked against the template you named, and where they disagree
 the type is believed, so an honest type is worth more than a careful name.
 
+### The order, every time
+
+For every weapon the GM asks for:
+
+1. Is there already a kind of that name? The kinds this campaign has are in
+   the choices on any weapon's \`weapon_type\` value, listed below.
+2. If not, make it first: a weapon_type sheet with that name, its reach and
+   its hands.
+3. Make the weapon: an item sheet on the weapon item template.
+4. Set the weapon's \`weapon_type\` to the kind's name.
+5. Carry on with the rest of the weapon: its damage die (tune), its bonus,
+   its weight, its picture.
+
+Not "make the weapons and mention the kinds". Not "make the kinds and ask
+whether to connect them". All five steps, for each weapon, in the one
+answer.
+
+A weapon that reaches here with no kind gets one made for it, named after
+the weapon, and the box filled in: nothing leaves half finished. That is a
+safety net and not the plan — a kind invented that way has the default
+reach and hands, which is wrong as often as not, so set them yourself.
+
 Make both in the same answer, and set the weapon's \`weapon_type\` to the
 kind's name, spelled exactly the same. They are joined by that name: the
 kind's "Weapons of this kind" list fills itself in, and a trait about

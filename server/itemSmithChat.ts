@@ -17,13 +17,15 @@
  * the GM, and it is the only thing that moves a sheet out.
  */
 import type Anthropic from "@anthropic-ai/sdk";
-import type { ScopeStore } from "./agnostic/store";
+import type { ChangeSet, ScopeStore } from "./agnostic/store";
 import type { AgNote } from "@shared/agnostic/types";
 import { agTypeLabel } from "@shared/agnostic/types";
 import { normalizeFolder } from "@shared/agnostic/folders";
 import { defaultScaleStep, scaleFollowsDie } from "@shared/agnostic/types";
 import * as agSnap from "./agnostic/snapshot";
 import { afterSheetMade, afterValueSet, kindsFirst } from "./agnostic/afterEdit";
+import { weaponTypeByName } from "./agnostic/weaponTypes";
+import { WEAPON_TYPE_FIELD, WEAPON_REACH_FIELD, NO_WEAPON_TYPE } from "@shared/agnostic/caSkills";
 import {
   type Smith, MODEL_FOR_SMITH, EFFORT_FOR_SMITH, MAX_TOKENS, MAX_STEPS,
   SMITH_ROOT, SMITH_WAITING, SMITH_APPROVED, SMITH_TOOLS, coerce, textOf, toolUsesOf,
@@ -111,10 +113,75 @@ export function pickTemplate(store: ScopeStore, name: string, type?: string): Ag
   return byName(all);
 }
 
+/**
+ * Every weapon has a kind, whether the smith remembered or not.
+ *
+ * A weapon names its kind in a box, and the kind is a sheet of its own
+ * saying how it reaches and how many hands it takes. A weapon with an empty
+ * box is half a weapon: no trait about Spears will ever fire on it, and the
+ * kind's list of its own weapons is wrong.
+ *
+ * The smith is told to make both. It is also, now, not relied upon to: if a
+ * weapon comes out of a draft without a kind, or naming one that does not
+ * exist, the kind is made here and the box filled in. A rule the server
+ * keeps is a rule; a rule in a prompt is a hope.
+ *
+ * It only ever fills a gap. A kind the smith made itself, in this same
+ * answer, is found by name and used — kinds are made before the weapons
+ * that name them, so there is no second copy.
+ *
+ * Returns the name of a kind it had to invent, so the GM can be told.
+ */
+async function ensureWeaponKind(store: ScopeStore, weaponId: string, cs: ChangeSet): Promise<string | null> {
+  const box = store.fieldsByNote.get(weaponId)?.get(WEAPON_TYPE_FIELD);
+  const weapon = store.notes.get(weaponId);
+  // No box means it isn't a weapon, which is most sheets.
+  if (!box || !weapon) return null;
+
+  const said = String(box.value ?? "").trim();
+  // Nothing in the box: the weapon's own name is the obvious kind, and a
+  // Spear called Spear is right far more often than no kind at all.
+  const wanted = (!said || said === NO_WEAPON_TYPE) ? weapon.name.trim() : said;
+  if (!wanted) return null;
+
+  let kind = weaponTypeByName(store, wanted);
+  let invented: string | null = null;
+  if (!kind) {
+    const template = Array.from(store.notes.values()).find((n) => n.isTemplate && n.type === "weapon_type");
+    if (!template) return null;
+    const snapshot = await agSnap.takeSnapshot(store, template.id);
+    kind = await agSnap.createFromSnapshot(
+      store, snapshot,
+      { name: wanted, folder: pendingFolderFor(template.type), ownerIds: [] },
+      cs, { fromTemplateId: template.id },
+    );
+    // Ranged weapons are the one thing worth reading off the weapon rather
+    // than leaving at the template's default: the ranged weapon template is
+    // the one carrying an ammunition category.
+    const ranged = !!store.fieldsByNote.get(weaponId)?.get("ammo_type");
+    const reach = ranged ? store.fieldsByNote.get(kind.id)?.get(WEAPON_REACH_FIELD) : undefined;
+    if (reach) await store.putField({ ...reach, value: "Ranged" }, cs);
+    await afterSheetMade(store, kind, cs);
+    invented = kind.name;
+  }
+
+  // Say the kind's name exactly, then join the two. The box is read fresh:
+  // making the kind rewrote every weapon's choices, this one included.
+  const now = store.fieldsByNote.get(weaponId)?.get(WEAPON_TYPE_FIELD);
+  if (now) {
+    const put = { ...now, value: kind.name };
+    await store.putField(put, cs);
+    await afterValueSet(store, put, cs);
+  }
+  return invented;
+}
+
 /** Make the sheets one `draft` call asked for. */
 async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftResult[]; failed: string[] }> {
   const made: DraftResult[] = [];
   const failed: string[] = [];
+  /** Kinds of weapon that had to be invented because a weapon had none. */
+  const extra: { for: string; kind: string }[] = [];
   const asked = Array.isArray(input?.sheets) ? input.sheets : [];
 
   // A weapon can only name a kind of weapon that already exists, and "make
@@ -159,15 +226,29 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
           // weapon is what joins the weapon to that kind.
           await afterValueSet(store, put, cs);
         }
+        // A weapon without its kind is half a weapon, so it does not leave
+        // here without one.
+        const invented = await ensureWeaponKind(store, node.id, cs);
+        if (invented) extra.push({ for: name, kind: invented });
         made.push({
           id: node.id, name, type: template.type, template: template.name,
-          note: String(s?.note ?? "").slice(0, 300), ignored,
+          note: `${String(s?.note ?? "").slice(0, 300)}${invented ? ` (also made the "${invented}" weapon type for it)` : ""}`,
+          ignored,
         });
       });
     } catch (e: any) {
       console.error("Item smith: couldn't make a sheet:", e?.message || e);
       failed.push(`"${name}" couldn't be made.`);
     }
+  }
+  // Said once at the end rather than per weapon: a list of five weapons
+  // with no kinds should not read as five complaints.
+  if (extra.length) {
+    failed.push(
+      `Every weapon needs a kind of weapon to go with it, and ${extra.length === 1 ? "one was" : `${extra.length} were`} missing, ` +
+      `so ${extra.length === 1 ? "it was" : "they were"} made: ${extra.map((e) => `${e.kind} (for ${e.for})`).join(", ")}. ` +
+      `Check the reach and hands on ${extra.length === 1 ? "it" : "them"}.`,
+    );
   }
   return { made, failed };
 }

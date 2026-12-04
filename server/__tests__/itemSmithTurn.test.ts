@@ -12,17 +12,28 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // The snapshot machinery talks to the real store; here it only has to hand
 // back a note with some values on it.
 vi.mock("../agnostic/snapshot", () => ({
-  takeSnapshot: vi.fn(async () => ({ fake: true })),
-  createFromSnapshot: vi.fn(async (store: any, _snap: any, opts: any) => {
+  // The snapshot remembers which template it was taken of, so the copy can
+  // be of the right kind with the right values on it — which is what a real
+  // snapshot does, and what these tests are about once a weapon has to find
+  // its own Weapon Type box.
+  takeSnapshot: vi.fn(async (_store: any, templateId: string) => ({ templateId })),
+  createFromSnapshot: vi.fn(async (store: any, snap: any, opts: any) => {
     const id = `made-${++store.__n}`;
-    const note = { id, name: opts.name, type: "item", folder: opts.folder, isTemplate: false, templateId: "t1", ownerIds: [] };
+    const from = store.notes.get(snap?.templateId);
+    const note = {
+      id, name: opts.name, type: from?.type ?? "item", folder: opts.folder,
+      isTemplate: false, templateId: from?.id ?? "t1", ownerIds: [],
+    };
     store.notes.set(id, note);
     // A new sheet gets its template's values, which is what a real copy does.
-    store.fieldsByNote.set(id, new Map([
-      ["weight", { key: "weight", type: "number", value: 1 }],
-      ["damage_bonus", { key: "damage_bonus", type: "number", value: 0 }],
-      ["sell_value", { key: "sell_value", type: "formula", value: null }],
-    ]));
+    const fields = new Map<string, any>();
+    for (const [k, f] of store.fieldsByNote.get(snap?.templateId) ?? []) fields.set(k, { ...f, noteId: id });
+    if (!fields.size) {
+      fields.set("weight", { key: "weight", type: "number", value: 1, noteId: id });
+      fields.set("damage_bonus", { key: "damage_bonus", type: "number", value: 0, noteId: id });
+      fields.set("sell_value", { key: "sell_value", type: "formula", value: null, noteId: id });
+    }
+    store.fieldsByNote.set(id, fields);
     return note;
   }),
 }));
@@ -72,9 +83,14 @@ function store() {
   const fieldsByNote = new Map<string, Map<string, any>>([
     ["t1", new Map([["weight", { key: "weight", type: "number", value: 1 }], ["damage_bonus", { key: "damage_bonus", type: "number", value: 0 }]])],
   ]);
+  const links = new Map<string, any>();
   const s: any = {
     __n: 0,
-    notes, fieldsByNote,
+    notes, fieldsByNote, links,
+    // A weapon joins its kind by a link, so the store has to hold links.
+    linksOf: (id: string) => Array.from(links.values()).filter((l: any) => l.fromNoteId === id || l.toNoteId === id),
+    putLink: async (l: any) => { links.set(l.id, l); },
+    removeLink: async (id: string) => { links.delete(id); },
     actionsOf: () => [],
     run: async (fn: any) => fn({}),
     putField: vi.fn(async (f: any) => { fieldsByNote.get(f.noteId ?? "")?.set(f.key, f); s.__written.push(f); }),
@@ -1137,5 +1153,132 @@ describe("saying no to a draft", () => {
     s.notes.set("cp1", { id: "cp1", name: "Boomerang", type: "item", isTemplate: false, copyOf: "p1" });
     s.notes.set("same", { id: "same", name: "Boomerang", type: "item", isTemplate: false, copyOf: null });
     expect(smithChat.copiesOfDraft(s, "p1").map((n: any) => n.id)).toEqual(["cp1"]);
+  });
+});
+
+/**
+ * Every weapon leaves with a kind of weapon.
+ *
+ * A weapon names its kind in a box; the kind is a sheet saying how it
+ * reaches and how many hands it takes. A weapon with an empty box is half a
+ * weapon: no trait about Spears fires on it and the kind's own list of
+ * weapons is wrong.
+ *
+ * The smith is told to make both, in order. It is not trusted to: a weapon
+ * that arrives without a kind gets one made for it here. The prompt is the
+ * plan; this is the guarantee.
+ */
+describe("a weapon and its kind", () => {
+  const weaponWorld = () => {
+    const s = store();
+    // The weapon item template, with the box a weapon names its kind in.
+    s.notes.set("tw", { id: "tw", name: "CA Weapon", type: "item", isTemplate: true, folder: "CA" });
+    s.fieldsByNote.set("tw", new Map([
+      ["weapon_type", { key: "weapon_type", type: "select", value: "\u2014", options: { choices: ["\u2014"] } }],
+      ["damage_bonus", { key: "damage_bonus", type: "number", value: 0 }],
+    ]));
+    // And the kind template.
+    s.notes.set("tk", { id: "tk", name: "CA Weapon Type", type: "weapon_type", isTemplate: true, folder: "CA" });
+    s.fieldsByNote.set("tk", new Map([
+      ["reach", { key: "reach", type: "select", value: "Melee", options: { choices: ["Melee", "Ranged"] } }],
+      ["hands", { key: "hands", type: "select", value: "One-handed", options: { choices: ["One-handed", "Two-handed"] } }],
+    ]));
+    return s;
+  };
+  const kinds = (s: any) => Array.from(s.notes.values()).filter((n: any) => n.type === "weapon_type" && !n.isTemplate);
+  const boxOn = (s: any, name: string) => {
+    const n = Array.from(s.notes.values()).find((x: any) => x.name === name && x.type === "item" && !x.isTemplate) as any;
+    return s.fieldsByNote.get(n.id)?.get("weapon_type")?.value;
+  };
+
+  it("makes the kind when the smith forgot it entirely", async () => {
+    const s = weaponWorld();
+    const { serve } = pcThatSays({
+      reply: "made it", change: [], give: [], tune: [], picture: [],
+      make: [{ template: "CA Weapon", type: "item", name: "Spear", values: [], note: "" }],
+    });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "a spear" });
+    await serve(); await turn;
+    expect(kinds(s).map((n: any) => n.name)).toEqual(["Spear"]);
+    expect(boxOn(s, "Spear")).toBe("Spear");
+  });
+
+  it("uses the kind the smith made rather than making a second one", async () => {
+    const s = weaponWorld();
+    const { serve } = pcThatSays({
+      reply: "both", change: [], give: [], tune: [], picture: [],
+      make: [
+        { template: "CA Weapon", type: "item", name: "Ash Spear", values: [{ key: "weapon_type", value: "Spear" }], note: "" },
+        { template: "CA Weapon Type", type: "weapon_type", name: "Spear", values: [{ key: "hands", value: "Two-handed" }], note: "" },
+      ],
+    });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "a spear" });
+    await serve(); await turn;
+    expect(kinds(s).map((n: any) => n.name)).toEqual(["Spear"]);
+    expect(boxOn(s, "Ash Spear")).toBe("Spear");
+  });
+
+  it("makes the kind the weapon named when there isn't one", async () => {
+    const s = weaponWorld();
+    const { serve } = pcThatSays({
+      reply: "made it", change: [], give: [], tune: [], picture: [],
+      make: [{ template: "CA Weapon", type: "item", name: "Ash Spear", values: [{ key: "weapon_type", value: "Spear" }], note: "" }],
+    });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "a spear" });
+    await serve(); await turn;
+    expect(kinds(s).map((n: any) => n.name)).toEqual(["Spear"]);
+    expect(boxOn(s, "Ash Spear")).toBe("Spear");
+  });
+
+  it("shares one kind between weapons of it", async () => {
+    const s = weaponWorld();
+    const { serve } = pcThatSays({
+      reply: "three", change: [], give: [], tune: [], picture: [],
+      make: [
+        { template: "CA Weapon", type: "item", name: "Spear", values: [], note: "" },
+        { template: "CA Weapon", type: "item", name: "Ash Spear", values: [{ key: "weapon_type", value: "Spear" }], note: "" },
+      ],
+    });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "two spears" });
+    await serve(); await turn;
+    expect(kinds(s).map((n: any) => n.name)).toEqual(["Spear"]);
+  });
+
+  it("leaves a kind alone that was already in the campaign", async () => {
+    const s = weaponWorld();
+    s.notes.set("k0", { id: "k0", name: "Spear", type: "weapon_type", isTemplate: false, folder: "Kinds" });
+    s.fieldsByNote.set("k0", new Map());
+    const { serve } = pcThatSays({
+      reply: "made it", change: [], give: [], tune: [], picture: [],
+      make: [{ template: "CA Weapon", type: "item", name: "Spear", values: [], note: "" }],
+    });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "a spear" });
+    await serve(); await turn;
+    expect(kinds(s).map((n: any) => n.id)).toEqual(["k0"]);
+    expect(boxOn(s, "Spear")).toBe("Spear");
+  });
+
+  it("makes no kind for something that isn't a weapon", async () => {
+    const s = weaponWorld();
+    const { serve } = pcThatSays({
+      reply: "rope", change: [], give: [], tune: [], picture: [],
+      make: [{ template: "Weapon", type: "item", name: "Rope", values: [], note: "" }],
+    });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "rope" });
+    await serve(); await turn;
+    expect(kinds(s)).toEqual([]);
+  });
+
+  it("tells the GM which kinds it had to invent", async () => {
+    const s = weaponWorld();
+    const { serve } = pcThatSays({
+      reply: "done", change: [], give: [], tune: [], picture: [],
+      make: [{ template: "CA Weapon", type: "item", name: "Spear", values: [], note: "" }],
+    });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "a spear" });
+    await serve();
+    const out = await turn;
+    expect(out.reply).toMatch(/Spear/);
+    expect(out.reply).toMatch(/reach and hands/i);
   });
 });
