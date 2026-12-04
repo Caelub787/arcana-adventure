@@ -24,7 +24,7 @@
 import type { ScopeStore } from "./agnostic/store";
 import type { AgField, AgNote } from "@shared/agnostic/types";
 import { defaultScaleStep } from "@shared/agnostic/types";
-import { isPending } from "./itemSmith";
+import { isDraft } from "./itemSmith";
 
 /**
  * How the app works. Written for a reader who has never seen it.
@@ -381,7 +381,7 @@ const fieldsOf = (store: ScopeStore, id: string): AgField[] =>
 export function smithableTypes(store: ScopeStore): Set<string> {
   const types = new Set<string>();
   for (const n of Array.from(store.notes.values())) {
-    if (n.isTemplate && !isPending(n)) types.add(n.type);
+    if (n.isTemplate && !isDraft(n)) types.add(n.type);
   }
   return types;
 }
@@ -444,7 +444,7 @@ export function campaignKnowledge(store: ScopeStore, exampleLimit = 10): string 
   // full price instead of a twentieth. The feature would quietly cost
   // twenty times more the moment it started working.
   const byType = new Map<string, AgNote[]>();
-  for (const n of notes.filter((n) => !n.isTemplate && smithable.has(n.type) && !isPending(n))) {
+  for (const n of notes.filter((n) => !n.isTemplate && smithable.has(n.type) && !isDraft(n))) {
     (byType.get(n.type) ?? byType.set(n.type, []).get(n.type)!).push(n);
   }
   const examples: { name: string; type: string; values: Record<string, unknown> }[] = [];

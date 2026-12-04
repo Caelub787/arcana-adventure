@@ -170,6 +170,37 @@ const MAX_RESIZABLE_IMAGE_SIZE = 100 * 1024 * 1024;
 // Target width for large image resizing (maintains aspect ratio)
 const LARGE_IMAGE_RESIZE_WIDTH = 2000;
 
+/**
+ * A small copy of a library picture, straight off Drive's thumbnail host.
+ *
+ * For looking AT rather than showing: captioning eight thousand pictures
+ * does not need eight thousand full-size downloads. The thumbnail link
+ * comes back with the file listing, so this is one plain HTTPS GET with no
+ * metadata call, no API quota and a few tens of kilobytes instead of
+ * several megabytes. That is the difference between a pass that takes an
+ * hour and one that takes a week.
+ *
+ * Returns null rather than throwing when there is no thumbnail or it will
+ * not come: the caller falls back to the real download.
+ */
+export async function thumbnailBase64(thumbnailLink: string | undefined, size = 512): Promise<string | null> {
+  if (!thumbnailLink) return null;
+  const url = thumbnailLink.includes('=s') ? thumbnailLink.replace(/=s\d+/, `=s${size}`)
+    : thumbnailLink.includes('=w') ? thumbnailLink.replace(/=w\d+(-h\d+)?/, `=w${size}`)
+    : `${thumbnailLink}=s${size}`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    // A Drive thumbnail that is not there comes back as a tiny placeholder
+    // rather than as a 404, so something this small is a miss.
+    if (buf.length < 512) return null;
+    return `data:image/jpeg;base64,${buf.toString('base64')}`;
+  } catch {
+    return null;
+  }
+}
+
 // Get a direct image URL (base64 encoded for use in app)
 // For large images, automatically fetches a resized version via Google Drive thumbnails
 //

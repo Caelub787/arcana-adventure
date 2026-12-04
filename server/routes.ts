@@ -18211,6 +18211,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json(imageIndex.indexState());
   });
 
+  /**
+   * The library was refreshed: look at whatever is new in it.
+   *
+   * The captions are a memory, kept in the database, so this is never the
+   * whole library again — only the files that have never been looked at.
+   * A library that grew by ten pictures is ten pictures of work.
+   *
+   * Hung off the Refresh button in the image browser rather than given one
+   * of its own: refreshing is already the moment somebody says "I have
+   * added things", and a second button for the same thought is a second
+   * thing to remember. Quiet for everybody who is not the owner, and quiet
+   * when a pass is already running, so it costs a refresh nothing.
+   */
+  app.post("/api/ca/item-smith/images/catch-up", requireAuth, async (req, res) => {
+    const smith = await smithOwner(req).catch(() => null);
+    if (!smith?.api || !imageIndex.libraryReady()) return res.json({ started: false });
+    const state = imageIndex.indexState();
+    if (state.working) return res.json({ started: false, working: true });
+    void imageIndex.indexLibrary(smith.api);
+    res.json({ started: true });
+  });
+
   /** Which brain to use. The owner's own switch, so it is the same in every campaign. */
   app.put("/api/ca/item-smith/prefer", requireAuth, async (req, res) => {
     const smith = await smithOwner(req);

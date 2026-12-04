@@ -106,7 +106,7 @@ export function isSmithOwner(smith: Smith, email: string | null | undefined): bo
 // back off a sheet to decide what is waiting — see shared/agnostic/smithFolders.
 export {
   SMITH_ROOT, SMITH_WAITING, SMITH_APPROVED,
-  pendingFolderFor, approvedFolderFor, isPending, isSmithMade,
+  pendingFolderFor, approvedFolderFor, workingFolderFor, isPending, isWorking, isDraft, isSmithMade,
 } from "@shared/agnostic/smithFolders";
 
 /**

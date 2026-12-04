@@ -19,15 +19,36 @@
  * the owner's own computer as on the API.
  */
 import type Anthropic from "@anthropic-ai/sdk";
-import { IMAGE_LIBRARY_ROOT_FOLDER_ID, listFolders, listImages, getImageBase64 } from "./googleDrive";
+import { IMAGE_LIBRARY_ROOT_FOLDER_ID, listFolders, listImages, getImageBase64, thumbnailBase64 } from "./googleDrive";
 import * as ledger from "./itemSmithBudget";
 
 const poolOf = async () => (await import("./db")).pool;
 
 /** Cheap and quite good enough to say what a picture is of. */
 export const CAPTION_MODEL = process.env.ITEM_SMITH_CAPTION_MODEL || "claude-haiku-5-5";
-/** How many to look at in one go, so a long job is a series of short ones. */
-export const BATCH = 12;
+/**
+ * How many to get through between looks at the budget.
+ *
+ * Not a batch of work any more — the work runs AT_ONCE wide and pulls from
+ * one list — but the point at which the month's spend is checked again.
+ */
+export const BATCH = 240;
+
+/**
+ * How many pictures to look at at once.
+ *
+ * One at a time was the first version and it is unusable at this size: a
+ * library of eight thousand went at about one a minute, which is five days.
+ * Nearly all of that was waiting — for Drive to hand over a file, then for
+ * the model to look at it — and waiting is the thing that parallelises. At
+ * this width the same library is a couple of hours, and the captions are
+ * written down one at a time as they arrive, so stopping halfway keeps
+ * everything done so far.
+ */
+export const AT_ONCE = Math.max(1, Math.min(32, Number(process.env.ITEM_SMITH_CAPTION_AT_ONCE) || 12));
+
+/** How wide a copy to look at. Big enough to tell a spear from a staff. */
+const LOOK_WIDTH = 512;
 
 export interface Pic {
   fileId: string;
@@ -36,6 +57,11 @@ export interface Pic {
   folder: string;
   /** One sentence on what it shows. Empty until it has been looked at. */
   caption: string;
+  /**
+   * Drive's own small copy, handed over with the listing. Only used while
+   * captioning, and never stored: it is a link that expires.
+   */
+  thumb?: string;
 }
 
 // --- walking the library ---------------------------------------------------------
@@ -56,11 +82,32 @@ export async function walkLibrary(): Promise<Pic[]> {
     if (depth > 6 || seen.has(id)) return;
     seen.add(id);
     const [images, folders] = await Promise.all([listImages(id), listFolders(id)]);
-    for (const f of images) out.push({ fileId: f.id, name: f.name, folder: path, caption: "" });
-    for (const sub of folders) await walk(sub.id, path ? `${path}/${sub.name}` : sub.name, depth + 1);
+    for (const f of images) out.push({ fileId: f.id, name: f.name, folder: path, caption: "", thumb: f.thumbnailLink });
+    // Sisters at once rather than one after another: a library filed into a
+    // few hundred folders spent most of the walk waiting for Drive.
+    await inParallel(folders, 6, (sub) => walk(sub.id, path ? `${path}/${sub.name}` : sub.name, depth + 1));
   };
   await walk(IMAGE_LIBRARY_ROOT_FOLDER_ID, "", 0);
   return out;
+}
+
+/**
+ * Run a job over a list, a few at a time.
+ *
+ * A fixed set of workers pulling off one shared list, rather than slicing
+ * into batches: a batch is only as fast as its slowest member, and with
+ * pictures that vary from 40KB to 9MB that difference is most of the time.
+ */
+export async function inParallel<T>(items: T[], width: number, job: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= items.length) return;
+      await job(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(width, items.length)) }, worker));
 }
 
 // --- what has been looked at -----------------------------------------------------
@@ -117,13 +164,19 @@ export function tidyCaption(raw: string): string {
  * runs for an hour, and so a failure costs one batch. Each is written down as
  * it is done: stopping halfway keeps everything done so far.
  */
-export async function captionSome(client: Anthropic, todo: Pic[]): Promise<{ done: number; failed: number }> {
+export async function captionSome(
+  client: Anthropic, todo: Pic[], onOne?: (done: number) => void,
+): Promise<{ done: number; failed: number }> {
   let done = 0, failed = 0;
-  for (const pic of todo) {
+  await inParallel(todo, AT_ONCE, async (pic) => {
     try {
-      const raw = await getImageBase64(pic.fileId);
+      // Drive's own small copy first: it is one plain GET of a few tens of
+      // kilobytes instead of a metadata call and a multi-megabyte download,
+      // and a 512px copy is plenty to tell a spear from a staff. The real
+      // file is the fallback for anything with no thumbnail.
+      const raw = (await thumbnailBase64(pic.thumb, LOOK_WIDTH)) ?? (await getImageBase64(pic.fileId));
       const img = mediaOf(raw);
-      if (!img) { failed++; continue; }
+      if (!img) { failed++; return; }
       const res = await client.messages.create({
         model: CAPTION_MODEL,
         max_tokens: 150,
@@ -137,14 +190,18 @@ export async function captionSome(client: Anthropic, todo: Pic[]): Promise<{ don
       });
       await ledger.record(CAPTION_MODEL, res.usage);
       const caption = tidyCaption(res.content.filter((b) => b.type === "text").map((b: any) => b.text).join(" "));
-      if (!caption) { failed++; continue; }
-      await remember({ ...pic, caption });
+      if (!caption) { failed++; return; }
+      // Written down one at a time as they arrive, never in a lump at the
+      // end: a pass that is stopped, restarted or killed keeps everything
+      // it had already looked at.
+      await remember({ ...pic, caption: caption, thumb: undefined } as Pic);
       done++;
+      onOne?.(done);
     } catch (e: any) {
       console.error(`Image index: couldn't look at ${pic.name}:`, e?.message || e);
       failed++;
     }
-  }
+  });
   return { done, failed };
 }
 
@@ -234,12 +291,23 @@ export function indexLibrary(client: Anthropic): Promise<void> {
     try {
       const all = await walkLibrary();
       const have = await savedCaptions();
-      state = { ...state, total: all.length, indexed: all.filter((p) => have.has(p.fileId)).length };
+      const already = all.filter((p) => have.has(p.fileId)).length;
+      state = { ...state, total: all.length, indexed: already };
+      // Only what has never been looked at. The captions live in the
+      // database, so a second pass costs nothing for everything already
+      // done: a library that grew by ten pictures is ten pictures of work,
+      // not eight thousand.
       const todo = all.filter((p) => !have.has(p.fileId));
+      let done = 0;
       for (let i = 0; i < todo.length; i += BATCH) {
-        const { done } = await captionSome(client, todo.slice(i, i + BATCH));
-        state = { ...state, indexed: state.indexed + done };
-        // The month's cap is the API's cap, and this spends against it.
+        const from = already + done;
+        const { done: n } = await captionSome(client, todo.slice(i, i + BATCH), (k) => {
+          state = { ...state, indexed: from + k };
+        });
+        done += n;
+        state = { ...state, indexed: already + done };
+        // The month's cap is the API's cap, and this spends against it, so
+        // it is checked between runs rather than only at the start.
         if (!(await ledger.budget()).room) { state = { ...state, lastError: "the month's budget ran out partway" }; break; }
       }
     } catch (e: any) {

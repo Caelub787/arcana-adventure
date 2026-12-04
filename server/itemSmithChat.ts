@@ -29,7 +29,7 @@ import { WEAPON_TYPE_FIELD, WEAPON_REACH_FIELD, NO_WEAPON_TYPE } from "@shared/a
 import {
   type Smith, MODEL_FOR_SMITH, EFFORT_FOR_SMITH, MAX_TOKENS, MAX_STEPS,
   SMITH_ROOT, SMITH_WAITING, SMITH_APPROVED, SMITH_TOOLS, coerce, textOf, toolUsesOf,
-  pendingFolderFor, approvedFolderFor, isPending, isSmithMade,
+  pendingFolderFor, approvedFolderFor, workingFolderFor, isPending, isWorking, isDraft, isSmithMade,
 } from "./itemSmith";
 import { APP_KNOWLEDGE, campaignKnowledge, smithableTypes } from "./itemSmithKnowledge";
 import * as ledger from "./itemSmithBudget";
@@ -51,7 +51,7 @@ const opsOf = async () => (await import("./agnostic/ops")).runOp;
 /** Everything currently waiting, oldest first. */
 // Filing is defined next to the folder itself; re-exported so callers have
 // one place to reach for everything about what is waiting.
-export { pendingFolderFor, approvedFolderFor, isPending, isSmithMade };
+export { pendingFolderFor, approvedFolderFor, workingFolderFor, isPending, isWorking, isDraft, isSmithMade };
 
 export function pendingOf(store: ScopeStore): AgNote[] {
   return Array.from(store.notes.values())
@@ -265,7 +265,7 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
     // Only ever a sheet that is waiting for review. A conversation must not
     // be able to reach into the campaign proper and rewrite something the GM
     // already approved.
-    if (!note || !isPending(note)) { failed.push(`Nothing waiting with the id "${id}".`); continue; }
+    if (!note || !isDraft(note)) { failed.push(`Nothing waiting with the id "${id}".`); continue; }
 
     const pairs: { key: string; value: string }[] = Array.isArray(s?.values) ? s.values : [];
     const ignored: string[] = [];
@@ -319,7 +319,7 @@ async function runScrap(store: ScopeStore, sheets: Scrap[], act?: Acting): Promi
     const found = findSheet(store, s?.sheet);
     const note = found.note;
     if (!note) { failed.push(`Couldn't scrap "${s?.sheet}": ${found.why}`); continue; }
-    if (!isPending(note)) { failed.push(`"${note.name}" isn't waiting for review, so it wasn't touched.`); continue; }
+    if (!isDraft(note)) { failed.push(`"${note.name}" isn't one of the smith's drafts, so it wasn't touched.`); continue; }
     try {
       // The same door the GM's own Discard uses, so a draft that was handed
       // to somebody comes back off them either way.
@@ -353,12 +353,12 @@ export interface Wanted { sheet: string; looking_for: string; note?: string }
 
 async function runPictures(
   store: ScopeStore, wants: Wanted[], client?: Anthropic | null,
-): Promise<{ made: DraftResult[]; failed: string[] }> {
+): Promise<{ made: DraftResult[]; failed: string[]; waiting?: Wanted[] }> {
   const made: DraftResult[] = [];
   const failed: string[] = [];
   if (!wants.length) return { made, failed };
 
-  let pics = await imageIndex.savedCaptions();
+  const pics = await imageIndex.savedCaptions();
   if (!pics.size) {
     const state = imageIndex.indexState();
     if (!state.ready) {
@@ -369,26 +369,9 @@ async function runPictures(
       failed.push("No pictures have been looked at yet, and there's no API key here to look at them with. The item smith panel has a button for it.");
       return { made, failed };
     }
-    // Nobody has pressed the button, so press it.
-    //
-    // The alternative was telling the GM to go and press it and ask again,
-    // which is one more thing to do for something that only ever has one
-    // answer. It is a one-off: the library is looked at once and every
-    // request after this is free. The turn does not wait for it — a large
-    // library is minutes — so the pictures land on their own when the pass
-    // finishes, which is the same as waiting from where the GM is sitting.
-    void imageIndex
-      .indexLibrary(client)
-      .then(async () => {
-        const now = await imageIndex.savedCaptions();
-        if (now.size) await setPictures(store, wants, now);
-      })
-      .catch((e) => console.error("Item smith: the picture pass failed:", e?.message || e));
-    failed.push(
-      `Nothing in your picture library had been looked at yet, so I've started that now. ` +
-      `The pictures will land on these ${wants.length} sheet${wants.length === 1 ? "" : "s"} by themselves when it finishes; there's nothing to press.`,
-    );
-    return { made, failed };
+    // Nothing to search yet. The caller starts the pass and holds these
+    // sheets back until it finishes — see runBoth.
+    return { made, failed, waiting: wants };
   }
 
   return setPictures(store, wants, pics);
@@ -480,7 +463,7 @@ async function runTune(store: ScopeStore, tunings: Tuning[]): Promise<{ made: Dr
     const found = findSheet(store, t?.sheet);
     if (!found.note) { failed.push(`Couldn't change a roll on "${t?.sheet}": ${found.why}`); continue; }
     const note = found.note;
-    if (!isPending(note)) {
+    if (!isDraft(note)) {
       failed.push(`"${note.name}" isn't waiting for review any more, so its rolls can't be changed from here.`);
       continue;
     }
@@ -706,7 +689,7 @@ export interface TurnOutput {
  */
 function receiversText(store: ScopeStore): string {
   const takers = Array.from(store.notes.values())
-    .filter((n) => !n.isTemplate && !isPending(n) && TAKES_SHEETS.has(n.type))
+    .filter((n) => !n.isTemplate && !isDraft(n) && TAKES_SHEETS.has(n.type))
     .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
   if (!takers.length) return "There are no characters or species in this campaign yet.";
   const shown = takers.slice(0, 80);
@@ -896,17 +879,95 @@ async function runBoth(
   // approved sheet's rolls are out of reach.
   const t = await runTune(store, Array.isArray(tunings) ? tunings : []);
   const p = await runPictures(store, Array.isArray(wants) ? wants : [], client);
+
   // Belt and braces: this list comes from another process on the PC path, and
   // a missing one should mean "nothing to give", not a crashed turn.
   gifts = Array.isArray(gifts) ? gifts : [];
-  const c = gifts.length
-    ? act ? await runGive(store, act, gifts)
+
+  /**
+   * A sheet with no picture yet is not finished.
+   *
+   * So it does not go in anybody's inventory and it does not go in the
+   * review list: a grey box in a bag, and a GM asked to approve something
+   * still being built, are both the half-done state leaking out. It waits
+   * in Finishing, and when its picture arrives it moves to Waiting and
+   * whatever was going to be done with it happens then.
+   */
+  const later = p.waiting ?? [];
+  const pending = new Set(later.map((w) => findSheet(store, w.sheet).note?.id).filter(Boolean) as string[]);
+  const held = pending.size ? gifts.filter((g) => pending.has(findSheet(store, g?.sheet).note?.id ?? "")) : [];
+  const nowGifts = held.length ? gifts.filter((g) => !held.includes(g)) : gifts;
+
+  const c = nowGifts.length
+    ? act ? await runGive(store, act, nowGifts)
       : { made: [], failed: ["Couldn't put anything on a sheet: this conversation isn't allowed to change the campaign."] }
     : { made: [], failed: [] };
+
+  const notes: string[] = [];
+  if (pending.size && client) {
+    await park(store, pending);
+    notes.push(
+      `Nothing in your picture library had been looked at yet, so I've started that. ` +
+      `${pending.size} sheet${pending.size === 1 ? "" : "s"} ${pending.size === 1 ? "is" : "are"} finishing and will ` +
+      `appear for you to approve${held.length ? `, and go on their sheets,` : ""} once ${pending.size === 1 ? "its" : "their"} ` +
+      `picture${pending.size === 1 ? " is" : "s are"} on. Nothing for you to press.`,
+    );
+    void imageIndex
+      .indexLibrary(client!)
+      .then(() => finishParked(store, later, pending, held, act))
+      .catch(async (e) => {
+        console.error("Item smith: the picture pass failed:", e?.message || e);
+        // A pass that died must not leave sheets stuck out of sight.
+        await finishParked(store, [], pending, held, act);
+      });
+  }
+
   return {
     made: [...s0.made, ...a.made, ...b.made, ...t.made, ...p.made, ...c.made],
-    failed: [...s0.failed, ...a.failed, ...b.failed, ...t.failed, ...p.failed, ...c.failed],
+    failed: [...s0.failed, ...a.failed, ...b.failed, ...t.failed, ...p.failed, ...c.failed, ...notes],
   };
+}
+
+/** Out of sight until it is finished. */
+async function park(store: ScopeStore, ids: Set<string>): Promise<void> {
+  await store.run(async (cs) => {
+    for (const id of Array.from(ids)) {
+      const n = store.notes.get(id);
+      if (n && isPending(n)) await store.putNote({ ...n, folder: workingFolderFor(n.type) }, cs);
+    }
+  });
+}
+
+/**
+ * The pass has finished (or died): put the pictures on, let the sheets out,
+ * and do what was waiting on them.
+ *
+ * Written so every path lets the sheets out. A sheet left in Finishing is a
+ * sheet nobody will ever see again, which is worse than one with no
+ * picture.
+ */
+async function finishParked(
+  store: ScopeStore, wants: Wanted[], ids: Set<string>, held: Gift[], act?: Acting,
+): Promise<void> {
+  try {
+    if (wants.length) {
+      const pics = await imageIndex.savedCaptions();
+      if (pics.size) await setPictures(store, wants, pics);
+    }
+  } catch (e: any) {
+    console.error("Item smith: couldn't put the pictures on:", e?.message || e);
+  }
+  try {
+    await store.run(async (cs) => {
+      for (const id of Array.from(ids)) {
+        const n = store.notes.get(id);
+        if (n && isWorking(n)) await store.putNote({ ...n, folder: pendingFolderFor(n.type) }, cs);
+      }
+    });
+    if (held.length && act) await runGive(store, act, held);
+  } catch (e: any) {
+    console.error("Item smith: couldn't finish off the parked sheets:", e?.message || e);
+  }
 }
 type PcLikeMake = pc.PcAnswer["make"][number];
 type PcLikeChange = pc.PcAnswer["change"][number];
@@ -1094,7 +1155,7 @@ export async function discard(store: ScopeStore, ids: string[], act: Acting): Pr
   const runOp = await opsOf();
   for (const id of ids) {
     const note = store.notes.get(id);
-    if (!note || !isPending(note)) { missed.push(id); continue; }
+    if (!note || !isDraft(note)) { missed.push(id); continue; }
     try {
       // The copies first, while the draft is still there to recognise them by.
       for (const copy of copiesOfDraft(store, id)) {
