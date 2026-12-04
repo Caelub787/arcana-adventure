@@ -278,6 +278,40 @@ export function indexState(): IndexState {
 }
 
 /**
+ * How many pictures have never been looked at.
+ *
+ * The only way to know what is in Drive is to walk it, which is a few
+ * hundred listings and no model spend, so the answer is kept for a while
+ * rather than worked out per request. Null when it cannot tell: the
+ * library is not set up, or Drive would not answer.
+ *
+ * This is what makes the button unnecessary. Something that wants a
+ * picture asks this first, and a library that is half looked at is a
+ * library that will hand back the best of the half it has seen, which is
+ * confidently wrong rather than slow.
+ */
+let counted: { at: number; total: number } | null = null;
+const COUNT_GOOD_FOR = 10 * 60_000;
+
+export async function notLookedAt(): Promise<number | null> {
+  if (!libraryReady()) return null;
+  try {
+    const now = Date.now();
+    if (!counted || now - counted.at > COUNT_GOOD_FOR) {
+      counted = { at: now, total: (await walkLibrary()).length };
+    }
+    const have = await savedCaptions();
+    return Math.max(0, counted.total - have.size);
+  } catch (e: any) {
+    console.error("Image index: couldn't count the library:", e?.message || e);
+    return null;
+  }
+}
+
+/** The count is stale the moment a pass adds to it. For tests, too. */
+export function forgetCount(): void { counted = null; }
+
+/**
  * Look at everything in the library that hasn't been looked at yet.
  *
  * One pass at a time however many times it is asked for, and it writes each
@@ -293,6 +327,7 @@ export function indexLibrary(client: Anthropic): Promise<void> {
       const have = await savedCaptions();
       const already = all.filter((p) => have.has(p.fileId)).length;
       state = { ...state, total: all.length, indexed: already };
+      counted = { at: Date.now(), total: all.length };
       // Only what has never been looked at. The captions live in the
       // database, so a second pass costs nothing for everything already
       // done: a library that grew by ten pictures is ten pictures of work,

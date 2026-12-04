@@ -146,3 +146,38 @@ describe("folding it away", () => {
     expect(screen.getByText("Spear")).toBeTruthy();
   });
 });
+
+describe("the ones still being finished", () => {
+  it("are counted but not listed", () => {
+    // A thing still being built is not a thing to approve, so it is not in
+    // the list. It is never invisible either: the pass that finishes them
+    // lives in the server's memory, and a deploy halfway through it would
+    // otherwise leave them nowhere at all.
+    render(<WaitingList pending={three} finishing={4} onOpen={() => {}} onApprove={() => {}} onDiscard={() => {}} />);
+    expect(screen.getByTestId("ag-smith-pending-fold").textContent).toContain("Waiting for you (3)");
+    expect(screen.getByTestId("ag-smith-finishing").textContent).toContain("4 more finishing");
+  });
+
+  it("say nothing when there are none", () => {
+    show();
+    expect(screen.queryByTestId("ag-smith-finishing")).toBeNull();
+  });
+
+  it("show the panel even when nothing is ready yet", () => {
+    render(<WaitingList pending={[]} finishing={2} onOpen={() => {}} onApprove={() => {}} onDiscard={() => {}} />);
+    expect(screen.getByTestId("ag-smith-finishing")).toBeTruthy();
+  });
+
+  it("can be let out by hand if the server lost track of them", () => {
+    const onShow = vi.fn();
+    render(<WaitingList pending={three} finishing={2} onOpen={() => {}} onApprove={() => {}} onDiscard={() => {}} onShowFinishing={onShow} />);
+    fireEvent.click(screen.getByTestId("ag-smith-show-finishing"));
+    expect(onShow).toHaveBeenCalled();
+  });
+
+  it("hide with everything else when it is folded away", () => {
+    render(<WaitingList pending={three} finishing={2} onOpen={() => {}} onApprove={() => {}} onDiscard={() => {}} />);
+    fireEvent.click(screen.getByTestId("ag-smith-pending-fold"));
+    expect(screen.queryByTestId("ag-smith-finishing")).toBeNull();
+  });
+});

@@ -358,19 +358,28 @@ async function runPictures(
   const failed: string[] = [];
   if (!wants.length) return { made, failed };
 
+  if (!imageIndex.indexState().ready) {
+    failed.push("The image library isn't set up on this server, so there are no pictures to search.");
+    return { made, failed };
+  }
+
   const pics = await imageIndex.savedCaptions();
-  if (!pics.size) {
-    const state = imageIndex.indexState();
-    if (!state.ready) {
-      failed.push("The image library isn't set up on this server, so there are no pictures to search.");
-      return { made, failed };
-    }
+  // Not "has anything been looked at" but "has everything". A library that
+  // is a quarter looked at hands back the best of the quarter it has seen,
+  // which is a wrong picture chosen confidently: worse than a slow right
+  // one, and impossible to tell apart from a right one afterwards.
+  const left = await imageIndex.notLookedAt();
+  if (left === null ? !pics.size : left > 0) {
     if (!client) {
-      failed.push("No pictures have been looked at yet, and there's no API key here to look at them with. The item smith panel has a button for it.");
-      return { made, failed };
+      failed.push(
+        pics.size
+          ? "Some of your picture library still hasn't been looked at, and there's no API key here to look at it with, so these are the best of what has."
+          : "No pictures have been looked at yet, and there's no API key here to look at them with.",
+      );
+      return pics.size ? setPictures(store, wants, pics) : { made, failed };
     }
-    // Nothing to search yet. The caller starts the pass and holds these
-    // sheets back until it finishes — see runBoth.
+    // The caller starts the pass and holds these sheets back until it
+    // finishes — see runBoth. Nothing for the GM to press.
     return { made, failed, waiting: wants };
   }
 
@@ -907,7 +916,7 @@ async function runBoth(
   if (pending.size && client) {
     await park(store, pending);
     notes.push(
-      `Nothing in your picture library had been looked at yet, so I've started that. ` +
+      `Your picture library isn't all looked at yet, so I've started on the rest. ` +
       `${pending.size} sheet${pending.size === 1 ? "" : "s"} ${pending.size === 1 ? "is" : "are"} finishing and will ` +
       `appear for you to approve${held.length ? `, and go on their sheets,` : ""} once ${pending.size === 1 ? "its" : "their"} ` +
       `picture${pending.size === 1 ? " is" : "s are"} on. Nothing for you to press.`,

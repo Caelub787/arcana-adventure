@@ -14,7 +14,7 @@ import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink, Lapto
 import { AgPanel } from "./float";
 import { useAg } from "./hooks";
 import { useToast } from "@/hooks/use-toast";
-import { SMITH_ROOT, isPending } from "@shared/agnostic/smithFolders";
+import { SMITH_ROOT, isPending, isWorking, pendingFolderFor } from "@shared/agnostic/smithFolders";
 import { agTypeLabel, type AgNote } from "@shared/agnostic/types";
 import * as chats from "./smithChatStore";
 import { currentOf, ordered, busyCount, type Chat } from "./smithChats";
@@ -353,28 +353,33 @@ function ChatStrip({ key_, now }: { key_: string; now: ReturnType<typeof chats.s
 interface Pictures { ready: boolean; total: number | null; indexed: number; working: boolean; lastError: string | null }
 
 /**
- * A line about the pictures, shown only while there is something to do.
+ * A line about the pictures, while there is something to say.
  *
- * The smith can only find a picture by what it shows, and it only knows what
- * a picture shows once something has looked at it. That is a one-off job, it
- * costs a little, and it is the GM's to start, so it says what the state is
- * and offers to get on with it, rather than quietly doing neither.
+ * The smith can only find a picture by what it shows, and it only knows
+ * what a picture shows once something has looked at it. That used to be a
+ * button: the smith would tell the GM to go and press it and ask again,
+ * which is one more thing to do for something that only ever has one
+ * answer.
+ *
+ * It presses it itself now, the first time it wants a picture and any time
+ * the library has grown, and the image browser's own Refresh tells it to
+ * catch up as well. So this says how it is getting on and otherwise keeps
+ * out of the way. The only thing left to press is a retry, and that only
+ * appears when a pass actually failed.
  */
 function PictureLine({ pics, onIndex }: { pics: Pictures; onIndex: () => void }) {
   if (!pics.ready) return null;
+  const broke = !!pics.lastError && !pics.working;
   const left = pics.total === null ? null : pics.total - pics.indexed;
-  if (left === 0 && !pics.working) return null;
+  if (!pics.working && !broke) return null;
 
   return (
     <div className="flex items-center gap-2 border-b border-stone-800 bg-stone-900/50 px-2.5 py-1 text-[10px] text-stone-400" data-testid="ag-smith-pictures">
       <Images className="h-3 w-3 shrink-0 opacity-70" />
       <span className="flex-1 min-w-0 truncate">
         {pics.working
-          ? `Looking at your pictures… ${pics.indexed}${pics.total !== null ? ` of ${pics.total}` : ""}`
-          : pics.total === null
-            ? "Your picture library hasn't been looked at yet. The smith starts this itself the first time it wants a picture; this is the same button."
-            : `${left} picture${left === 1 ? "" : "s"} not looked at yet, the smith can't find those.`}
-        {pics.lastError && !pics.working ? ` (${pics.lastError})` : ""}
+          ? `Looking at your pictures, so it can find them by what they show: ${pics.indexed}${pics.total !== null ? ` of ${pics.total}` : ""}`
+          : `Couldn't finish looking at your pictures: ${pics.lastError}${left ? ` (${left} to go)` : ""}`}
       </span>
       {pics.working
         ? <Loader2 className="h-3 w-3 shrink-0 animate-spin" style={{ color: GILT }} />
@@ -382,10 +387,10 @@ function PictureLine({ pics, onIndex }: { pics: Pictures; onIndex: () => void })
           <button
             type="button" onClick={onIndex}
             className="shrink-0 rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-stone-300 hover:border-stone-500"
-            title="Look at every picture once and write down what it shows. Costs a little, and only has to happen once."
+            title="Try the rest of them again. Everything already looked at is kept."
             data-testid="ag-smith-index-pictures"
           >
-            Look at them
+            Try again
           </button>
         )}
     </div>
@@ -421,6 +426,12 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
   const pending = (Array.from(state.notes.values()) as AgNote[])
     .filter((n) => !n.isTemplate && isPending(n))
     .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
+  // Made, but still waiting on a picture. Out of the list on purpose: a
+  // thing still being built is not a thing to approve. Counted here all
+  // the same, because the server puts them through on its own and a
+  // server that restarts mid-pass would otherwise leave them nowhere.
+  const finishing = (Array.from(state.notes.values()) as AgNote[])
+    .filter((n) => !n.isTemplate && isWorking(n));
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns, busy, chat.id]);
 
@@ -633,7 +644,11 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
 
         {/* Waiting for review. Live from the campaign, so it is right even when
             something is approved or deleted in the Sheets panel instead. */}
-        <WaitingList pending={pending} onOpen={openNote} onApprove={approve} onDiscard={discardMany} />
+        <WaitingList
+          pending={pending} finishing={finishing.length}
+          onOpen={openNote} onApprove={approve} onDiscard={discardMany}
+          onShowFinishing={() => { for (const n of finishing) void request({ op: "note.update", id: n.id, patch: { folder: pendingFolderFor(n.type) } }); }}
+        />
 
         {/* Saying something */}
         <div className="border-t border-stone-800 p-2">
@@ -697,11 +712,14 @@ function rememberedSize(key: string, fallback: number): number {
   } catch { return fallback; }
 }
 
-export function WaitingList({ pending, onOpen, onApprove, onDiscard }: {
+export function WaitingList({ pending, finishing = 0, onOpen, onApprove, onDiscard, onShowFinishing }: {
   pending: AgNote[];
+  /** How many are made but still waiting on a picture. */
+  finishing?: number;
   onOpen: (id: string) => void;
   onApprove: (ids: string[]) => void | Promise<void>;
   onDiscard: (ids: string[]) => void | Promise<void>;
+  onShowFinishing?: () => void;
 }) {
   const [shut, setShut] = useState(false);
   const [height, setHeight] = useState(() => rememberedSize(`${WAITING_KEY}.h`, WAITING_DEFAULT));
@@ -754,7 +772,7 @@ export function WaitingList({ pending, onOpen, onApprove, onDiscard }: {
     document.addEventListener("pointerup", up);
   };
 
-  if (!pending.length) return null;
+  if (!pending.length && !finishing) return null;
 
   const toggle = (id: string) => setPicked((was) => {
     const next = new Set(was);
@@ -836,7 +854,25 @@ export function WaitingList({ pending, onOpen, onApprove, onDiscard }: {
         </div>
       )}
 
-      {!shut && (
+      {/* Still being finished. Not in the list, because a thing that is
+          still being built is not a thing to approve, but never invisible
+          either: the pass that finishes them lives in the server's memory,
+          and a deploy halfway through would otherwise lose them. */}
+      {!shut && finishing > 0 && (
+        <div className="flex items-center gap-2 px-3 pb-1.5 text-[10px] text-stone-500" data-testid="ag-smith-finishing">
+          <Loader2 className="h-3 w-3 shrink-0 animate-spin opacity-60" />
+          <span className="flex-1 min-w-0 truncate">
+            {finishing} more finishing, waiting on {finishing === 1 ? "its picture" : "their pictures"}.
+          </span>
+          {onShowFinishing && (
+            <button type="button" onClick={onShowFinishing} className="shrink-0 text-stone-400 hover:text-amber-300" data-testid="ag-smith-show-finishing">
+              show anyway
+            </button>
+          )}
+        </div>
+      )}
+
+      {!shut && pending.length > 0 && (
         <div className="px-3 pb-2 overflow-y-auto" style={{ height }}>
           <div className="space-y-0.5">
             {pending.map((n) => {
