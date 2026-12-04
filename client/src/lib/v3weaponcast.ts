@@ -22,7 +22,7 @@ export interface V3WeaponCastCharacter {
   id: string;
   name?: string;
   energy?: number | null;
-  // Exhaustion level — at 4+, V3 energy costs are doubled (see v3ExhaustionCostMultiplier).
+  // Exhaustion level, at 4+, V3 energy costs are doubled (see v3ExhaustionCostMultiplier).
   exhaustion?: number | null;
   v3Skills?: Record<string, number> | null;
   v3SkillBoosts?: Record<string, number> | null;
@@ -44,7 +44,7 @@ export interface V3CastTechnique {
   skillKey?: string | null;
   // OR'd unlock conditions; an item condition flagged `consumed` is decremented
   // from inventory server-side when the technique fires (see the
-  // `POST /api/v3/techniques/:id/use` route — the client no longer consumes).
+  // `POST /api/v3/techniques/:id/use` route, the client no longer consumes).
   requirements?: V3ElementCondition[] | null;
 }
 
@@ -69,8 +69,8 @@ function attrValue(character: V3WeaponCastCharacter, key: V3AttributeKey): numbe
  * Deduct energy reliably regardless of live-session state. When the player is
  * joined to a live battle session, the deduction flows through the combat
  * channel (so other clients see it and the server persists it). When NOT joined
- * — e.g. rolling a weapon attack straight from inventory outside an active
- * session — the WS message would be queued/dropped, so we persist the new
+ *, e.g. rolling a weapon attack straight from inventory outside an active
+ * session, the WS message would be queued/dropped, so we persist the new
  * energy total directly via the character API as a fallback (mirroring the
  * no-roll branch of executeRoll).
  */
@@ -167,7 +167,7 @@ export function castV3Technique(
   const techName = technique.name || "Technique";
 
   // When the server is the authority for resources (skipEnergy), it has already
-  // verified sufficiency and deducted energy — the client only rolls for display.
+  // verified sufficiency and deducted energy, the client only rolls for display.
   if (!opts?.skipEnergy && energyCost > 0 && have < energyCost) {
     notEnoughEnergy(charName, techName, energyCost, have);
     return false;

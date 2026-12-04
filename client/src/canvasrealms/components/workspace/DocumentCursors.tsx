@@ -20,7 +20,7 @@ interface Props {
 /** Renders a coloured caret + name pill over the document textarea for every
  * remote peer whose `docCursor.nodeId` matches this node. Caret pixel position
  * is computed by mirroring the textarea's text + a marker span and reading the
- * marker's offset — robust against word wrap and font changes since the mirror
+ * marker's offset, robust against word wrap and font changes since the mirror
  * inherits the textarea's computed style. */
 export function DocumentCursors({ nodeId, textareaRef }: Props) {
   const ctx = useRealtime();
@@ -100,7 +100,7 @@ export function DocumentCursors({ nodeId, textareaRef }: Props) {
   if (!ta) return null;
 
   // Build the mirror's style from the textarea's computed style every render
-  // — cheap and keeps everything in sync.
+  //, cheap and keeps everything in sync.
   const cs = window.getComputedStyle(ta);
   const mirrorStyle: React.CSSProperties = {
     position: "absolute",

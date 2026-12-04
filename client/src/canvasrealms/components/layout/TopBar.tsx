@@ -72,7 +72,7 @@ export function TopBar() {
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2 md:gap-3 flex-shrink-0">
-        {/* Global "auto-link everything" — scans every text block of
+        {/* Global "auto-link everything": scans every text block of
             every node in the realm and replaces matched node-name
             substrings with `[[key]]` references. Placed just to the
             LEFT of the Windows/Graph/Wiki view-mode toggle as the user
@@ -171,7 +171,7 @@ function ApplyAllAutoLinksButton({ realmId }: { realmId: string }) {
     // A node is "live" (has a mounted DocumentEditor + Y.Text binding
     // that will receive the dispatched batch event) only when:
     //   (a) it is part of the current pane tree, AND
-    //   (b) we are in Windows mode — Graph and Wiki modes unmount the
+    //   (b) we are in Windows mode, Graph and Wiki modes unmount the
     //       per-pane editors, so dispatched events would silently land
     //       on no listener and the edits would be lost.
     // Anything else gets persisted via the API so the global sweep
@@ -252,7 +252,7 @@ function ApplyAllAutoLinksButton({ realmId }: { realmId: string }) {
       touchedNodes += 1;
 
       if (liveSet.has(node.id)) {
-        // Editor is mounted — let the Y.Text-aware listener apply so
+        // Editor is mounted, let the Y.Text-aware listener apply so
         // collaborators see the live edit and the open textarea state
         // stays consistent. The realtime backend persists the change.
         for (const b of batches) dispatchApplyMentionsBatch(b);

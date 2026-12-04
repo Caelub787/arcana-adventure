@@ -191,7 +191,7 @@ function waitForMessage(ws: WebSocket, type: string, ms = 8000): Promise<any> {
   });
 }
 
-describe("POST /api/v3/spells/:id/author — broadcast censoring", () => {
+describe("POST /api/v3/spells/:id/author: broadcast censoring", () => {
   it("broadcasts a CENSORED spell name in a non-18+ campaign", async () => {
     const gm = "gm1";
     const campaignId = "camp1";
@@ -318,7 +318,7 @@ describe("POST /api/v3/spells/:id/author — broadcast censoring", () => {
   });
 });
 
-describe("POST /api/v3/spells/craft — resource accounting", () => {
+describe("POST /api/v3/spells/craft: resource accounting", () => {
   // A 2-element composition: mana cost = 2 (2 elements, Self reach, Instant
   // duration), craft DC = 6.
   const composition = {
@@ -402,7 +402,7 @@ describe("POST /api/v3/spells/craft — resource accounting", () => {
     expect(h.storage.createV3Spell).toHaveBeenCalledTimes(1);
   });
 
-  it("crafting has no roll — even a low d20 stub still succeeds", async () => {
+  it("crafting has no roll, even a low d20 stub still succeeds", async () => {
     const { user, characterId, patches } = setupCharacter({ mana: 5, tokens: 3 });
     stubD20(0); // d20 = 1 — irrelevant: there is no craft roll anymore
 
@@ -721,7 +721,7 @@ describe("POST /api/v3/spells/craft — resource accounting", () => {
   });
 });
 
-describe("GET /api/v3/spells/canonical/:hash — any authenticated user", () => {
+describe("GET /api/v3/spells/canonical/:hash: any authenticated user", () => {
   it("rejects an unauthenticated request with 401", async () => {
     const res = await api("/api/v3/spells/canonical/somehash");
     expect(res.status).toBe(401);
@@ -778,7 +778,7 @@ describe("GET /api/v3/spells/canonical/:hash — any authenticated user", () => 
   });
 });
 
-describe("PATCH /api/campaigns/:id — is18Plus gating", () => {
+describe("PATCH /api/campaigns/:id: is18Plus gating", () => {
   it("strips is18Plus on a non-V3 campaign", async () => {
     const gm = "gm5";
     const campaignId = "camp5";

@@ -2,7 +2,7 @@
  * The Table shows a row per player, holding the sheet that player is playing.
  *
  * It used to read this off edit access, which listed every sheet a player
- * owned — their traits, their items and their wounds as well as their
+ * owned, their traits, their items and their wounds as well as their
  * character. A trait called Sandwich Addiction sat in the list with three
  * token slots beside it. Playing a sheet is its own thing now, and one at a
  * time, so there is exactly one answer per player.

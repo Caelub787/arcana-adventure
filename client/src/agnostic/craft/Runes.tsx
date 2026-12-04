@@ -1,6 +1,6 @@
 // Rune Making: pick a rune, the item it goes on, the tool that carves or draws
 // it and (if any) the ink, then trace its sigil on the item. The guide can be
-// hidden — harder to follow, so bonuses come easier. The rune shows on the
+// hidden, harder to follow, so bonuses come easier. The rune shows on the
 // item (and its picture) in the ink's colour and glow, carved or drawn by the tool.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { PenTool, Eye, EyeOff, Undo2, Eraser, Sparkles, ArrowLeft, ZoomIn, ZoomOut } from "lucide-react";
@@ -82,7 +82,7 @@ export function RuneTool({ characterId, state: s, set, start, playing, stationId
   const { state, request, scope, openNote } = useAg();
   const { toast } = useToast();
   const defs = useDefs<RuneConfig>("rune", characterId, stationId);
-  // Freehand: no rune picked and no guide — whatever the marks come closest to (if close enough) is what takes.
+  // Freehand: no rune picked and no guide, whatever the marks come closest to (if close enough) is what takes.
   const freehand = s.rune === FREEHAND;
   const rune = freehand ? null : defs.find((d) => d.defId === s.rune && d.here) ?? null;
   const character = state.notes.get(characterId);
@@ -147,7 +147,7 @@ export function RuneTool({ characterId, state: s, set, start, playing, stationId
     ...rune.config.ingredients.filter((i) => have(i) < i.qty).map((i) => `Needs ${i.qty}× ${i.name} (you have ${have(i)})`),
   ] : freehand ? [!target && "Pick the item to inscribe", roomMsg] : [];
   const ready = (!!rune || freehand) && !missing.some(Boolean);
-  // An ink the rune wants that isn't in the pack doesn't stop the work — nothing
+  // An ink the rune wants that isn't in the pack doesn't stop the work, nothing
   // does, once a pen touches the item. It is a warning about what will come of it.
   const inkShort = inkNeeds.filter((i) => have(i) < i.qty);
 
@@ -175,7 +175,7 @@ export function RuneTool({ characterId, state: s, set, start, playing, stationId
         placement, portrait: portrait || null,
       });
       announceRoll(character.name, res.roll, scope.kind === "campaign");
-      const note = mode === "game" ? ` (traced ${accuracy}%${inkMiss ? ` — ${inkMiss}` : ""})` : "";
+      const note = mode === "game" ? ` (traced ${accuracy}%${inkMiss ? `: ${inkMiss}` : ""})` : "";
       start({ stage: "plan", strokes: [], strokeInks: [], result: { ...res, message: `${res.message}${note}` } });
     } catch (e: any) { toast({ title: "Couldn't inscribe it", description: e.message, variant: "destructive" }); }
     finally { setBusy(false); }
@@ -212,7 +212,7 @@ export function RuneTool({ characterId, state: s, set, start, playing, stationId
             })}
             <span className="text-[11px] text-stone-500 w-full">
               Change pen as you go: what is already drawn keeps the ink it was drawn in. A part never cut in the ink it
-              asks for spoils the whole mark — and the mark stays on the item either way.
+              asks for spoils the whole mark, and the mark stays on the item either way.
             </span>
           </div>
         )}
@@ -249,7 +249,7 @@ export function RuneTool({ characterId, state: s, set, start, playing, stationId
             sub={d.here ? (d.config.effect ? `${d.config.effect.key.replace(/_/g, " ")} +${d.config.effect.values.default ?? 0}` : "rune") : <NotHere station={stationNameOf(state, stationId)} />} />
         ))}
       </DefStrip>
-      {!rune && !freehand && <div className="text-[11px] text-stone-400">{defs.length ? "Pick a rune you know to trace it over a guide — or " : "You don't know any runes yet (each is learned from a scroll) — "}draw Freehand: if it comes close enough to a rune, it takes.</div>}
+      {!rune && !freehand && <div className="text-[11px] text-stone-400">{defs.length ? "Pick a rune you know to trace it over a guide, or " : "You don't know any runes yet (each is learned from a scroll), "}draw Freehand: if it comes close enough to a rune, it takes.</div>}
       {(rune || freehand) && (
         <>
           <div className="rounded-lg border border-stone-700 bg-stone-900/60 p-2 space-y-1.5">
@@ -259,7 +259,7 @@ export function RuneTool({ characterId, state: s, set, start, playing, stationId
             <ChoiceRow label="Tool" empty="No carving tools or pens.">
               {tools.map((n) => { const e = toolEffectsOn(state, n.id); return <ItemTile key={n.id} compact note={n} selected={s.tool === n.id} disabled={!playing} onClick={() => set({ tool: s.tool === n.id ? undefined : n.id })} sub={[String(valueOn(state, n.id, "mark_style") ?? "Carved"), ...toolEffectWords(e, CRAFT_KIND_LABEL.rune)].join(" · ")} testId={`rune-tool-${n.name}`} />; })}
             </ChoiceRow>
-            <ChoiceRow label="Ink" empty="No inks — the rune will be plain." testId="rune-inks">
+            <ChoiceRow label="Ink" empty="No inks: the rune will be plain." testId="rune-inks">
               {inks.map((n) => <ItemTile key={n.id} compact note={n} selected={s.ink === n.id} disabled={!playing} color={colorOf(state, n.id, "ink_color", "#a78bfa")} onClick={() => set({ ink: s.ink === n.id ? undefined : n.id })} sub={`glow ${numOf(valueOn(state, n.id, "ink_glow"))}`} testId={`rune-ink-${n.name}`} />)}
             </ChoiceRow>
             {rune && (rune.config.ingredients.length > 0) && (
@@ -287,7 +287,7 @@ export function RuneTool({ characterId, state: s, set, start, playing, stationId
             <Needs items={missing} />
             {inkShort.length > 0 && (
               <div className="text-[11px] text-amber-200/90" data-testid="rune-ink-short">
-                No {inkShort.map((i) => i.name).join(" or ")} in the pack. You can still cut it — but nothing will be
+                No {inkShort.map((i) => i.name).join(" or ")} in the pack. You can still cut it, but nothing will be
                 drawn in {inkShort.length === 1 ? "that" : "those"}, so it will be a spoiled mark, and the room it takes is gone for good.
               </div>
             )}
@@ -397,7 +397,7 @@ function PlacementEditor({ base, name, existing, sigil, placement, look, playing
         ))}
         {playing && (bad ? (
           <div className="flex items-center gap-2 text-[11px] text-red-300" data-testid="rune-placement-problem">
-            <span>{RUNE_FIT_WORDS[bad]}{bad === "tooSmall" && toolName ? ` — ${toolName} can't go finer than ${minSize}%` : ""}</span>
+            <span>{RUNE_FIT_WORDS[bad]}{bad === "tooSmall" && toolName ? `: ${toolName} can't go finer than ${minSize}%` : ""}</span>
             {room && <button type="button" onClick={() => onChange(room)} className="ml-auto h-6 px-2 rounded-md border border-stone-600 text-stone-200 shrink-0" data-testid="rune-placement-findroom">{bad === "tooSmall" ? `Cut it at ${minSize}%` : "Find room"}</button>}
           </div>
         ) : (
@@ -408,14 +408,14 @@ function PlacementEditor({ base, name, existing, sigil, placement, look, playing
   );
 }
 
-/** The tracing surface: zoomed in on where the rune goes (it fills the view, however small it is on the item) — the
+/** The tracing surface: zoomed in on where the rune goes (it fills the view, however small it is on the item), the
  *  item, its runes, the guide and the strokes, live. Zoom in or out with the buttons. */
-/** How unsteady a rune maker's hand is, by Rune Making (0–4): how far the pen tip wanders (in the sigil's 0–100), and how
+/** How unsteady a rune maker's hand is, by Rune Making (04): how far the pen tip wanders (in the sigil's 0100), and how
  *  quickly it catches up with where they're aiming. At 4 it goes exactly where you draw. */
 const HAND = [{ wobble: 9, follow: 0.14 }, { wobble: 6.5, follow: 0.22 }, { wobble: 4, follow: 0.32 }, { wobble: 2, follow: 0.5 }, { wobble: 0, follow: 1 }];
 export const HAND_WORDS = ["Shaky: the pen wanders and lags behind your hand.", "Unsteady: the pen wanders a fair bit.", "Practised: a little wobble.", "Skilled: barely a tremor.", "Master: the pen goes exactly where you draw."];
 
-/** The tracing surface: zoomed in on where the rune goes (it fills the view, however small it is on the item) — the
+/** The tracing surface: zoomed in on where the rune goes (it fills the view, however small it is on the item), the
  *  item, its runes, the guide and the strokes, live. The ink comes from the pen's tip, which an unskilled hand can't hold
  *  steady (it trails and wobbles); on a touch screen the pen is held just above the finger, so you can see its tip. */
 function TraceCanvas({ base, name, existing, sigil, guide, guideLooks, drawnLooks, placement, look, strokes, playing, onStrokes, skill }: {
@@ -441,7 +441,7 @@ function TraceCanvas({ base, name, existing, sigil, guide, guideLooks, drawnLook
   useEffect(() => { if (!current.current) local.current = strokes; }, [strokes]);
 
   const geo = () => ({ cx: (placement.x / 100) * S, cy: (placement.y / 100) * S, sz: (placement.s / 100) * S, a: ((placement.r ?? 0) * Math.PI) / 180 });
-  /** The item's pixels to the sigil's 0–100, and back. */
+  /** The item's pixels to the sigil's 0100, and back. */
   const toSig = (px: number, py: number) => { const { cx, cy, sz, a } = geo(); const dx = px - cx, dy = py - cy; const rx = dx * Math.cos(-a) - dy * Math.sin(-a), ry = dx * Math.sin(-a) + dy * Math.cos(-a); return [50 + (rx / sz) * 100, 50 + (ry / sz) * 100]; };
   const fromSig = (x: number, y: number) => { const { cx, cy, sz, a } = geo(); const rx = ((x - 50) / 100) * sz, ry = ((y - 50) / 100) * sz; return [cx + rx * Math.cos(a) - ry * Math.sin(a), cy + rx * Math.sin(a) + ry * Math.cos(a)]; };
   /** Where a pointer aims, in sigil units (a finger aims a little above itself, where the pen's tip is). */

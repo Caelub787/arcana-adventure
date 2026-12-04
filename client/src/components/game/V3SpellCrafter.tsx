@@ -144,7 +144,7 @@ function FormulaDisplay({ comp }: { comp: V3SpellComposition }) {
 }
 
 // ---------------------------------------------------------------------------
-// Reusable composition editor — the Core / Secondary / Intent / Delivery /
+// Reusable composition editor, the Core / Secondary / Intent / Delivery /
 // Reach / Duration picker plus the live formula. Shared by the player-facing
 // crafter and the admin/library spellbook pre-load manager.
 // ---------------------------------------------------------------------------
@@ -261,7 +261,7 @@ export function V3CompositionEditor({
             })}
           </div>
         </TooltipProvider>
-        {/* Mobile/tap reveal — Tooltips are hover-only, so surface the tapped
+        {/* Mobile/tap reveal: Tooltips are hover-only, so surface the tapped
             locked element's requirements inline as well. */}
         {revealedLocked && !isUsable(revealedLocked) && eligibility?.[revealedLocked]?.requirementSummary && (
           <div
@@ -413,7 +413,7 @@ export interface V3SpellCrafterProps {
   onCrafted?: (spell: V3Spell | undefined, autoFilled: boolean) => void;
   // When set, crafted spells are added to this spellbook item.
   spellbookItemId?: string;
-  // When true, the target spellbook is at capacity — crafting is blocked.
+  // When true, the target spellbook is at capacity, crafting is blocked.
   atCapacity?: boolean;
   // Spells currently used in the target spellbook (for the "x of y" readout).
   spellsUsed?: number;
@@ -435,7 +435,7 @@ export function V3SpellCrafter({ character, onCrafted, spellbookItemId, atCapaci
   const [comp, setComp] = useState<V3SpellComposition>(DEFAULT_COMP);
   const [crafting, setCrafting] = useState(false);
 
-  // Element craft requirements (AA V3) — gate which elements this character may
+  // Element craft requirements (AA V3), gate which elements this character may
   // use, based on admin-configured OR'd conditions vs. the character's Knowledge
   // (custom skills) and inventory.
   // Scoped to the character's campaign so the campaign GM's personal element
@@ -690,7 +690,7 @@ export function V3SpellLiveSync({ campaignId: _campaignId }: { campaignId: strin
 }
 
 // ---------------------------------------------------------------------------
-// GM crafted-spell manager — lets a GM review every crafted spell already in
+// GM crafted-spell manager, lets a GM review every crafted spell already in
 // their campaign and re-edit the name / description / image after the fact.
 // Canonical/approved spells are admin-governed and shown read-only here.
 // ---------------------------------------------------------------------------

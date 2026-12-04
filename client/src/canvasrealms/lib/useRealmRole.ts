@@ -22,7 +22,7 @@ export interface RealmRoleInfo {
  * realm's owner_user_id with the collaborators list (which is viewer-readable).
  *
  * Returns null role until both queries have loaded; null also means the user
- * has no access (which shouldn't happen in practice — the API would 403 first).
+ * has no access (which shouldn't happen in practice, the API would 403 first).
  */
 export function useRealmRole(realmId: string | null | undefined): RealmRoleInfo {
   const { user, isLoaded: userLoaded } = useUser();

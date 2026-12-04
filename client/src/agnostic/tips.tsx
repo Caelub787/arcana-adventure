@@ -83,7 +83,7 @@ export function useAnchoredPopup(relayoutKey?: unknown) {
   const anchorRef = useRef<HTMLElement | null>(null);
   const popRef = useRef<HTMLDivElement>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Last press inside the pop-up's React tree — including panels it opened (a roll's options), which are portalled elsewhere.
+  // Last press inside the pop-up's React tree, including panels it opened (a roll's options), which are portalled elsewhere.
   const insideAt = useRef(0);
   const [pos, setPos] = useState<{ left: number; top: number; maxH: number } | null>(null);
 

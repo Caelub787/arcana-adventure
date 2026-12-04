@@ -4,14 +4,14 @@
  * When the on-screen keyboard opens, WebKit scrolls the WINDOW to bring the
  * focused input into view. On this app's full-screen layouts
  * (`h-screen overflow-hidden`, centered login card, etc.) the window has
- * nothing to scroll, so the whole UI gets pushed up out of frame — and it
+ * nothing to scroll, so the whole UI gets pushed up out of frame, and it
  * often stays shifted after the keyboard closes. Users see the content they
  * are typing "fall out of the screen".
  *
  * Strategy:
  *  - If the focused field lives inside an inner scrollable container (most
  *    of the app: Canvas Realms, campaign panels, dialogs), the WINDOW is not
- *    allowed to overscroll at all — instead we reveal the field by scrolling
+ *    allowed to overscroll at all, instead we reveal the field by scrolling
  *    its own container just enough to clear the keyboard.
  *  - If there is no inner scrollable container (e.g. the login card), the
  *    window may scroll at most the keyboard inset, and snaps back once the
@@ -57,7 +57,7 @@ export function installMobileKeyboardScrollFix(): void {
   };
 
   // Last non-zero keyboard height we have observed. Used to PRE-reveal a
-  // field at focus time, before the keyboard/viewport has resized — on iOS
+  // field at focus time, before the keyboard/viewport has resized, on iOS
   // the pan that hides content is done by the compositor and is NOT
   // reported as a window scroll, so it cannot be undone after the fact.
   // The only reliable cure is to make sure the field is already visible
@@ -90,7 +90,7 @@ export function installMobileKeyboardScrollFix(): void {
   };
 
   // Core clamp. IMPORTANT: while the keyboard is OPEN we must never fight
-  // iOS's own caret-reveal pans — WebKit re-pans on every keystroke, and a
+  // iOS's own caret-reveal pans, WebKit re-pans on every keystroke, and a
   // scroll tug-of-war paints a black flash per letter (seen in admin
   // dialogs). So with the keyboard open the window may move up to the
   // keyboard inset, full stop. The clamp's real job is the snap-BACK: once
@@ -118,10 +118,10 @@ export function installMobileKeyboardScrollFix(): void {
   vv.addEventListener("resize", correct);
   vv.addEventListener("scroll", correct);
   // Any window scroll while a full-screen (non-window-scrolling) layout is
-  // active gets clamped immediately — this is what kills the black flash.
+  // active gets clamped immediately, this is what kills the black flash.
   window.addEventListener("scroll", clampNow, { passive: true });
   // Focus moving between fields (or keyboard dismissal) settles over a few
-  // frames on iOS — re-check shortly after both focus events.
+  // frames on iOS, re-check shortly after both focus events.
   const later = () => {
     window.setTimeout(correct, 100);
     window.setTimeout(correct, 350);
@@ -130,13 +130,13 @@ export function installMobileKeyboardScrollFix(): void {
   // its inner container so the field already sits above where the keyboard
   // will be (using the last known keyboard height when the viewport hasn't
   // resized yet). This runs before WebKit computes its compositor pan, so
-  // there is nothing left for it to pan — which is the only way to stop
+  // there is nothing left for it to pan, which is the only way to stop
   // the black flash, since that pan is invisible to window.scrollY.
   window.addEventListener(
     "focusin",
     (e) => {
       const t = e.target;
-      // Only pre-reveal on touch devices — desktop has no on-screen
+      // Only pre-reveal on touch devices, desktop has no on-screen
       // keyboard, so assuming one would scroll containers for no reason.
       const isTouch =
         navigator.maxTouchPoints > 0 ||

@@ -2,7 +2,7 @@
 //
 // A table talks in the chat panel, but a table also looks at the map. A line
 // typed in chat shows for a few seconds above the token of the sheet its writer
-// owns, then fades — so you can see who is speaking without reading the log,
+// owns, then fades, so you can see who is speaking without reading the log,
 // and the log is still the record.
 //
 // Only ordinary talk: rolls, whispers and the system's own lines are not
@@ -74,7 +74,7 @@ export function speechOf(userId: string | null | undefined): Speech | null {
 
 /**
  * The GM speaks as the table, not as anyone standing on it. Their line goes
- * across the top of the screen instead of over a token — a GM who has taken a
+ * across the top of the screen instead of over a token, a GM who has taken a
  * player's character to run a scene shouldn't make that character talk.
  */
 export function gmSpeech(): Speech | null {

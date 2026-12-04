@@ -41,8 +41,8 @@ export const SYSTEM_LABELS: Record<SystemSlug, string> = {
 export const SYSTEM_FULL_NAMES: Partial<Record<SystemSlug, string>> = {
   ca: "Cultivator's Adventure",
   swampy: "Swampy",
-  agnostic: "Agnostic — build your own system",
-  "ca-agnostic": "Cultivator's Adventure, built in Agnostic — every part of it can be changed",
+  agnostic: "Agnostic: build your own system",
+  "ca-agnostic": "Cultivator's Adventure, built in Agnostic, every part of it can be changed",
 };
 
 const LABEL_TO_SLUG: Record<string, SystemSlug> = Object.entries(SYSTEM_LABELS)

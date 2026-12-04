@@ -5,7 +5,7 @@
 //
 // Why this matters: multiple item panels can be open at once, all reading from
 // the SAME ['items', characterId] query cache. A mutation fired from one panel
-// (update/delete) must only touch its own item's row — any sloppy cache write
+// (update/delete) must only touch its own item's row, any sloppy cache write
 // here silently corrupts every other open panel.
 
 export interface DetachedItemPanel {
@@ -25,7 +25,7 @@ export function itemPanelKey(characterId: string, itemId: string): string {
  * Add a panel for (character, item) to the list. If a panel with the same key
  * is already open, the list is returned unchanged (caller just re-focuses it).
  * New panels get an `offsetIndex` one past the highest index currently in use
- * (NOT `prev.length` — after closing an earlier panel, length could collide
+ * (NOT `prev.length`, after closing an earlier panel, length could collide
  * with a still-open panel's index and stack the new panel exactly on top of
  * it) so each subsequent panel opens staggered from the previous one.
  */

@@ -55,7 +55,7 @@ async function fetchLinkedRealm(campaignId: string): Promise<{ id: string }> {
       headers: { "Content-Type": "application/json" },
     });
   } catch {
-    // ignore — folder creation is a convenience, not a gate
+    // ignore, folder creation is a convenience, not a gate
   }
   return realm;
 }

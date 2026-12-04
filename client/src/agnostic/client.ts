@@ -1,8 +1,8 @@
 // Browser side of the Agnostic live channel. One websocket per tab carries:
-//   • scope state — every note/field/link/… this user may see, kept current
+//   • scope state, every note/field/link/… this user may see, kept current
 //     by server pushes (no polling, no refetch-on-open)
-//   • ops — mutations, answered by acks
-//   • documents — Yjs sheet bodies and regions, collaboratively edited
+//   • ops, mutations, answered by acks
+//   • documents, Yjs sheet bodies and regions, collaboratively edited
 // It reconnects on its own and re-subscribes everything it had open.
 import * as Y from "yjs";
 import { Awareness, encodeAwarenessUpdate, applyAwarenessUpdate, removeAwarenessStates } from "y-protocols/awareness";
@@ -31,7 +31,7 @@ export interface ScopeState {
   actions: Map<string, AgActionView>;
   components: Map<string, AgComponentDef>;
   settings: AgCampaignSettings | null;
-  /** Bumped on every change — cheap equality for React. */
+  /** Bumped on every change, cheap equality for React. */
   version: number;
 }
 
@@ -159,7 +159,7 @@ class AgnosticClient {
       this.connListeners.forEach((l) => l());
       for (const d of Array.from(this.docs.values())) { d.synced = false; this.notifyDoc(d); }
       // Anything in flight can't be answered on a new socket.
-      for (const [id, p] of Array.from(this.pending)) { clearTimeout(p.timer); p.reject(new Error("Connection lost — try again")); this.pending.delete(id); }
+      for (const [id, p] of Array.from(this.pending)) { clearTimeout(p.timer); p.reject(new Error("Connection lost: try again")); this.pending.delete(id); }
       if (this.scopes.size || this.docs.size) {
         setTimeout(() => this.ensure(), this.backoff);
         this.backoff = Math.min(this.backoff * 2, 8000);
@@ -298,7 +298,7 @@ class AgnosticClient {
   request<T = any>(scope: AgScope, body: AgOp): Promise<T> {
     const rid = this.rid++;
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(rid); reject(new Error("The server didn't answer — try again")); }, 30_000);
+      const timer = setTimeout(() => { this.pending.delete(rid); reject(new Error("The server didn't answer: try again")); }, 30_000);
       this.pending.set(rid, { resolve, reject, timer });
       this.sendOrQueue({ t: "op", scope, rid, body });
     });
@@ -384,7 +384,7 @@ class AgnosticClient {
   }
   private notifyDoc(d: DocHandle) { d.listeners.forEach((l) => l()); }
 
-  /** Replace a doc whose local edits were refused — the server's copy wins. */
+  /** Replace a doc whose local edits were refused, the server's copy wins. */
   private resetDoc(d: DocHandle) {
     const fresh = this.createDocHandle(d.scope, d.name, d.generation + 1);
     fresh.refs = d.refs;

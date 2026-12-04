@@ -170,7 +170,7 @@ export function RealmDocProvider({ realmId, children }: ProviderProps) {
     let hasEverConnected = false;
     let wasDisconnected = false;
     // Avoid spamming a denied toast on every keystroke if a viewer somehow
-    // ends up trying to write — rate-limit to once per 5s.
+    // ends up trying to write, rate-limit to once per 5s.
     let lastDeniedAt = 0;
 
     const send = (buf: Uint8Array) => {
@@ -418,7 +418,7 @@ export function RealmDocProvider({ realmId, children }: ProviderProps) {
             // Per-node queries (e.g. the open MapNodeView reads node.content
             // via getGetNode). A key rename cascade rewrites OTHER nodes'
             // content/blocks server-side, so we must re-fetch each open
-            // node query too — not just the realm-wide list — otherwise the
+            // node query too, not just the realm-wide list, otherwise the
             // map view's pin notes and text-annotation labels stay stale.
             queryClient.invalidateQueries({
               predicate: (q) => {
@@ -454,7 +454,7 @@ export function RealmDocProvider({ realmId, children }: ProviderProps) {
             break;
           case "members":
             // Canvas membership lists are fetched ad-hoc via raw fetch in
-            // CanvasPaneBody (no react-query key) — that view also subscribes
+            // CanvasPaneBody (no react-query key), that view also subscribes
             // to the canvas Y.Map directly, so nothing to invalidate here.
             break;
           case "folders":

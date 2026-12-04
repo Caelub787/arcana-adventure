@@ -1,12 +1,12 @@
 // The item smith: a conversation that makes sheets.
 //
-// The button only appears for the account the deployment named — the server
+// The button only appears for the account the deployment named, the server
 // decides that and answers a flat no to everyone else, so there is nothing
 // here to find by poking at it. Nothing about the credential ever reaches
 // this file: words go up, sheets come back.
 //
 // Nothing it makes is live. Everything lands in the review folder, which is
-// an ordinary folder in the Sheets panel — so a drafted sheet opens, reads
+// an ordinary folder in the Sheets panel, so a drafted sheet opens, reads
 // and edits exactly like any other, and approving is only moving it out. No
 // separate editor, no second idea of what a sheet is.
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -64,7 +64,7 @@ export interface SmithStatus extends Status { settled: boolean }
  *
  * Remembered against the signed-in account, never loose. A yes belonging to
  * one account must not be read by the next person to use this browser, even
- * for the moment before the server answers — the server would refuse them,
+ * for the moment before the server answers, the server would refuse them,
  * but a button that should not be there should not be drawn at all.
  */
 let smithStatus: Status | null = null;
@@ -92,7 +92,7 @@ function askSmithStatus(userId: string): Promise<Status> {
       return smithStatus;
     })
     .catch(() => {
-      // Not available, which is the default — but don't remember a failure,
+      // Not available, which is the default, but don't remember a failure,
       // so a dropped connection doesn't hide the smith for the whole session.
       smithAsking = null;
       return { available: false } as Status;
@@ -142,7 +142,7 @@ function SpendBar({ spend }: { spend: Spend }) {
  * Which brain is answering, and a way to change it.
  *
  * Shown because the difference matters: one is free and one is billed, and
- * the only way to tell is to be told. The dot is live — the computer's
+ * the only way to tell is to be told. The dot is live, the computer's
  * heartbeat changes without anybody in the browser doing anything, so this is
  * the one thing in the panel that has to be asked about rather than pushed,
  * and it is asked about every few seconds while the panel is open.
@@ -192,8 +192,7 @@ function thisOs(): "windows" | "mac" | "linux" {
  * How to set up the computer you are reading this on.
  *
  * Here rather than in a text file, because the person who needs it is signed
- * in and looking at this panel, and the two things that used to need typing —
- * the server's address and where to get the program — are both things this
+ * in and looking at this panel, and the two things that used to need typing, * the server's address and where to get the program, are both things this
  * page already knows. What's left is: click, click, double-click, paste.
  */
 function SetUpThisPc({ onClose }: { onClose: () => void }) {
@@ -232,7 +231,7 @@ function SetUpThisPc({ onClose }: { onClose: () => void }) {
 
       <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 text-[11px] text-stone-400 space-y-3">
         <p className="text-stone-400">
-          Two downloads and one double-click. Have the secret you put in Render ready — it asks for it once and
+          Two downloads and one double-click. Have the secret you put in Render ready, it asks for it once and
           remembers it.
         </p>
 
@@ -244,7 +243,7 @@ function SetUpThisPc({ onClose }: { onClose: () => void }) {
         </Step>
         <Step n={3}>
           <p>
-            Put <b className="text-stone-300">both</b> in the same folder. Your Downloads folder is fine — or your
+            Put <b className="text-stone-300">both</b> in the same folder. Your Downloads folder is fine, or your
             Desktop, if you'd like the launcher there as an on/off switch afterwards.
           </p>
         </Step>
@@ -282,7 +281,7 @@ function SetUpThisPc({ onClose }: { onClose: () => void }) {
             take it off this computer.
           </p>
           <p className="text-stone-500">
-            It only ever calls out to your app — nothing listens on this computer, and your router is never touched.
+            It only ever calls out to your app, nothing listens on this computer, and your router is never touched.
             It can't reach your campaign either: it answers with words, and the server builds every sheet itself
             into the review folder.
           </p>
@@ -358,7 +357,7 @@ interface Pictures { ready: boolean; total: number | null; indexed: number; work
  *
  * The smith can only find a picture by what it shows, and it only knows what
  * a picture shows once something has looked at it. That is a one-off job, it
- * costs a little, and it is the GM's to start — so it says what the state is
+ * costs a little, and it is the GM's to start, so it says what the state is
  * and offers to get on with it, rather than quietly doing neither.
  */
 function PictureLine({ pics, onIndex }: { pics: Pictures; onIndex: () => void }) {
@@ -374,7 +373,7 @@ function PictureLine({ pics, onIndex }: { pics: Pictures; onIndex: () => void })
           ? `Looking at your pictures… ${pics.indexed}${pics.total !== null ? ` of ${pics.total}` : ""}`
           : pics.total === null
             ? "The smith hasn't looked at your picture library yet, so it can't find pictures."
-            : `${left} picture${left === 1 ? "" : "s"} not looked at yet — the smith can't find those.`}
+            : `${left} picture${left === 1 ? "" : "s"} not looked at yet, the smith can't find those.`}
         {pics.lastError && !pics.working ? ` (${pics.lastError})` : ""}
       </span>
       {pics.working
@@ -397,7 +396,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
   const { state, openNote, request, viewer } = useAg();
   const { toast } = useToast();
   // The conversations live outside this panel, so an answer lands in the
-  // chat it was asked in whether or not that chat — or this panel — is on
+  // chat it was asked in whether or not that chat, or this panel, is on
   // screen when it arrives. See ./smithChatStore.
   const key = chats.keyFor(viewer.userId, campaignId);
   const now = useSyncExternalStore(
@@ -426,7 +425,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns, busy, chat.id]);
 
   // Measured from nothing each time so the box shrinks back as well as grows
-  // — after sending, and when a line is deleted.
+  //, after sending, and when a line is deleted.
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
@@ -501,7 +500,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "Couldn't approve those");
-      toast({ title: ids.length === 1 ? "Approved" : `${body.approved?.length ?? ids.length} approved`, description: `Moved to ${SMITH_ROOT}/Approved — drag it wherever you want it.` });
+      toast({ title: ids.length === 1 ? "Approved" : `${body.approved?.length ?? ids.length} approved`, description: `Moved to ${SMITH_ROOT}/Approved, drag it wherever you want it.` });
     } catch (e: any) {
       toast({ title: "Couldn't approve that", description: e.message, variant: "destructive" });
     }
@@ -547,7 +546,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
               <p>“Three healing potions at low, middling and high strength, and a brewing recipe for each.”</p>
               <p>“Make a plain steel dagger and put two in Ragnar's inventory.”</p>
               <p>It'll ask if something's missing. Everything it makes waits in <b className="text-stone-400">{SMITH_ROOT}</b> until you approve it, and stays there until you file it yourself.</p>
-              <p>Ask it to add something to a character and it does that for real, straight away — that's the one thing it does outside the review folder, and it tells you each time.</p>
+              <p>Ask it to add something to a character and it does that for real, straight away, that's the one thing it does outside the review folder, and it tells you each time.</p>
             </div>
           )}
           {turns.map((t, i) => (
@@ -583,7 +582,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
               {t.cutShort && (
                 <div className="mt-1 text-[10px] text-amber-500/80 inline-flex items-start gap-1" data-testid="ag-smith-cutshort">
                   <AlertTriangle className="h-3 w-3 mt-px shrink-0" />
-                  <span>it stopped partway — ask it to carry on and it picks up where it left off</span>
+                  <span>it stopped partway: ask it to carry on and it picks up where it left off</span>
                 </div>
               )}
               {!!t.drafted?.length && (

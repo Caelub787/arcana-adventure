@@ -533,7 +533,7 @@ export function outsideVerdict(
   const lib = libraryName ? `"${libraryName}"` : "the image library folder";
   const it = name ? `"${name}"` : "That folder";
   if (twin) {
-    return `${it} isn't inside ${lib}, so the app never looks in it. There's another folder called "${twin.name}" that IS inside ${lib} — you have two with the same name, and this is the other one. Move what you added into that one instead.`;
+    return `${it} isn't inside ${lib}, so the app never looks in it. There's another folder called "${twin.name}" that IS inside ${lib}, you have two with the same name, and this is the other one. Move what you added into that one instead.`;
   }
   return `${it} isn't inside ${lib}, so the app never looks in it. Drag it into ${lib} in Drive and it'll show up.`;
 }
@@ -588,7 +588,7 @@ export async function checkLibraryFolder(raw: string): Promise<FolderCheck> {
   } catch { /* leave them null */ }
 
   if (!out.images && !out.folders) {
-    out.verdict = "The app can see that folder and it looks empty to it. If it has pictures in Drive, they may be files the library's account can't read — share them the same way as the folder.";
+    out.verdict = "The app can see that folder and it looks empty to it. If it has pictures in Drive, they may be files the library's account can't read: share them the same way as the folder.";
     return out;
   }
   out.ok = true;

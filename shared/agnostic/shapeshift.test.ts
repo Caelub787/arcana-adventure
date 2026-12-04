@@ -54,7 +54,7 @@ describe("what makes a form", () => {
     expect(formsOf(w, 7)).toEqual(["druid"]);
   });
 
-  it("counts no number at all as no creature — nobody is linked by leaving it blank", () => {
+  it("counts no number at all as no creature, nobody is linked by leaving it blank", () => {
     const w = world(
       { druid: { type: "character" }, bear: { type: "beast" }, a1: shifter(0), a2: shifter(0) },
       [holds("druid", "a1"), holds("bear", "a2")],

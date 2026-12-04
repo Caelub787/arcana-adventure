@@ -32,8 +32,7 @@ function stored(key: string): AgViewMode | null {
 export function getAgViewMode(key: string, isGM: boolean): AgViewMode {
   // Only a GM builds. A player plays: their sheets are theirs to use, not to
   // rebuild, so there is no switch for them and nothing stored can let them
-  // past it. (Notes are the exception, and they don't go through this at all —
-  // a note is a page to write on, see AgEditor.)
+  // past it. (Notes are the exception, and they don't go through this at all, // a note is a page to write on, see AgEditor.)
   if (!isGM) return "player";
   return stored(key) ?? "gm";
 }
@@ -66,7 +65,7 @@ export function usePlayView(): boolean {
   return useAgViewMode(key, !!ctx?.realViewer.isGM) === "player" || forced;
 }
 
-/** The switch in the map's left button column — the GM's, and only theirs. */
+/** The switch in the map's left button column, the GM's, and only theirs. */
 export function AgViewModeButton({ scope, isGM: isGMProp }: { scope: AgScope; isGM: boolean }) {
   const key = scopeKey(scope);
   // The server's word on who's a GM (assistant GMs, admins) once connected.
@@ -91,7 +90,7 @@ export function AgViewModeButton({ scope, isGM: isGMProp }: { scope: AgScope; is
             size="icon"
             onClick={() => setAgViewMode(key, play ? "gm" : "player")}
             className={`chrome-frame chrome-btn h-10 w-10 rounded-lg bg-stone-900/70 hover:bg-stone-800/90 border backdrop-blur-sm shadow-lg pointer-events-auto ${play ? "border-sky-500/80 text-sky-300" : "border-amber-500 text-amber-400"}`}
-            aria-label={`${label} — switch to ${play ? "GM view" : "Player view"}${shortcut ? ` (${shortcut})` : ""}`}
+            aria-label={`${label}, switch to ${play ? "GM view" : "Player view"}${shortcut ? ` (${shortcut})` : ""}`}
             data-testid="button-ag-view-mode"
             data-mode={mode}
           >

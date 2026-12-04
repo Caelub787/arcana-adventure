@@ -208,7 +208,7 @@ function mockContext(opts: {
   h.storage.getItemsByCharacter.mockResolvedValue(opts.inventory ?? []);
 }
 
-describe("POST /api/v3/techniques/:id/use — server-side enforcement", () => {
+describe("POST /api/v3/techniques/:id/use: server-side enforcement", () => {
   it("consumes the sole-path item and deducts energy on success", async () => {
     mockContext({
       energy: 10,
@@ -364,7 +364,7 @@ describe("POST /api/v3/techniques/:id/use — server-side enforcement", () => {
   });
 });
 
-describe("POST /api/v3/techniques/:id/unlock — spend a class skill point", () => {
+describe("POST /api/v3/techniques/:id/unlock: spend a class skill point", () => {
   it("unlocks the technique and spends 1 point", async () => {
     mockContext({
       requirements: [],

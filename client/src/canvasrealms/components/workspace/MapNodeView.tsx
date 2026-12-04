@@ -796,7 +796,7 @@ export function MapNodeView({ node, paneId, onClosePane }: Props) {
   const onPinPointerDown = useCallback(
     (e: React.PointerEvent, pin: MapPin) => {
       if (readOnly) return;
-      // Only primary button / touch / pen — let right-click pass through.
+      // Only primary button / touch / pen, let right-click pass through.
       if (e.button !== 0 && e.pointerType === "mouse") return;
       e.stopPropagation();
       e.preventDefault();
@@ -963,7 +963,7 @@ export function MapNodeView({ node, paneId, onClosePane }: Props) {
   // point. Returns the projected point in image percentages plus its
   // screen coords, or null if no edge is within SNAP_PX. Computed in
   // screen space so the snap radius feels consistent at every zoom
-  // level. Vertex snapping takes precedence — callers try findSnap
+  // level. Vertex snapping takes precedence, callers try findSnap
   // first and only fall back to this when no vertex is in range.
   //
   // `excludeRegionId` + `excludeVertexIndex` let a vertex drag skip the
@@ -1135,7 +1135,7 @@ export function MapNodeView({ node, paneId, onClosePane }: Props) {
     }
 
     // Otherwise, place a new vertex. Snap to a neighboring vertex when
-    // one is in range — applies to every vertex including the first.
+    // one is in range, applies to every vertex including the first.
     // If no vertex is in range, fall back to the nearest point on a
     // neighboring region's edge so shared borders can be aligned cleanly.
     const snap =
@@ -1228,7 +1228,7 @@ export function MapNodeView({ node, paneId, onClosePane }: Props) {
   // the dragged vertex, using the vertex's *drag-start* position as one
   // anchor and the (stationary) neighbor as the other. Lets users snap
   // a dragged vertex back onto the original direction of either
-  // adjacent edge — handy for straightening a kinked border. Returns
+  // adjacent edge, handy for straightening a kinked border. Returns
   // null when no extension line is within SNAP_PX in screen space.
   const findEdgeExtensionSnap = useCallback(
     (
@@ -1459,7 +1459,7 @@ export function MapNodeView({ node, paneId, onClosePane }: Props) {
   );
 
   // Global pointer handlers for the in-progress vertex drag. Pointer
-  // events unify mouse, touch and pen input — combined with
+  // events unify mouse, touch and pen input, combined with
   // setPointerCapture on the handle this gives us consistent drag
   // behavior across all input types.
   useEffect(() => {
@@ -1479,14 +1479,13 @@ export function MapNodeView({ node, paneId, onClosePane }: Props) {
           }
         } else {
           // Don't mutate the vertex until movement exceeds the
-          // threshold — keeps long-press steady and avoids jitter
+          // threshold, keeps long-press steady and avoids jitter
           // from minor finger tremor during a tap.
           return;
         }
       }
       // Holding Shift hard-constrains the dragged vertex to whichever
-      // adjacent-edge extension line is closer to the cursor —
-      // regardless of distance — so users can straighten a border
+      // adjacent-edge extension line is closer to the cursor, // regardless of distance, so users can straighten a border
       // precisely. Ignored for touch (no shift key on a finger).
       const shiftConstrain =
         e.shiftKey && d.pointerType !== "touch"
@@ -1625,7 +1624,7 @@ export function MapNodeView({ node, paneId, onClosePane }: Props) {
       // Immediately start dragging the new vertex so the user can
       // place it precisely without an extra click. We capture the
       // pointer on the edge element so subsequent move/up events
-      // route through the same target — important for touch.
+      // route through the same target, important for touch.
       setDraggingVertex({ regionId, index: insertedIndex });
       vertexDragRef.current = {
         regionId,
@@ -1895,7 +1894,7 @@ export function MapNodeView({ node, paneId, onClosePane }: Props) {
               e.stopPropagation();
               // Guard against the synthetic contextmenu some mobile
               // browsers emit right after a touch long-press already
-              // popped the last point — would otherwise double-pop.
+              // popped the last point, would otherwise double-pop.
               if (Date.now() - lastLongPressPopAtRef.current < 800) return;
               popLastDraftPoint();
             }
@@ -2002,7 +2001,7 @@ export function MapNodeView({ node, paneId, onClosePane }: Props) {
                     pointerEvents="none"
                   />
                 )}
-                {/* Snap indicator — highlighted dot at the snap target.
+                {/* Snap indicator: highlighted dot at the snap target.
                     Rendered above everything else so it stays visible
                     when overlapping a finalized region's border. Shared
                     between the polygon pen-tool and vertex dragging. */}
@@ -2245,7 +2244,7 @@ export function MapNodeView({ node, paneId, onClosePane }: Props) {
             </div>
           </div>
 
-          {/* Pin overlay — rendered OUTSIDE the zoom-transformed
+          {/* Pin overlay: rendered OUTSIDE the zoom-transformed
               wrapper so the avatar image isn't blurred by the parent's
               CSS scale chain. Positions are derived from the image
               wrapper's bounding rect (recomputed each render; the
@@ -2422,7 +2421,7 @@ export function MapNodeView({ node, paneId, onClosePane }: Props) {
                 <Hexagon className="h-5 w-5 md:h-4 md:w-4" />
               </button>
               <div className="my-1 border-t border-border" />
-              {/* Color swatch picker — drives the color of the next new region. */}
+              {/* Color swatch picker, drives the color of the next new region. */}
               <div className="grid grid-cols-2 gap-1 px-0.5">
                 {COLOR_PALETTE.map((c) => (
                   <button

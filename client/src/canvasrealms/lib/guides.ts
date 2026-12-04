@@ -14,7 +14,7 @@ export type GuideStep = {
   // selectors can't be substituted), end the guide with its `finalCaption`
   // confirmation toast instead of cancelling silently. Use only for steps
   // where "the user already saw the prior step, so calling it done is fine"
-  // — e.g. the create-node kind picker after + New was already highlighted.
+  //, e.g. the create-node kind picker after + New was already highlighted.
   endGracefullyOnTimeout?: boolean;
 };
 
@@ -127,7 +127,7 @@ export const GUIDES: Record<string, Guide> = {
       // Second step: if the suggestion carried a kindHint
       // (e.g. "character"), highlight that specific menu item once the
       // dropdown opens. Selectors are templated and substituted with the
-      // guide's params at runtime — see GuideOverlay. When no kindHint is
+      // guide's params at runtime, see GuideOverlay. When no kindHint is
       // provided, the templated selector has no substitute and the step
       // is skipped immediately by the overlay. When a kindHint IS
       // provided, treat it as a real step (the menu's portal mount +

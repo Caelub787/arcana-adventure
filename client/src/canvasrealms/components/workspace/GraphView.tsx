@@ -111,7 +111,7 @@ function GraphInner() {
   // Live simulation kept across renders
   const simRef = useRef<Simulation<SimNode, SimLink> | null>(null);
   const simNodesRef = useRef<Map<string, SimNode>>(new Map());
-  // Positions used for rendering — kept off React state via a tick counter
+  // Positions used for rendering, kept off React state via a tick counter
   // so simulation ticks don't trigger expensive recomputes elsewhere.
   const positionsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
   const [tick, setTick] = useState(0);
@@ -255,7 +255,7 @@ function GraphInner() {
           simRef.current?.on("end.layout", null);
         });
       }
-      // If no newcomers, do not restart — saved nodes must not drift.
+      // If no newcomers, do not restart, saved nodes must not drift.
     } else {
       const sim = forceSimulation<SimNode>(next)
         .force("charge", forceManyBody().strength(-220))
@@ -285,7 +285,7 @@ function GraphInner() {
           sim.on("end.layout", null);
         });
       } else {
-        // All nodes have saved layouts — keep the simulation cold so
+        // All nodes have saved layouts, keep the simulation cold so
         // forces (center, link, charge) cannot nudge anything until the
         // user drags. Drag handlers will reheat as needed.
         sim.alpha(0).stop();
@@ -432,7 +432,7 @@ function GraphInner() {
     // Free the dragged node and its direct neighbors so the link spring
     // can pull the neighbors along during this drag. Every other node
     // stays pinned to its previous position (pinned at the end of the
-    // last drag — see handleNodeDragStop) so charge / collide / center
+    // last drag, see handleNodeDragStop) so charge / collide / center
     // forces can't push them around.
     const neighbors = adjacencyRef.current.get(n.id) ?? new Set<string>();
     simNodesRef.current.forEach((other, id) => {

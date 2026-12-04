@@ -101,7 +101,7 @@ export function AgSheet({ noteId, onClose }: { noteId: string; onClose?: () => v
             <button key={t} type="button" onClick={() => setTab(t)} className={`h-9 px-2.5 text-xs inline-flex items-center gap-1 border-b-2 -mb-px shrink-0 ${tab === t ? "border-amber-500 text-amber-200" : "border-transparent text-stone-400 hover:text-stone-200"}`} data-testid={`ag-tab-${t}`}>{icon}{label}</button>
           ))}
           <div className="ml-auto flex items-center gap-1 shrink-0">
-            {!connected && <span className="text-[10px] text-red-300 inline-flex items-center gap-1" title="Reconnecting — your edits will sync when it's back"><WifiOff className="h-3 w-3" /> offline</span>}
+            {!connected && <span className="text-[10px] text-red-300 inline-flex items-center gap-1" title="Reconnecting: your edits will sync when it's back"><WifiOff className="h-3 w-3" /> offline</span>}
             {lastUndo && <button type="button" onClick={() => undoLast(scopeKeyStr)} className="h-7 px-1.5 rounded text-[11px] text-stone-400 hover:text-stone-100 hover:bg-stone-800 inline-flex items-center gap-1" title={`Undo ${lastUndo.label} (Ctrl+Z)`}><Undo2 className="h-3.5 w-3.5" /></button>}
             {/* CA Agnostic: the GM shares this sheet with players from right here, on every tab. */}
             {realViewer.isGM && system === "ca-agnostic" && scope.kind === "campaign" && !note.isTemplate && (
@@ -113,7 +113,7 @@ export function AgSheet({ noteId, onClose }: { noteId: string; onClose?: () => v
           </div>
         </div>
         {sharing && <ShareDialog note={note} onClose={() => setSharing(false)} />}
-        {previewUserId && <div className="px-3 py-1 text-[11px] bg-sky-950/60 text-sky-200 border-b border-sky-900 shrink-0">Previewing as {state.members.find((m) => m.userId === previewUserId)?.name ?? "player"} — exactly what they can see and change.</div>}
+        {previewUserId && <div className="px-3 py-1 text-[11px] bg-sky-950/60 text-sky-200 border-b border-sky-900 shrink-0">Previewing as {state.members.find((m) => m.userId === previewUserId)?.name ?? "player"}, exactly what they can see and change.</div>}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
           {tab === "sheet" && <SheetBody noteId={noteId} />}
           {tab === "fields" && <FieldsPanel noteId={noteId} />}
@@ -144,7 +144,7 @@ function SheetHeader({ noteId }: { noteId: string }) {
         <>
           <button type="button" onClick={portraitPanel.show} className="relative shrink-0 group" title="Change portrait" data-testid="ag-portrait">{portrait}<span className="absolute inset-0 rounded-[10px] bg-black/50 opacity-0 group-hover:opacity-100 grid place-items-center">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageIcon className="h-4 w-4" />}</span></button>
           {portraitPanel.open && (
-            <AgPanel title={`Portrait — ${note.name || "Untitled"}`} onClose={portraitPanel.hide} panelKey={portraitPanel.panelKey} width={300} height={300} testId="ag-portrait-panel">
+            <AgPanel title={`Portrait: ${note.name || "Untitled"}`} onClose={portraitPanel.hide} panelKey={portraitPanel.panelKey} width={300} height={300} testId="ag-portrait-panel">
               <div className="flex justify-center">{portrait}</div>
               {note.portrait && <button type="button" onClick={() => { portraitPanel.hide(); setViewing(true); }} className="w-full h-9 px-3 rounded-lg bg-stone-800 border border-stone-700 hover:border-amber-700 text-sm text-stone-200 inline-flex items-center gap-2" data-testid="ag-portrait-view"><ZoomIn className="h-4 w-4" /> View larger</button>}
               <button type="button" onClick={() => fileRef.current?.click()} className="w-full h-9 px-3 rounded-lg bg-stone-800 border border-stone-700 hover:border-amber-700 text-sm text-stone-200 inline-flex items-center gap-2"><Upload className="h-4 w-4" /> Upload…</button>
@@ -168,7 +168,7 @@ function SheetHeader({ noteId }: { noteId: string }) {
           : <div className="text-lg font-semibold text-amber-100 truncate">{note.name || "Untitled"}</div>}
         <div className="flex items-center gap-2 text-[11px] text-stone-400 flex-wrap">
           <span>{note.isTemplate ? `${agTypeLabel(note.type)} template` : agTypeLabel(note.type)}</span>
-          {isGM && template && <span className="inline-flex items-center gap-1 text-amber-300/90" title="Template is locked — change it in Settings"><Lock className="h-3 w-3" />{template.name} v{note.templateVersion}</span>}
+          {isGM && template && <span className="inline-flex items-center gap-1 text-amber-300/90" title="Template is locked: change it in Settings"><Lock className="h-3 w-3" />{template.name} v{note.templateVersion}</span>}
           {isGM && note.ownerIds.length > 0 && <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" />{note.ownerIds.map((id) => state.members.find((m) => m.userId === id)?.name ?? "?").join(", ")}</span>}
           <Presence noteId={noteId} />
         </div>

@@ -1,7 +1,7 @@
 // Just the handle on the open sheet windows: who is open, open one, close one.
 //
 // Its own file on purpose. Anything that only wants to ask "is this sheet
-// open?" — the hotbar, say — would otherwise have to import the window stack,
+// open?", the hotbar, say, would otherwise have to import the window stack,
 // and with it every sheet, block and stylesheet underneath.
 import { createContext, useContext } from "react";
 

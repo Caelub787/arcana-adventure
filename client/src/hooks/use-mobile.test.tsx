@@ -6,7 +6,7 @@
  * iOS drops a home-screen app that has been in the background and relaunches
  * it when you return, and the viewport wobbles on the way back: for a frame
  * or two innerWidth reads 0. The hook used to re-read innerWidth whenever the
- * media query stirred, and believe what it got — 0 is under the breakpoint,
+ * media query stirred, and believe what it got, 0 is under the breakpoint,
  * so the desktop layout was swapped for the phone one. Worse, the query ends
  * up back on the side of the breakpoint it started on, so no further event
  * ever came to put it right, and the app stayed a phone until it was opened
@@ -21,7 +21,7 @@ const PHONE = 390;
 
 /** The window as the browser reports it, with a media query that really fires. */
 const fake = {
-  /** What innerWidth says — 0 for a moment during an iOS relaunch. */
+  /** What innerWidth says, 0 for a moment during an iOS relaunch. */
   width: TABLET,
   /** What the media query goes by: the layout viewport, which is never 0. */
   layout: TABLET,
@@ -77,7 +77,7 @@ describe("useIsMobile", () => {
     expect(result.current).toBe(false);
 
     // The width comes back. Nothing crossed the breakpoint, so the media
-    // query has no further event to give — this has to right itself anyway.
+    // query has no further event to give, this has to right itself anyway.
     act(() => { sizes(TABLET); window.dispatchEvent(new Event("resize")); });
     expect(result.current).toBe(false);
   });

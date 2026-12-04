@@ -1,8 +1,7 @@
 // The hotbar in Agnostic systems: the same bar C.A. uses, holding sheets
 // (press: open it), buttons / rolls (press: use it) and items off one
-// character's inventory (press: use it — a forge, pot or pen opens its craft
-// right there). The GM can also make a new function — a button with steps —
-// straight from the picker.
+// character's inventory (press: use it, a forge, pot or pen opens its craft
+// right there). The GM can also make a new function, a button with steps, // straight from the picker.
 import React, { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useAgWindows } from "./windowCtx";
 import { Plus, ChevronRight, ChevronDown, Dices, Trash2, FileText, SlidersHorizontal, Wand2, Pencil, Hammer, FlaskConical, PenTool, Package, User, Loader2 } from "lucide-react";
@@ -104,7 +103,7 @@ const menuBtn = "w-full h-9 px-3 rounded bg-stone-800 hover:bg-stone-700 text-sm
  *
  * The map already takes a drop of "application/character-id", which is how
  * the character list puts one down, and "ag:<id>" is how an Agnostic sheet
- * says who it is. The hotbar just has to offer the same thing — so whatever
+ * says who it is. The hotbar just has to offer the same thing, so whatever
  * you keep on it, you can drop on the table.
  *
  * Mouse only, which is what dragging is; a touch still presses and still
@@ -124,15 +123,15 @@ function NoteSlot({ noteId, className, onRemove, registerPress, testId }: { note
   const { state, openNote } = useAg();
   const note = state.notes.get(noteId);
   const [menu, setMenu] = useState(false);
-  // The slot is a switch: it opens the sheet, and pressing it again — the key
-  // or the slot itself — puts it away. The ring says which way it is set.
+  // The slot is a switch: it opens the sheet, and pressing it again, the key
+  // or the slot itself, puts it away. The ring says which way it is set.
   const open = useSheetOpen(noteId);
   const press = () => { if (!note) return; if (open.is) open.close(); else openNote(noteId); };
   useEffect(() => { registerPress(press); return () => registerPress(null); });
   const hold = useHold(() => setMenu(true));
   return (
     <>
-      <button type="button" className={`${className}${open.is ? " ring-2 ring-amber-400/80" : ""}`} title={`${note?.name ?? "Sheet"}${open.is ? " — press to close" : ""}${note ? " · drag onto the map to put it there" : ""}`} data-testid={testId}
+      <button type="button" className={`${className}${open.is ? " ring-2 ring-amber-400/80" : ""}`} title={`${note?.name ?? "Sheet"}${open.is ? ": press to close" : ""}${note ? " · drag onto the map to put it there" : ""}`} data-testid={testId}
         {...(note ? dragToMap(noteId) : {})}
         onClick={(e) => { if (hold.fired.current) { hold.fired.current = false; e.preventDefault(); return; } press(); }} {...hold.handlers}>
         {note ? (
@@ -163,7 +162,7 @@ function ActionSlot({ actionId, className, onRemove, registerPress, testId }: { 
   useEffect(() => { registerPress(press); return () => registerPress(null); });
   const hold = useHold(() => setMenu(true));
   const sum = a ? rollSummary(state, a) : { roll: null, cost: null };
-  const title = a ? [`${a.name}${owner ? ` — ${owner.name}` : ""}`, sum.roll, sum.cost].filter(Boolean).join(" · ") : "Button";
+  const title = a ? [`${a.name}${owner ? `: ${owner.name}` : ""}`, sum.roll, sum.cost].filter(Boolean).join(" · ") : "Button";
   return (
     <>
       <button type="button" className={className} title={title} disabled={!!a && !runner.allowed} data-testid={testId}
@@ -199,7 +198,7 @@ const carries = (state: ReturnType<typeof useAg>["state"], characterId: string, 
 };
 
 /**
- * One item off one character's inventory. Press: use it — a crafting station opens its craft in a floating panel
+ * One item off one character's inventory. Press: use it, a crafting station opens its craft in a floating panel
  * (the same live bench as on its sheet, so whoever is at it, the GM's take over and the rest all carry on); any
  * other item opens its sheet. Hold: open the item or the character, or remove it.
  */
@@ -238,14 +237,14 @@ function ItemSlot({ characterId, itemId, className, onRemove, registerPress, tes
       </button>
       {menu && (
         <SlotMenu title={item?.name ?? "Item"} onClose={() => setMenu(false)}>
-          {item && kind && held && Icon && <button type="button" className={menuBtn} onClick={() => { setMenu(false); setBench(true); }} data-testid="ag-hotbar-use-station"><Icon className="h-4 w-4" /> Use — {CRAFT_KIND_LABEL[kind]}</button>}
+          {item && kind && held && Icon && <button type="button" className={menuBtn} onClick={() => { setMenu(false); setBench(true); }} data-testid="ag-hotbar-use-station"><Icon className="h-4 w-4" /> Use: {CRAFT_KIND_LABEL[kind]}</button>}
           {item && <button type="button" className={menuBtn} onClick={() => { setMenu(false); openNote(itemId); }} data-testid="ag-hotbar-open-item"><FileText className="h-4 w-4" /> Open {item.name}</button>}
           {character && <button type="button" className={menuBtn} onClick={() => { setMenu(false); openNote(characterId); }}><User className="h-4 w-4" /> Open {character.name}</button>}
           <button type="button" className={`${menuBtn} text-red-300`} onClick={() => { setMenu(false); onRemove(); }} data-testid="ag-hotbar-remove"><Trash2 className="h-4 w-4" /> Remove from hotbar</button>
         </SlotMenu>
       )}
       {bench && item && kind && held && (
-        <AgPanel title={<span className="inline-flex items-center gap-1.5 min-w-0"><span className="truncate">{item.name}</span>{character && <span className="text-[11px] text-stone-400 truncate">— {character.name}</span>}</span>}
+        <AgPanel title={<span className="inline-flex items-center gap-1.5 min-w-0"><span className="truncate">{item.name}</span>{character && <span className="text-[11px] text-stone-400 truncate">{character.name}</span>}</span>}
           onClose={() => setBench(false)} width={720} height={680} panelKey={`ag-hotbar-bench-${itemId}`} testId="ag-hotbar-bench">
           <Suspense fallback={<div className="text-sm text-stone-400">Opening…</div>}><CraftBench noteId={itemId} /></Suspense>
         </AgPanel>
@@ -277,7 +276,7 @@ function AgHotbarPickerInner({ onAssign, onClose }: { onAssign: (ref: AgHotbarRe
   const types = useMemo(() => Array.from(new Set(sheets.map((n) => n.type))).sort(), [sheets]);
   const needle = q.trim().toLowerCase();
   const matchesAction = (n: AgNote) => !!needle && actionsOfNote(state.actions, n.id).some((a) => a.name.toLowerCase().includes(needle));
-  // What each character carries — its items go on the bar as that character's.
+  // What each character carries, its items go on the bar as that character's.
   const carried = useMemo(() => {
     const out = new Map<string, AgNote[]>();
     for (const n of sheets) if (n.type === "character") { const inv = inventoryOf(state, n.id); if (inv.length) out.set(n.id, inv); }
@@ -370,7 +369,7 @@ function AgHotbarPickerInner({ onAssign, onClose }: { onAssign: (ref: AgHotbarRe
                   {!acts.length && <div className="text-[11px] text-stone-500 px-1">No buttons or rolls on this sheet.</div>}
                   {items.length > 0 && (
                     <div className="pt-1 space-y-1" data-testid={`ag-hotbar-inventory-${n.name}`}>
-                      <div className="text-[10px] uppercase tracking-wide text-stone-500 px-1">Inventory — used as {n.name}'s</div>
+                      <div className="text-[10px] uppercase tracking-wide text-stone-500 px-1">Inventory: used as {n.name}'s</div>
                       {items.filter((i) => !needle || i.name.toLowerCase().includes(needle) || n.name.toLowerCase().includes(needle)).map((i) => {
                         const k = stationKind(state, i.id);
                         const I = k ? STATION_ICON[k] : Package;
@@ -394,7 +393,7 @@ function AgHotbarPickerInner({ onAssign, onClose }: { onAssign: (ref: AgHotbarRe
         {!shown.length && <div className="text-xs text-stone-500 text-center py-4">No sheets match.</div>}
       </div>
       {mine && (
-        <AgPanel title={mineAction ? `Function — ${mineAction.name}` : "New function"} onClose={() => setMine(null)} width={560} height={520} testId="ag-hotbar-player-function">
+        <AgPanel title={mineAction ? `Function: ${mineAction.name}` : "New function"} onClose={() => setMine(null)} width={560} height={520} testId="ag-hotbar-player-function">
           {mineAction ? (
             <div className="space-y-2">
               <div className="text-[11px] text-stone-400">Your own roll: its dice, a value of yours it adds (a skill, an attribute…), a bonus, and what it spends. Hold the button for advantage, disadvantage or a modifier.</div>

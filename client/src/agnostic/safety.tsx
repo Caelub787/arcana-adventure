@@ -2,7 +2,7 @@
 //
 // A character sheet is mostly a list of things with a little bin beside each
 // one: items, abilities, traits, wounds, skills, rolls, effects. They are easy
-// to hit by accident — on a phone especially — and what goes is someone's
+// to hit by accident, on a phone especially, and what goes is someone's
 // sword. So a sheet starts with all of them hidden, and the lock beside Share
 // shows them until it is pressed again.
 //

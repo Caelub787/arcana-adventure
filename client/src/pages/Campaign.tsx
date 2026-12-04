@@ -427,7 +427,7 @@ function SceneSettingsForm({ scene, onUpdateScene, onCalibrateGrid, onOpenLevels
 
       {(onOpenLevels || tools) && (
         <PanelSection id="scene-tools" title="Tools" testId="section-scene-tools">
-          {/* Levels — the scene's floors, basements and rooftops. This used to be
+          {/* Levels: the scene's floors, basements and rooftops. This used to be
           a button on the map's left rail; it is a thing about the scene, so
           it lives with the rest of them. GM only: onOpenLevels is only handed
           down when you can edit them. */}
@@ -1139,8 +1139,7 @@ function SidePanelChat({ campaignId, role, members, characters, currentUserId, r
   // The picture on a chat/roll message.
   //
   // The rule is: your own picture until you're playing a character, and that
-  // character's once you are. A message keeps the picture it was sent under —
-  // the server stamps it on the way in — so being reassigned to someone else
+  // character's once you are. A message keeps the picture it was sent under, // the server stamps it on the way in, so being reassigned to someone else
   // doesn't go back and rewrite every line you ever said as the last one.
   // Anything said before that was stamped gets worked out here instead, by
   // the same rule, as though it had been said now. NPC/actor rolls have no
@@ -1362,8 +1361,7 @@ function SidePanelChat({ campaignId, role, members, characters, currentUserId, r
  * A roll in the log: its name, its total, and the working folded away.
  *
  * The total is the thing people are looking for, so it sits in the middle on
- * its own with the roll's name over it. The working is behind a press —
- * there whenever anyone wants to check it, not in the way of the next line.
+ * its own with the roll's name over it. The working is behind a press, * there whenever anyone wants to check it, not in the way of the next line.
  */
 function RollBody({ text, total, aura }: { text: string; total: number; aura: any }) {
   const [open, setOpen] = useState(false);
@@ -6907,7 +6905,7 @@ export default function Campaign() {
   // on first render, so opening straight to the requested tab (instead of a
   // hardcoded "tallest tab" guess used only to seed sizing) means the panel
   // is sized for what the user actually sees, not a stand-in that has to be
-  // kept manually in sync as tabs grow — switching tabs later just scrolls.
+  // kept manually in sync as tabs grow, switching tabs later just scrolls.
   const [charSheetActiveTabs, setCharSheetActiveTabs] = useState<Record<string, string>>({});
 
   // Double-click the character sheet panel's title to rename it inline -
@@ -7851,7 +7849,7 @@ export default function Campaign() {
         : 'player');
   // In spectator mode, always render with player-level visibility so GM-only data
   // (hidden tokens, walls, GM notes, etc.) is never exposed when casting to a TV
-  // or sharing on stream — even if the viewer is actually the GM.
+  // or sharing on stream, even if the viewer is actually the GM.
   const role: 'gm' | 'player' = spectatorMode ? 'player' : actualRole;
 
   // Get campaign's active scene ID (what players see)
@@ -7861,7 +7859,7 @@ export default function Campaign() {
   const isAAV2 = campaign && typeof campaign === 'object' && 'system' in campaign && ((campaign as any).system === 'aa-v2' || (campaign as any).system === 'aa-v3');
   const isAAV3 = !!(campaign && typeof campaign === 'object' && 'system' in campaign && (campaign as any).system === 'aa-v3');
   const isCA = !!(campaign && typeof campaign === 'object' && 'system' in campaign && isWoundSystem((campaign as any).system));
-  // C.A. built on the Agnostic engine, specifically — not the older C.A.
+  // C.A. built on the Agnostic engine, specifically, not the older C.A.
   // Anything that needs agnostic sheets to exist (the Table) asks for this.
   const isCAAgnostic = (campaign as any)?.system === 'ca-agnostic';
   const isSwampy = isSwampySystem((campaign as any)?.system);
@@ -8608,7 +8606,7 @@ export default function Campaign() {
       if (byChar) return byChar;
     }
     // Agnostic: a cone or a line is measured from your own token, and whose it
-    // is comes off the sheet it stands for — there are no character records to
+    // is comes off the sheet it stands for, there are no character records to
     // read here, so without this the ruler had nothing to aim from.
     const mine = myAgnosticToken();
     if (mine) return mine;
@@ -9023,7 +9021,7 @@ export default function Campaign() {
     enabled: role === 'gm' && speciesFormOpen,
   });
 
-  // Token effects queries — always pass the campaign's own system explicitly
+  // Token effects queries, always pass the campaign's own system explicitly
   // so each system stays isolated (the server only shares v1+v2 by default
   // when no system is passed at all, which would otherwise leak into C.A.).
   const tokenEffectsQuery = useQuery({
@@ -9579,7 +9577,7 @@ export default function Campaign() {
   const localTokenMoveTimesRef = useRef<Map<string, number>>(new Map());
   // The exact grid-cell route a token's last commit (local drag or a
   // remote player's) actually followed, keyed by token id. BattleMap's own
-  // animation effect consumes and clears these — when present it animates
+  // animation effect consumes and clears these, when present it animates
   // along the real path instead of reconstructing a shortest-route guess
   // from the old/new position.
   const tokenMovePathsRef = useRef<Map<string, { x: number; y: number }[]>>(new Map());
@@ -9952,7 +9950,7 @@ export default function Campaign() {
           const count = data.reading?.cards?.length ?? 0;
           toast({
             title: 'The Deck of Houses was read',
-            description: `${data.reading?.spreadName || 'A reading'} — ${count} card${count === 1 ? '' : 's'} drawn.`,
+            description: `${data.reading?.spreadName || 'A reading'}, ${count} card${count === 1 ? '' : 's'} drawn.`,
           });
         }
 
@@ -10306,8 +10304,7 @@ export default function Campaign() {
         
         // Handle chat messages - real-time chat
         if (data.type === 'chat_message' && data.message) {
-          // Said out loud: it shows over the speaker's token for a moment too —
-          // or across the top of the table, when the GM is the one talking.
+          // Said out loud: it shows over the speaker's token for a moment too, // or across the top of the table, when the GM is the one talking.
           if (isSpeech(data.message)) {
             const who = (membersRef.current as any[] | undefined)?.find((m: any) => m.userId === data.message.userId);
             const fromGM = data.message.userId === gmUserIdRef.current || who?.role === 'gm';
@@ -10509,7 +10506,7 @@ export default function Campaign() {
           );
 
           // The members list alone doesn't tell an affected player their own
-          // effective role changed (player <-> assistant GM) — that lives on
+          // effective role changed (player <-> assistant GM), that lives on
           // the campaign query's userRole field, computed server-side. A
           // targeted refetch (not setQueryData) keeps it correct without
           // requiring a manual page reload, since `role` throughout this
@@ -10684,7 +10681,7 @@ export default function Campaign() {
    *
    * The map updates at once and the server hears once, a moment later. Five
    * quick presses used to be five requests whose answers raced each other
-   * home, and whichever landed last won — so the token would settle on a
+   * home, and whichever landed last won, so the token would settle on a
    * height from the middle of the run.
    */
   const elevationWrites = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -10742,7 +10739,7 @@ export default function Campaign() {
   const handleTokenDoubleClick = useCallback((token: any) => {
     // Only assign in select mode - double-click assigns the character
     if (selectionMode !== 'select') return;
-    // Agnostic systems: a token stands for a sheet — double-click opens it.
+    // Agnostic systems: a token stands for a sheet, double-click opens it.
     if (isAgnostic && token?.agnosticNoteId) { openAgNoteWindow(token.agnosticNoteId); return; }
     
     console.log('[TokenDoubleClick] Assigning character from token:', token.id, token.characterId);
@@ -11417,7 +11414,7 @@ export default function Campaign() {
             <AgViewModeButton scope={{ kind: "campaign", id: effectiveCampaignId }} isGM={role === 'gm'} />
           )}
 
-          {/* C.A. only: the Table — the group's own sheet. */}
+          {/* C.A. only: the Table, the group's own sheet. */}
           {isCAAgnostic && effectiveCampaignId && <AgTableButton />}
         </div>
 
@@ -13939,7 +13936,7 @@ export default function Campaign() {
              );
            })()}
 
-           {/* Ruler settings — a flyout beside the ruler button.
+           {/* Ruler settings: a flyout beside the ruler button.
 
                This was a wide bar pinned to the top centre of the screen,
                which on a phone landed under the pinned roster and ran off
@@ -14125,7 +14122,7 @@ export default function Campaign() {
                   </Button>
                 )}
                 <DialogTitle className="text-lg font-display truncate" style={{ color: 'var(--ca-gilt-bright)' }}>
-                  {mobileNotesFor ? `${openCharacterSheets[0]?.name} — Notes` : openCharacterSheets[0]?.name}
+                  {mobileNotesFor ? `${openCharacterSheets[0]?.name}, Notes` : openCharacterSheets[0]?.name}
                 </DialogTitle>
               </div>
             </DialogHeader>
@@ -14167,7 +14164,7 @@ export default function Campaign() {
                 // On mobile the sheet lives inside a MODAL Radix Dialog, which sets
                 // pointer-events:none on the body. Detached panels render OUTSIDE the
                 // dialog content, so real taps on them fall through to the dialog
-                // behind (unlock buttons dead, stray taps close the sheet — reported
+                // behind (unlock buttons dead, stray taps close the sheet, reported
                 // as "glitches/freezes"). onOpenItemDetail/onOpenSpellbook are omitted
                 // here so the item-detail / spellbook panels render IN-SHEET, inside
                 // the dialog content, where taps work. Desktop keeps detaching.
@@ -14353,7 +14350,7 @@ export default function Campaign() {
       ))}
 
       {/* Detached item-detail panels (hosted here so they survive closing the character sheet).
-          Multiple panels can be open at once — each keyed by character+item id. */}
+          Multiple panels can be open at once, each keyed by character+item id. */}
       {detachedItemPanels.map((p) => (
         <DetachedItemDetailPanel
           key={p.panelKey}
@@ -14382,7 +14379,7 @@ export default function Campaign() {
       ))}
 
       {/* Detached spellbook panels (hosted here so they survive closing the character sheet).
-          Multiple panels can be open at once — each keyed by character+item id. */}
+          Multiple panels can be open at once, each keyed by character+item id. */}
       {detachedSpellbookPanels.map((p) => (
         <DetachedSpellbookPanel
           key={p.panelKey}
@@ -14585,8 +14582,8 @@ export default function Campaign() {
                 <SwampyDeckPanel campaignId={effectiveCampaignId} />
               )}
               {/* Agnostic: notes are sheets, so the Notes panel is the sheet
-                  browser on its Notes tab. Everything a note needs — words,
-                  values, images, tables, a free canvas — a sheet page already
+                  browser on its Notes tab. Everything a note needs, words,
+                  values, images, tables, a free canvas, a sheet page already
                   does, and sharing one works like sharing anything else. */}
               {activeSidePanel === 'notes' && effectiveCampaignId && isAgnostic && (
                 <div className="h-full overflow-hidden flex flex-col" data-testid="notes-panel-agnostic">
@@ -14975,7 +14972,7 @@ export default function Campaign() {
         </div>
       )}
       
-      {/* Fear — the GM's half of the Duality Dice and the table's shared dread
+      {/* Fear: the GM's half of the Duality Dice and the table's shared dread
           meter. Bottom right, sitting directly on top of the free hotbar: it
           belongs with the things you watch during play, not up with the party
           roster. Everyone sees it; only the GM spends it.
@@ -15004,7 +15001,7 @@ export default function Campaign() {
           opened about once an evening, so it gave up the spot. */}
       {campaignId && <CalendarTracker campaignId={campaignId} isGM={role === 'gm'} hidden={spectatorMode} />}
 
-      {/* Soundscape — the GM's shared music/ambience/effects mixer. Everyone
+      {/* Soundscape: the GM's shared music/ambience/effects mixer. Everyone
           mounts it (it's what plays the audio); spectator/cast views hear the
           mix without the controls. Opened from Scene Settings or Settings. */}
       {campaignId && (
@@ -15024,7 +15021,7 @@ export default function Campaign() {
       {/* Settings > Keyboard shortcuts (per user, same in every campaign). */}
       {keybindsOpen && <KeybindsPanel onClose={() => setKeybindsOpen(false)} isGM={role === 'gm'} />}
 
-      {/* Free hotbar — replaces the V2-style battle/GM hotbars in V3, C.A. and
+      {/* Free hotbar: replaces the V2-style battle/GM hotbars in V3, C.A. and
           Swampy campaigns. Swampy uses it for the same reason C.A. does: it has
           no per-character hotbar model of its own to slot into. */}
       {!spectatorMode && !isSandbox && (isAAV3 || isCA || isSwampy || isAgnostic) && (

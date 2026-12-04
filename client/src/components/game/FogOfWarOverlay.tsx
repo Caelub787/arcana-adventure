@@ -2761,7 +2761,7 @@ export function FogToolsPanel({
   // The app's own floating panel rather than a hand-rolled one: dragging,
   // resizing, minimising, remembering where it was and coming to the front
   // when its button is pressed all come with it, and it looks like every
-  // other panel — which the old one, with its own drag code and its own
+  // other panel, which the old one, with its own drag code and its own
   // borders, did not.
   return (
     <AgPanel

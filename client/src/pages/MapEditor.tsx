@@ -1,21 +1,20 @@
-// Map Maker editor — Inkarnate-inspired: a bounded map "sheet" you paint
+// Map Maker editor, Inkarnate-inspired: a bounded map "sheet" you paint
 // textured terrain onto and scatter/place asset stamps over, organized
 // into layers, navigated with cursor/touch-anchored pan/zoom. Fundamentals:
 //   - Terrain has a freehand textured brush, plus a Land Shape tool that's
-//     ALSO a brush — drag roughly around where a landmass should be, and on
+//     ALSO a brush, drag roughly around where a landmass should be, and on
 //     release its rough coverage gets traced (marching squares) into a
 //     closed coastline, decimated to a sane point count, given organic
 //     per-vertex edge jitter (so it never reads as a smoothed-out circle),
-//     then filled with soft ink-outlined edges and the chosen texture —
-//     the actual mechanic Inkarnate's land tool is recognizable by, not a
+//     then filled with soft ink-outlined edges and the chosen texture, //     the actual mechanic Inkarnate's land tool is recognizable by, not a
 //     raster blob. Both bake onto the active paint layer, which "Generate
-//     Terrain" also fills from — tracing the real zero-contour of a noise
+//     Terrain" also fills from, tracing the real zero-contour of a noise
 //     field (the same marching-squares machinery), not a single-center
 //     ray-cast, so it comes out with real bays/peninsulas/islands instead
 //     of a blob.
 //   - Painting reveals a single large, already-tiled texture image (per
 //     terrain kind + scale) rather than stamping independent copies per
-//     dab/shape — every tool samples the SAME cached source canvas at
+//     dab/shape, every tool samples the SAME cached source canvas at
 //     world-aligned coordinates, so grain never shows a seam or a
 //     repeated-stamp look no matter how strokes overlap.
 //   - Layers come in three types: one fixed Background (always water,
@@ -23,13 +22,13 @@
 //     opacity + blend-mode effects, terrain tools always target the
 //     active one), and any number of Stamp layers (each with visibility +
 //     an active one new placements land in). Everything is flattened into
-//     one raster on Save/Import — layer structure itself is session-only.
+//     one raster on Save/Import, layer structure itself is session-only.
 //   - A single "Assets" tool places stamp instances: a quick tap drops one,
 //     a drag scatters several with jittered position/rotation/scale along
-//     the stroke — Inkarnate's mechanic for both single buildings and
+//     the stroke, Inkarnate's mechanic for both single buildings and
 //     tree/mountain clusters.
 //   - Every stamp instance also renders the variant at the map's
-//     activeVariantIndex from its own asset's variant list — pressing V
+//     activeVariantIndex from its own asset's variant list, pressing V
 //     cycles that one number so a whole map's placed stamps can flip
 //     state together (e.g. "village" -> "village on fire") without
 //     touching position, rotation, or size.
@@ -38,7 +37,7 @@
 //     drawing from navigation on a touchscreen. Desktop keeps
 //     shift/middle/right-drag to pan and scroll-to-zoom (cursor-anchored).
 //   - "Import to Campaign" flattens background + visible paint layers +
-//     visible-layer stamps into one PNG and creates a brand new Scene — a
+//     visible-layer stamps into one PNG and creates a brand new Scene, a
 //     one-way export, the source Map stays independently editable after.
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useParams, useLocation } from "wouter";
@@ -68,8 +67,7 @@ type PathKind = 'river' | 'road';
 type MobileSheet = null | 'terrain' | 'assets' | 'select' | 'layers';
 
 // Canvas globalCompositeOperation names that double as valid CSS
-// mix-blend-mode values, except 'source-over' (canvas) <-> 'normal' (CSS) —
-// CSS_BLEND_MODE below bridges that one mismatch for live on-screen display.
+// mix-blend-mode values, except 'source-over' (canvas) <-> 'normal' (CSS), // CSS_BLEND_MODE below bridges that one mismatch for live on-screen display.
 type BlendMode = 'source-over' | 'multiply' | 'overlay' | 'soft-light' | 'screen' | 'darken' | 'lighten';
 const BLEND_MODES: { mode: BlendMode; label: string }[] = [
   { mode: 'source-over', label: 'Normal' },
@@ -142,8 +140,8 @@ function fractalNoise(noise: (x: number, y: number) => number, x: number, y: num
 // feature size, an optional domain warp (offsetting sample coordinates by
 // a second noise field) for non-radial, organic coastlines instead of
 // blobby noise contours, and an optional min() blend with a higher-frequency
-// "detail" field that carves inlets/channels into a landmass — the standard
-// way to turn one big blob into a fragmented island chain — rather than
+// "detail" field that carves inlets/channels into a landmass, the standard
+// way to turn one big blob into a fragmented island chain, rather than
 // just uniformly shrinking it.
 function makeElevationFn(opts: {
   seed: number;
@@ -180,7 +178,7 @@ interface ContourSeg { a: Point; b: Point; aKey: string; bKey: string; }
 
 // --- marching squares: turns any scalar field into real coastline shapes --
 // A single center radially ray-cast into a "star" polygon can never
-// produce an actual bay, peninsula, fjord, or separate island — every one
+// produce an actual bay, peninsula, fjord, or separate island, every one
 // of those requires the boundary to loop back on itself, which is
 // impossible from one center. Real (and believable fantasy) coastlines
 // come out of tracing the zero-contour of a 2D field, so that's what this
@@ -256,8 +254,7 @@ function extractContoursFromField(
     }
   }
 
-  // Link segments into closed loops by walking shared edge-crossing keys —
-  // in a field with a forced-negative border, every key touches exactly 0
+  // Link segments into closed loops by walking shared edge-crossing keys, // in a field with a forced-negative border, every key touches exactly 0
   // or 2 segments, so this always closes.
   const byKey = new Map<string, { seg: ContourSeg; end: 'a' | 'b' }[]>();
   const record = (key: string, seg: ContourSeg, end: 'a' | 'b') => {
@@ -305,7 +302,7 @@ function boundingBoxOf(points: Point[]) {
 
 // Thins a dense marching-squares contour down to a sparse point list by
 // keeping a point only once the path has traveled at least `minSpacing`
-// since the last kept one — the same rough point density a person
+// since the last kept one, the same rough point density a person
 // clicking a Land Shape by hand would produce, which is what the
 // Catmull-Rom smoothing in traceSmoothClosedPath is tuned for (too many
 // points fights the smoothing and looks jagged even after it).
@@ -324,7 +321,7 @@ function decimateContour(points: Point[], minSpacing: number): Point[] {
 }
 
 // Pushes each vertex outward (or inward) by a noise-driven amount along its
-// local normal — the "never a perfect circle" wobble Inkarnate's land brush
+// local normal, the "never a perfect circle" wobble Inkarnate's land brush
 // applies to a freehand stroke before turning it into a coastline. Reuses
 // the same tangent-normal-with-centroid-sign-correction trick as
 // offsetPolygonOutward, just with a signed rather than one-directional
@@ -356,7 +353,7 @@ function jitterContourOrganic(points: Point[], amount: number, seed: number): Po
 
 // Pushes every vertex of a closed polygon outward along its local normal
 // (averaged from its two adjacent edges, sign-corrected to always point
-// away from the centroid) by `distance` — an approximate but cheap and
+// away from the centroid) by `distance`, an approximate but cheap and
 // robust polygon offset that works for the star-shaped output of
 // generateLandmassPoints and for ordinary hand-drawn land shapes alike.
 function offsetPolygonOutward(points: Point[], distance: number): Point[] {
@@ -386,8 +383,8 @@ function offsetPolygonOutward(points: Point[], distance: number): Point[] {
 }
 
 // Draws a few faint, fading concentric lines just offshore, following the
-// coastline's own shape — the classic hand-drawn-map "waves lapping the
-// shore" convention Inkarnate also uses — rather than a flat coastline
+// coastline's own shape, the classic hand-drawn-map "waves lapping the
+// shore" convention Inkarnate also uses, rather than a flat coastline
 // with nothing in the water.
 function drawCoastlineWaves(ctx: CanvasRenderingContext2D, points: Point[]) {
   const rings = [
@@ -573,12 +570,12 @@ export default function MapEditor() {
   const [terrainKind, setTerrainKind] = useState<TerrainKind>('grass');
   const [pathKind, setPathKind] = useState<PathKind>('river');
   const [brushSize, setBrushSize] = useState(50);
-  // 0 = hard edge, 100 = maximally feathered — mirrors Inkarnate's brush
+  // 0 = hard edge, 100 = maximally feathered, mirrors Inkarnate's brush
   // "softness" control, applied to the freehand brush's dabs and to the
   // land-shape/river-road fill edges alike.
   const [softness, setSoftness] = useState(55);
   // How large the tiled source texture is drawn before it's revealed by
-  // brush/shape/bucket — a bigger scale means bigger, more zoomed-in grain.
+  // brush/shape/bucket, a bigger scale means bigger, more zoomed-in grain.
   const [textureScale, setTextureScale] = useState(1);
   const [genOpen, setGenOpen] = useState(false);
   const [genScale, setGenScale] = useState<GenScaleKey>('continent');
@@ -587,11 +584,11 @@ export default function MapEditor() {
   const [genFragmentation, setGenFragmentation] = useState(25);
   const [genRoughness, setGenRoughness] = useState(40);
   // Inkarnate-style faint concentric lines just offshore, following the
-  // coastline — a "waves lapping the shore" flourish applied to any closed
+  // coastline, a "waves lapping the shore" flourish applied to any closed
   // land shape (hand-drawn or generated), not just Generate specifically.
   const [showWaveLines, setShowWaveLines] = useState(true);
   // How much organic wobble the Land Brush tool adds to a freehand
-  // stroke's traced outline — 0 leaves it looking like a rounded blob,
+  // stroke's traced outline, 0 leaves it looking like a rounded blob,
   // higher values make it read as an actual hand-drawn coastline instead
   // of "never a straight circle," per Inkarnate's land brush.
   const [shapeJitter, setShapeJitter] = useState(45);
@@ -638,7 +635,7 @@ export default function MapEditor() {
   const pinchRef = useRef<null | { startDist: number; startMid: { x: number; y: number }; startZoom: number; startPan: { x: number; y: number } }>(null);
   const undoStackRef = useRef<{ layerId: string; snap: ImageData }[]>([]);
   const dabScratchRef = useRef<HTMLCanvasElement>(document.createElement('canvas'));
-  // A touch brush-stroke doesn't paint the instant a finger lands — a
+  // A touch brush-stroke doesn't paint the instant a finger lands, a
   // second finger arriving shortly after (to pan/zoom) can't be
   // distinguished from a one-finger stroke starting until either a beat
   // passes with no second finger, or the finger moves enough to prove it's
@@ -647,7 +644,7 @@ export default function MapEditor() {
   const pendingBrushRef = useRef<null | { pointerId: number; clientX: number; clientY: number; timer: ReturnType<typeof setTimeout> }>(null);
   // Land Shape mode paints into this scratch canvas (a rough coverage
   // mask, rendered on screen at partial opacity as live feedback) instead
-  // of the paint layer directly — on release its coverage gets traced into
+  // of the paint layer directly, on release its coverage gets traced into
   // an actual landmass outline and drawn for real. lastPaintPosRef (below)
   // is shared between the real brush and this one since only one can be
   // active at a time.
@@ -767,9 +764,9 @@ export default function MapEditor() {
     if (canvas && ctx) ctx.putImageData(entry.snap, 0, 0);
   };
 
-  // Paints dense, overlapping SOFT dabs — each revealing a piece of the
+  // Paints dense, overlapping SOFT dabs, each revealing a piece of the
   // same large cached source texture at its world-aligned position, rather
-  // than a freshly-stamped tile copy — so a drag reads as one continuous,
+  // than a freshly-stamped tile copy, so a drag reads as one continuous,
   // seamlessly painted material instead of gapped or repeated-looking
   // circles. lastPaintPosRef is null at the start of a stroke (pointerdown)
   // so the first call just drops a single dab.
@@ -805,7 +802,7 @@ export default function MapEditor() {
     }
   };
 
-  // Land Shape mode's freehand equivalent of paintAt — dense soft dabs
+  // Land Shape mode's freehand equivalent of paintAt, dense soft dabs
   // into the scratch mask canvas instead of the paint layer, so what's
   // visible while dragging is a rough coverage preview, not final texture.
   const paintMaskAt = (x: number, y: number) => {
@@ -826,12 +823,11 @@ export default function MapEditor() {
     lastPaintPosRef.current = { x, y };
   };
 
-  // Starts a stroke for whichever paint-style terrain mode is active —
-  // shared by the mouse path (called directly) and the touch path (called
+  // Starts a stroke for whichever paint-style terrain mode is active, // shared by the mouse path (called directly) and the touch path (called
   // once pendingBrushRef commits, see below). pushUndoSnapshot() always
   // captures the PAINT layer's pre-stroke pixels even for Land Shape mode,
   // since that's what finalizeLandBrushStroke() will draw onto once the
-  // freehand mask gets traced — so Undo reverts the finished shape in one
+  // freehand mask gets traced, so Undo reverts the finished shape in one
   // step, not the invisible mask.
   const beginBrushStroke = (x: number, y: number) => {
     pushUndoSnapshot();
@@ -958,7 +954,7 @@ export default function MapEditor() {
     if (activePointersRef.current.size === 2) {
       // Second finger down: switch to two-finger pan/zoom, abort whatever
       // the first finger was doing (including an armed-but-not-yet-fired
-      // touch brush stroke — this is what proves it was actually the start
+      // touch brush stroke, this is what proves it was actually the start
       // of a pan/zoom gesture, not a one-finger stroke).
       isPaintingRef.current = false;
       cancelPendingBrush();
@@ -988,7 +984,7 @@ export default function MapEditor() {
     const { x, y } = toWorld(e.clientX, e.clientY);
     if (tool === 'terrain' && (terrainMode === 'brush' || terrainMode === 'shape')) {
       if (e.pointerType === 'touch') {
-        // Don't commit to painting yet — a second finger arriving in the
+        // Don't commit to painting yet, a second finger arriving in the
         // next moment (to pan/zoom) will cancel this via the size===2
         // branch above. Committing happens on timeout, on the finger
         // moving enough to prove it's a deliberate stroke, or on a quick
@@ -1035,7 +1031,7 @@ export default function MapEditor() {
     if (activePointersRef.current.size >= 2) return;
 
     if (pendingBrushRef.current && pendingBrushRef.current.pointerId === e.pointerId) {
-      // Still only one finger down — if it's moved enough to prove this is
+      // Still only one finger down, if it's moved enough to prove this is
       // a deliberate stroke (not a static wait for a second finger), start
       // painting immediately rather than waiting out the full delay.
       const dist = Math.hypot(e.clientX - pendingBrushRef.current.clientX, e.clientY - pendingBrushRef.current.clientY);
@@ -1090,7 +1086,7 @@ export default function MapEditor() {
 
     if (pendingBrushRef.current && pendingBrushRef.current.pointerId === e.pointerId) {
       // Finger lifted before the disambiguation delay fired and no second
-      // finger ever showed up — a genuine quick tap, so drop a single dab.
+      // finger ever showed up, a genuine quick tap, so drop a single dab.
       const { x, y } = toWorld(e.clientX, e.clientY);
       commitPendingBrush(x, y);
     }
@@ -1135,7 +1131,7 @@ export default function MapEditor() {
 
   // Keyboard: Delete removes the selected stamp, V cycles the map's
   // variant state, Ctrl/Cmd+Z undoes the last terrain edit, Escape cancels
-  // an in-progress land shape — all ignored while typing in a field.
+  // an in-progress land shape, all ignored while typing in a field.
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -1163,14 +1159,13 @@ export default function MapEditor() {
 
   // Traces the REAL zero-contour of the elevation field (marching squares,
   // not a single-center ray-cast) so the result actually has bays,
-  // peninsulas, and separate islands where the noise calls for them — a
+  // peninsulas, and separate islands where the noise calls for them, a
   // whole believable coastline in one shot, not one blob. Every contour
   // found gets drawn with the same fillSmoothPathFeathered() call the Land
   // Brush tool uses to finish a freehand stroke (same feather, same
   // ink-shadow coastline, same texture). Clears the active paint layer
   // first: Generate always replaces whatever was there rather than
-  // stacking on top of it —
-  // one Ctrl/Cmd+Z restores it.
+  // stacking on top of it, // one Ctrl/Cmd+Z restores it.
   const runGenerate = () => {
     if (!map) return;
     const canvas = paintCanvasRefs.current.get(activePaintLayerId);
@@ -1185,7 +1180,7 @@ export default function MapEditor() {
     const seaLevel = 1 - genLandAmount / 100;
     // Fine enough to catch real coastline detail regardless of feature
     // size (that's what featureSize/roughness/fragmentation already
-    // control, in the noise itself) — tied only to map size, capped for
+    // control, in the noise itself), tied only to map size, capped for
     // performance on very large maps.
     const cellSize = clamp(Math.round(Math.min(map.width, map.height) / 220), 4, 40);
     const rawContours = extractContoursFromField(map.width, map.height, (x, y) => elevationAt(x, y) - seaLevel, cellSize);
@@ -1642,7 +1637,7 @@ export default function MapEditor() {
                 key={def.key}
                 className={`w-9 h-9 rounded flex items-center justify-center ${tool === def.key ? 'bg-amber-700 text-white' : 'text-stone-400 hover:bg-stone-800'}`}
                 onClick={() => setTool(def.key)}
-                title={`${def.label} (${def.shortcut}) — ${def.hint}`}
+                title={`${def.label} (${def.shortcut}), ${def.hint}`}
                 data-testid={`button-tool-${def.key}`}
               >
                 <Icon className="h-4.5 w-4.5" />

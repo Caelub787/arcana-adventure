@@ -5,7 +5,7 @@
  *
  * A refetch produces a NEW object reference for the record being edited
  * (same id, fresh object). The dialog seeding effects are gated on
- * `[open, initialData?.id]` — NOT on the object reference — so a refetch
+ * `[open, initialData?.id]`, NOT on the object reference, so a refetch
  * must never re-seed the form and wipe the user's in-progress input.
  *
  * This file renders the real V3SystemSpeciesDialog and verifies:
@@ -26,7 +26,7 @@
  *      invalidates the list query (e.g. save a different record of the same
  *      type, or make a change in the campaign).
  *   4. In tab A, keep typing while tab B saves. EXPECTED: the text you typed
- *      remains exactly as typed — no field resets to the server value, the
+ *      remains exactly as typed, no field resets to the server value, the
  *      caret does not jump, and no input is lost.
  */
 import { describe, it, expect, vi, beforeAll } from "vitest";
@@ -78,7 +78,7 @@ beforeAll(() => {
 });
 
 function makeSpecies(overrides: Record<string, unknown> = {}) {
-  // A fresh object every call — exactly what a TanStack Query refetch yields.
+  // A fresh object every call, exactly what a TanStack Query refetch yields.
   return {
     id: "species-1",
     name: "Duskwalker",
@@ -114,7 +114,7 @@ function renderDialog(initialData: any) {
   return { ...utils, rerenderWith: (data: any) => utils.rerender(ui(data)) };
 }
 
-describe("V3SystemSpeciesDialog — no re-seed on background refetch", () => {
+describe("V3SystemSpeciesDialog: no re-seed on background refetch", () => {
   it("preserves in-progress typing when initialData gets a new object reference (same id)", () => {
     const { rerenderWith } = renderDialog(makeSpecies());
 
@@ -131,7 +131,7 @@ describe("V3SystemSpeciesDialog — no re-seed on background refetch", () => {
     // object reference (and even fresh server data for other fields).
     rerenderWith(makeSpecies({ description: "Server-side edit elsewhere" }));
 
-    // The form must NOT re-seed — typed input survives.
+    // The form must NOT re-seed, typed input survives.
     expect(
       (screen.getByTestId("input-v3-system-species-name") as HTMLInputElement)
         .value,

@@ -1,6 +1,6 @@
 /**
  * A line typed in chat shows over the head of whoever said it for a few
- * seconds, then fades. The chat log is still the record — this is so you can
+ * seconds, then fades. The chat log is still the record, this is so you can
  * see who is talking without reading it.
  *
  * What counts as speech matters: a roll, a whisper and the system's own lines
@@ -31,7 +31,7 @@ describe("what counts as something said", () => {
     expect(isSpeech(msg({ type: "gm-audit" }))).toBe(false);
   });
 
-  it("is never a whisper — that would put a private line over a token", () => {
+  it("is never a whisper, that would put a private line over a token", () => {
     expect(isSpeech(msg({ type: "whisper", recipientId: "u2" }))).toBe(false);
     expect(isSpeech(msg({ recipientId: "u2" }))).toBe(false);
   });

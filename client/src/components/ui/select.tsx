@@ -94,7 +94,7 @@ const SelectContent = React.forwardRef<
           "p-1",
           // Deliberately no fixed height here (the stock shadcn template pins
           // this to the trigger's own height, which silently caps the list to
-          // ~1 row and made long option lists unscrollable — most noticeable on
+          // ~1 row and made long option lists unscrollable, most noticeable on
           // mobile). The outer Content's max-h[--radix-select-content-available-height]
           // + overflow-y-auto already sizes/scrolls the popup correctly.
           position === "popper" &&

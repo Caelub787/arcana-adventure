@@ -31,9 +31,9 @@ export function remapCaret(oldText: string, newText: string, caret: number): num
   }
 
   const clamped = Math.max(0, Math.min(caret, oldText.length));
-  // Entirely inside the untouched head — nothing moved under it.
+  // Entirely inside the untouched head, nothing moved under it.
   if (clamped <= prefix) return clamped;
-  // Entirely inside the untouched tail — shift by however much the text grew.
+  // Entirely inside the untouched tail, shift by however much the text grew.
   if (clamped >= oldText.length - suffix) {
     return Math.max(0, Math.min(clamped + (newText.length - oldText.length), newText.length));
   }

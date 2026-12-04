@@ -629,7 +629,7 @@ function SharedTimelineView({ events, entities, calendars, timelines = [], onSel
                   <div className="bg-stone-900/50 border border-stone-800 rounded-lg p-3">
                     <div className="flex items-center gap-2 mb-1">
                       <h4 className="text-sm font-medium text-stone-200">{event.title}</h4>
-                      {event.date && <Badge variant="outline" className="text-[9px] border-stone-700 text-stone-500">{event.date}{event.endDate ? ` — ${event.endDate}` : ""}</Badge>}
+                      {event.date && <Badge variant="outline" className="text-[9px] border-stone-700 text-stone-500">{event.date}{event.endDate ? `: ${event.endDate}` : ""}</Badge>}
                     </div>
                     {event.description && <p className="text-xs text-stone-400 leading-relaxed">{event.description}</p>}
                     {linkedEntity && (

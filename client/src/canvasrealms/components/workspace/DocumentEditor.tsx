@@ -186,7 +186,7 @@ export function DocumentEditor({ node, paneId, autoFocusTitle, onConsumeAutoFocu
   // Without this, the small height delta between the two states (the
   // edit-mode toolbar appearing/disappearing, slightly different inline
   // wrapping of [[key]] link buttons, the per-block Refs row, etc.) can
-  // shift the viewport — and on long nodes the browser's scroll-anchoring
+  // shift the viewport, and on long nodes the browser's scroll-anchoring
   // sometimes snaps all the way to the top. We bracket every
   // focus/blur-driven `setFocusedBlockId` call by recording scrollTop
   // synchronously, letting React commit the layout change, then restoring
@@ -261,7 +261,7 @@ export function DocumentEditor({ node, paneId, autoFocusTitle, onConsumeAutoFocu
   // Count of in-flight PATCH saves. While > 0, upstream refetches may hold
   // PRE-save content (a realtime "nodes" bump from an earlier save landing
   // while a later save is still in flight), so the body re-sync effect must
-  // not accept them — doing so reverted the user's text and teleported the
+  // not accept them, doing so reverted the user's text and teleported the
   // caret mid-typing.
   const pendingSavesRef = useRef(0);
   // Mirror of `focusedBlockId` readable inside the re-sync effect without
@@ -293,7 +293,7 @@ export function DocumentEditor({ node, paneId, autoFocusTitle, onConsumeAutoFocu
     // Same id, but upstream node data changed (e.g. another pane showing the
     // same node just saved, or a key-rename cascade rewrote `[[OLDKEY]]`
     // references inside blocks). Re-sync ONLY the body (blocks/content),
-    // and only when local blocks are clean — we never re-sync title / key /
+    // and only when local blocks are clean, we never re-sync title / key /
     // imageUrl from upstream after the initial load.
     //
     // The debounced save updates `lastSaved.current` optimistically before
@@ -308,7 +308,7 @@ export function DocumentEditor({ node, paneId, autoFocusTitle, onConsumeAutoFocu
     const blocksDirty = !blocksEqual(cur.blocks, last.blocks);
     if (blocksDirty) return;
     // A save is still in flight, or the user is actively typing in a block:
-    // any refetch arriving now may be stale (pre-save) — skip the re-sync.
+    // any refetch arriving now may be stale (pre-save), skip the re-sync.
     // The save's own onSuccess (patchLocal) writes the confirmed server row
     // into the cache, so nothing is lost by skipping here.
     if (pendingSavesRef.current > 0) return;
@@ -534,7 +534,7 @@ export function DocumentEditor({ node, paneId, autoFocusTitle, onConsumeAutoFocu
   // We snapshot the `blocks` array before each structural mutation (add /
   // remove / move / reorder). Per-character text edits inside a block live
   // inside Y.Text and are covered by the browser's native textarea undo,
-  // so we deliberately do NOT track every keystroke here — only the
+  // so we deliberately do NOT track every keystroke here, only the
   // structural shape of the document.
   const HISTORY_LIMIT = 50;
   const blocksHistoryRef = useRef<{
@@ -830,7 +830,7 @@ export function DocumentEditor({ node, paneId, autoFocusTitle, onConsumeAutoFocu
   }, [pendingMatch, id, matchesByBlock, consumePendingMatch]);
 
   // F3 / Shift+F3 step through matches while the search intent is active.
-  // Enter is deliberately not bound — it would clash with newlines inside
+  // Enter is deliberately not bound, it would clash with newlines inside
   // the textarea the user is reading.
   useEffect(() => {
     if (!pendingMatch || pendingMatch.nodeId !== id) return;
@@ -1053,7 +1053,7 @@ export function DocumentEditor({ node, paneId, autoFocusTitle, onConsumeAutoFocu
 
       {/* Compass auto-link suggestions: scan every text block for the
           titles of other nodes in this realm and offer one-tap link
-          conversions. Always-on, no AI call required — purely local
+          conversions. Always-on, no AI call required, purely local
           string matching against the realm's node list. */}
       <CompassMentionSuggestionsForEditor
         nodeId={id}
@@ -1189,7 +1189,7 @@ export function DocumentEditor({ node, paneId, autoFocusTitle, onConsumeAutoFocu
       <ArcanaStatsSection node={node} readOnly={readOnly} />
       </div>
 
-      {/* Remove-field confirmation — only shown when the field already
+      {/* Remove-field confirmation: only shown when the field already
           has content (text, image, or a linked map/canvas). */}
       <AlertDialog
         open={confirmRemoveBlockId !== null}
@@ -1640,7 +1640,7 @@ function TextBlock({
     setHeading(block.heading ?? "");
   }, [block.id, block.heading]);
   // When the user can edit, always show the heading input so they can click
-  // and type a section header at any time — matching writer expectations
+  // and type a section header at any time, matching writer expectations
   // for how a header field should behave. In read-only mode, fall back to
   // rendering a static H2 only when a heading is actually set.
   const showHeadingInput = !readOnly;
@@ -1672,7 +1672,7 @@ function TextBlock({
   // to another block by the time the timer fires, that block is now the
   // active presence and we must not stomp it.
   const bumpPresence = useCallback(() => {
-    // Read-only viewers shouldn't broadcast an editing presence — they
+    // Read-only viewers shouldn't broadcast an editing presence, they
     // can't actually mutate the block.
     if (readOnly) return;
     const ta = textareaRef.current;
@@ -1682,7 +1682,7 @@ function TextBlock({
       const e = ta.selectionEnd ?? 0;
       // selectionDirection tells us whether the head is at the start or end
       // of the range (e.g. selecting backwards with shift+left). Browsers
-      // that don't support it report "none" — fall back to head=end.
+      // that don't support it report "none", fall back to head=end.
       const dir = ta.selectionDirection;
       caret =
         dir === "backward"
@@ -1735,7 +1735,7 @@ function TextBlock({
         el.focus({ preventScroll: true });
         el.setSelectionRange(start, end);
       } catch {
-        // Some browsers throw if the textarea isn't yet visible — best-effort.
+        // Some browsers throw if the textarea isn't yet visible, best-effort.
       }
     });
     return () => cancelAnimationFrame(raf);
@@ -1744,7 +1744,7 @@ function TextBlock({
   // Bind textarea <-> Y.Text. The realtime server is authoritative: it
   // hydrates each `node:<id>:block:<bid>` Y.Text from `nodes.blocks` on
   // first realm load and persists edits back on debounce. We deliberately
-  // do NOT seed from `block.text` here — two clients connecting to a
+  // do NOT seed from `block.text` here, two clients connecting to a
   // brand-new field at the same moment would both seed and produce
   // duplicated text. If yText is still empty when we bind (server hasn't
   // synced yet), the textarea briefly shows the React-controlled
@@ -1953,9 +1953,9 @@ function TextBlock({
   // prose, which swaps in the textarea), hand keyboard focus straight to
   // the textarea with preventScroll. Without this, mobile users tapped
   // once (keyboard closed as the previous field blurred), then had to tap
-  // again — and each keyboard close/reopen let iOS shove the page out of
+  // again, and each keyboard close/reopen let iOS shove the page out of
   // frame. Guarded so we never steal focus the user already placed
-  // elsewhere (e.g. the block's heading input) — EXCEPT when the swap was
+  // elsewhere (e.g. the block's heading input), EXCEPT when the swap was
   // explicitly user-initiated via a prose tap (wantsProseFocusRef): the
   // prose's onMouseDown preventDefault keeps the previous field focused
   // through the tap (so the keyboard never closes), and this effect then
@@ -2119,14 +2119,13 @@ function TextBlock({
           accent-colored title links) whenever this block is NOT the
           one the user is actively editing. Clicking the prose calls
           onFocus, which switches this block into the textarea/edit
-          UI below. Read-only viewers never see the textarea — they
+          UI below. Read-only viewers never see the textarea, they
           always see the parsed prose. */}
       {readOnly || !isFocused ? (
         <div
           // preventDefault on pointer-down keeps the currently-focused
           // field (heading input / another textarea) focused through the
-          // tap, so the on-screen keyboard NEVER closes during the swap —
-          // the close/reopen cycle was what let iOS shove/flash the page.
+          // tap, so the on-screen keyboard NEVER closes during the swap, // the close/reopen cycle was what let iOS shove/flash the page.
           onMouseDown={(e) => {
             if (!readOnly) e.preventDefault();
           }}
@@ -2230,7 +2229,7 @@ function TextBlock({
           })()}
         </div>
       ) : (<>
-      {/* Peer "is editing" name chips removed at user request — peer
+      {/* Peer "is editing" name chips removed at user request, peer
           presence is now indicated only by the caret overlay in the
           textarea and by the avatar on the sidebar node row. */}
       {isFocused && !readOnly && (
@@ -2325,7 +2324,7 @@ function TextBlock({
         placeholder={readOnly ? "" : "Write here... (type @ to link a node)"}
         className="w-full bg-transparent border-0 border-none focus:ring-0 focus:outline-none outline-none resize-none overflow-hidden text-base text-foreground leading-7 px-0 py-1"
       />
-      {/* Self selection overlay removed — the user only wants to see
+      {/* Self selection overlay removed, the user only wants to see
           where OTHER people are typing, not a highlight of their own
           caret/selection. The native textarea selection (default browser
           color) still works for normal text-editing. */}
@@ -2426,7 +2425,7 @@ function TextBlock({
 interface PeerCaretOverlayProps {
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   peers: PresenceFieldPeer[];
-  /** Local text — only used as a re-render trigger when content changes. */
+  /** Local text, only used as a re-render trigger when content changes. */
   text: string;
 }
 
@@ -2450,7 +2449,7 @@ function PeerCaretOverlay({ textareaRef, peers, text }: PeerCaretOverlayProps) {
       ro = new ResizeObserver(tick);
       ro.observe(el);
     }
-    // Keep peer carets aligned when the textarea scrolls internally — rare
+    // Keep peer carets aligned when the textarea scrolls internally, rare
     // today (rows auto-grow up to 20) but possible for long blocks.
     el.addEventListener("scroll", tick, { passive: true });
     return () => {
@@ -2462,7 +2461,7 @@ function PeerCaretOverlay({ textareaRef, peers, text }: PeerCaretOverlayProps) {
   const ta = textareaRef.current;
   if (!ta || carets.length === 0) return null;
 
-  // Read live scroll offsets — the scroll listener above forces a re-render
+  // Read live scroll offsets, the scroll listener above forces a re-render
   // so these stay in sync as the user scrolls inside the textarea.
   const scrollTop = ta.scrollTop;
   const scrollLeft = ta.scrollLeft;
@@ -2476,7 +2475,7 @@ function PeerCaretOverlay({ textareaRef, peers, text }: PeerCaretOverlayProps) {
         const caret = p.field.caret!;
         const start = Math.min(caret.anchor, caret.head);
         const end = Math.max(caret.anchor, caret.head);
-        // Clamp to current text length — peer's awareness may be slightly
+        // Clamp to current text length, peer's awareness may be slightly
         // stale relative to our local Y.Text view.
         const safeEnd = Math.min(end, text.length);
         const safeStart = Math.min(start, text.length);
@@ -2497,7 +2496,7 @@ function PeerCaretOverlay({ textareaRef, peers, text }: PeerCaretOverlayProps) {
         }
         const headCoords = caret.head >= caret.anchor ? endCoords : startCoords;
         const items: React.ReactNode[] = [];
-        // Faint selection highlight — one rectangle per visual line so that
+        // Faint selection highlight, one rectangle per visual line so that
         // wrapped or multi-line selections are fully covered, not just the
         // first line.
         selectionRects.forEach((rect, idx) => {
@@ -2556,7 +2555,7 @@ interface SelfSelectionOverlayProps {
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   selection: { start: number; end: number } | null;
   color: string;
-  /** Local text — used as a re-render trigger when content changes. */
+  /** Local text, used as a re-render trigger when content changes. */
   text: string;
 }
 
@@ -2638,7 +2637,7 @@ interface MatchHighlightOverlayProps {
   textareaRef: React.RefObject<HTMLTextAreaElement | null>;
   matches: Array<{ start: number; end: number }>;
   current: { start: number; end: number } | null;
-  /** Local text — used as a re-render trigger when content changes. */
+  /** Local text, used as a re-render trigger when content changes. */
   text: string;
 }
 
@@ -3168,7 +3167,7 @@ function PortraitInput({
 }
 
 // =============================================================
-// Compass strip — scoped to the focused text block, optionally to a
+// Compass strip, scoped to the focused text block, optionally to a
 // selection within that block.
 // =============================================================
 
@@ -3284,7 +3283,7 @@ function CompassStrip({
       const { start, end, originalText } = proposal.selection;
       const cur = focusedBlock.text;
       // Only splice when the exact original range still holds. Avoid any
-      // substring fallback — repeated identical snippets would otherwise
+      // substring fallback, repeated identical snippets would otherwise
       // make us replace the wrong occurrence and corrupt unrelated text.
       if (end <= cur.length && cur.slice(start, end) === originalText) {
         newText =
@@ -3468,7 +3467,7 @@ function CompassMentionSuggestionsForEditor({
   // Local dismissal: keyed by `${target.id}:${matchText}` so dismissing
   // "Aragorn" in one place hides it everywhere in this node, but coming
   // back later (after editing) re-surfaces it because the match position
-  // resets — keeping the strip predictable rather than sticky-forever.
+  // resets, keeping the strip predictable rather than sticky-forever.
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const [hideAll, setHideAll] = useState(false);
   // Reset dismissals when switching nodes so each node starts fresh.

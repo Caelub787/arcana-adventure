@@ -9,7 +9,7 @@
  *
  * So the conversations live here instead, outside React, and the panel is a
  * view onto them. Asking something carries on whether the panel is open, shut,
- * or showing a different conversation — the answer goes where it was asked
+ * or showing a different conversation, the answer goes where it was asked
  * rather than wherever you happen to be.
  *
  * Kept per person and per campaign, in this browser only. They are notes to
@@ -77,7 +77,7 @@ export const ordered = (list: Chat[]): Chat[] => [...list].sort((a, b) => b.at -
  * Keep it to a sensible size.
  *
  * Trimming the oldest conversations and the oldest turns within them, and
- * never a conversation that is waiting on an answer — dropping that would
+ * never a conversation that is waiting on an answer, dropping that would
  * throw away a reply that is already on its way.
  */
 export function trimmed(chats: Chats): Chats {

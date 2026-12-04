@@ -172,7 +172,7 @@ export const CustomNodeWindow = memo(({ id, data, selected }: NodeProps) => {
   const canManageAccess = nodeAccess?.canManage ?? isEditor;
   const readOnly = !(canEdit || nodeAccess?.canEdit);
   // A realm *viewer* editing through a per-node grant cannot persist body via
-  // the realtime (Yjs) channel — the WS layer rejects all viewer writes since
+  // the realtime (Yjs) channel, the WS layer rejects all viewer writes since
   // the doc is realm-scoped. For those users we must flush content via REST
   // instead of relying on realtime persistence.
   const restBodyPersist = !canEdit && !!nodeAccess?.canEdit;
@@ -374,7 +374,7 @@ export const CustomNodeWindow = memo(({ id, data, selected }: NodeProps) => {
     if (compassProposal.scope === "selection") {
       const { start, end, originalText } = compassProposal.selection;
       // Only splice when the exact original range still holds. Avoid any
-      // substring fallback — repeated identical snippets would otherwise
+      // substring fallback, repeated identical snippets would otherwise
       // make us replace the wrong occurrence and corrupt unrelated text.
       if (
         end <= content.length &&
@@ -584,7 +584,7 @@ export const CustomNodeWindow = memo(({ id, data, selected }: NodeProps) => {
     if (initializedForId.current !== id) return;
     const timer = setTimeout(() => {
       if (yText && !restBodyPersist) {
-        // Realtime persists body — only flush title via REST.
+        // Realtime persists body, only flush title via REST.
         if (title !== lastSaved.current.title) {
           mutateFnRef.current({ nodeId: id, data: { title } });
           lastSaved.current = { ...lastSaved.current, title };
@@ -592,7 +592,7 @@ export const CustomNodeWindow = memo(({ id, data, selected }: NodeProps) => {
         return;
       }
       // No realtime (yText absent) OR a granted viewer whose realtime body
-      // writes are rejected — persist both title and content via REST.
+      // writes are rejected, persist both title and content via REST.
       if (title !== lastSaved.current.title || content !== lastSaved.current.content) {
         saveNode(title, content);
         lastSaved.current = { title, content };

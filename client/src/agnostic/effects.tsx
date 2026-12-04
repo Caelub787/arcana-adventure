@@ -1,11 +1,11 @@
-// Effects: what a sheet does to the sheets it's connected to — a wound's
+// Effects: what a sheet does to the sheets it's connected to, a wound's
 // −2 Athletics and −5 Speed on its bearer, a ring's +1 DC on its owner while
 // equipped, a trait's +1 Might on whoever has it. Each effect is a real change
 // to that value (the green / red number beside it).
 //
 // The job of this screen is to answer three questions at a glance: what is
 // being changed, by how much, and when. It used to ask them in one flat row
-// of boxes with a dropdown that listed every number on a character — well
+// of boxes with a dropdown that listed every number on a character, well
 // over a hundred on a C.A. sheet, in one alphabetical heap, so finding
 // "Might Saving Throw" meant scrolling past forty skills. Now the values are
 // sorted into the kinds a person actually thinks in (attributes, saving
@@ -64,7 +64,7 @@ export function groupOf(f: AgField, attrs: Set<string>): Group {
 /** Every value an effect can land on, sorted into kinds and ready to search. */
 export function targetItems(fields: AgField[], targetId: string | null): SelItem[] {
   // A skill names the attribute it hangs off, so the attributes are whatever
-  // the skills point at — no list of key names to go stale.
+  // the skills point at, no list of key names to go stale.
   const attrs = new Set(fields.map((f) => String(f.options?.skillOf ?? "")).filter(Boolean));
   const usable = fields.filter(
     (f) => (f.type === "number" || f.type === "formula") && f.options?.resultType !== "text" && !/_dice$/.test(f.key),
@@ -288,8 +288,8 @@ function EffectRow({ m, items, item, state, onSave, onRemove }: {
  * effect changes a number, a rule here changes how a roll is made. Mixing
  * them in one list was the quickest way to write it and the slowest to read.
  *
- * A rule names a kind of roll rather than one button — "any melee weapon",
- * "Athletics", "any saving throw" — so it applies to rolls that don't exist
+ * A rule names a kind of roll rather than one button, "any melee weapon",
+ * "Athletics", "any saving throw", so it applies to rolls that don't exist
  * yet, which is what a trait wants. Several rules stack and cancel: two
  * advantages and one disadvantage is still advantage.
  */
@@ -314,7 +314,7 @@ function RollRules({ rules, choices, who, onAdd, onSave, onRemove }: {
           <span className="text-[11px] text-stone-500">on</span>
           <div className="w-52">
             <PickField value={m.targetKey} items={items} display={ruleName(m.targetKey, choices)}
-              title="Which rolls?" hint="A kind of roll, not one button — so it covers rolls that don't exist yet."
+              title="Which rolls?" hint="A kind of roll, not one button, so it covers rolls that don't exist yet."
               onChange={(id) => id && onSave(m.id, { targetKey: id })} />
           </div>
           <input defaultValue={m.condition ?? ""} placeholder="always"

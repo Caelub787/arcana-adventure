@@ -1984,7 +1984,7 @@ export function CampaignNotesPanel({
 
     // GM secrets arrive as blocks of █ and are the GM's to change, not the
     // reader's. Refuse any edit that would alter one and put the textarea
-    // back — the value is controlled, so with no state change React would
+    // back, the value is controlled, so with no state change React would
     // otherwise leave the typed characters sitting in the DOM.
     if (!editKeepsGmSecrets(noteContent, newContent)) {
       const el = e.target;
@@ -1995,7 +1995,7 @@ export function CampaignNotesPanel({
         gmSecretToastShownRef.current = true;
         toast({
           title: "That part is GM-only",
-          description: "Hidden sections belong to the GM — you can edit everything around them.",
+          description: "Hidden sections belong to the GM, you can edit everything around them.",
         });
       }
       return;
@@ -3628,7 +3628,7 @@ export function CampaignNotesPanel({
                 secret, which is redacted on the way out and can't be edited. */}
             {isGm && currentNote && linkedEntityRef && (currentNote as any).visibility === "gm" && (
               <span className="text-[10px] text-amber-500/80" data-testid="text-sheet-note-visibility-hint">
-                Players with edit access on this sheet can still see it — use #…# to hide a line.
+                Players with edit access on this sheet can still see it, use #…# to hide a line.
               </span>
             )}
             {isGm && currentNote && (
@@ -4598,7 +4598,7 @@ export function CampaignNotesPanel({
                           <div>
                             <Label className="text-stone-400 text-xs uppercase tracking-wide">HP</Label>
                             <p className="text-red-400 mt-0.5">
-                              {entityData.hp} / {entityData.maxHp !== undefined ? entityData.maxHp : '—'}
+                              {entityData.hp} / {entityData.maxHp !== undefined ? entityData.maxHp : '?'}
                             </p>
                           </div>
                         )}
@@ -4606,7 +4606,7 @@ export function CampaignNotesPanel({
                           <div>
                             <Label className="text-stone-400 text-xs uppercase tracking-wide">Energy</Label>
                             <p className="text-blue-400 mt-0.5">
-                              {entityData.energy} / {entityData.maxEnergy !== undefined ? entityData.maxEnergy : '—'}
+                              {entityData.energy} / {entityData.maxEnergy !== undefined ? entityData.maxEnergy : '?'}
                             </p>
                           </div>
                         )}

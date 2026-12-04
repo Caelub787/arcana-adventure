@@ -1,5 +1,5 @@
 // Battlemap overlay for a note-backed token: its live portrait, name and the
-// bars the GM chose. Bars are the note's real values — click one (if you're
+// bars the GM chose. Bars are the note's real values, click one (if you're
 // allowed) to change it, and the sheet, tracker and every client update.
 import React from "react";
 import type { AgTokenBar, AgNote } from "@shared/agnostic/types";
@@ -53,7 +53,7 @@ export function AgTokenOverlay({ noteId, tokenSize, showName = true, showBars = 
 /**
  * What the person playing this sheet just typed in chat, over its head for a
  * few seconds. Whoever owns the sheet is who is speaking through it, so a
- * player's line appears over their own character wherever it stands — and over
+ * player's line appears over their own character wherever it stands, and over
  * each of their sheets, if they have more than one on the table.
  */
 function SpeechBubble({ note, tokenSize }: { note: AgNote; tokenSize: number }) {
@@ -62,7 +62,7 @@ function SpeechBubble({ note, tokenSize }: { note: AgNote; tokenSize: number }) 
   React.useEffect(() => onSpeech(() => bump((n) => n + 1)), []);
   // The GM's lines belong to the table, not to a token, even when the GM owns
   // the sheet: those go across the top of the screen instead (GmSpeech).
-  // Whoever is playing this sheet — not whoever can edit it. A player can be
+  // Whoever is playing this sheet, not whoever can edit it. A player can be
   // able to change several sheets; their line belongs over the one they are
   // actually being.
   const owner = playersOfNote(ag?.state.settings, note.id).find((id: string) => { const s = speechOf(id); return !!s && !s.gm; });
@@ -94,7 +94,7 @@ function SpeechBubble({ note, tokenSize }: { note: AgNote; tokenSize: number }) 
  * Every sheet's Size, by note, for the battlemap to size its tokens by.
  *
  * A Large character takes four squares and a Huge one nine, and the sheet is
- * where that is decided — so the map reads it rather than being told
+ * where that is decided, so the map reads it rather than being told
  * separately. Live, like everything else: change Size on a sheet and the
  * token changes under everyone at the table.
  *
@@ -106,7 +106,7 @@ export function useAgTokenSizes(): Map<string, string> {
   const fields = ag?.state.fields;
   // Keyed on the state's version, not on the Map. An update writes into the
   // same Map and makes a new state object around it, so the Map's identity
-  // never changes — depending on it meant the sizes were worked out once and
+  // never changes, depending on it meant the sizes were worked out once and
   // never again, and a Size changed on a sheet did nothing until a refresh.
   const version = ag?.state.version;
   return React.useMemo(() => {

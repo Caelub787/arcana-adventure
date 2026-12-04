@@ -239,7 +239,7 @@ export function CraftRecipesEditor({ itemId, templateId, systemSlug }: Props) {
   );
 }
 
-// Searchable item picker (V3) — mirrors the "add item to inventory" library
+// Searchable item picker (V3), mirrors the "add item to inventory" library
 // browser style (search box + scrollable card list) instead of a dropdown.
 function ItemSearchPicker({ value, systemItems, onChange, placeholder = 'Select item…', searchPlaceholder = 'Search items...' }: {
   value: string | null | undefined;
@@ -375,7 +375,7 @@ function KnowledgeSearchPicker({ value, systemSkills, onChange }: {
           >
             None
           </button>
-          {/* Allow free-typed Knowledge names — V3 may have no predefined Knowledge list yet. */}
+          {/* Allow free-typed Knowledge names, V3 may have no predefined Knowledge list yet. */}
           {search.trim() && !filtered.some(s => (s.name || '').toLowerCase() === search.trim().toLowerCase()) && (
             <button
               type="button"
@@ -779,7 +779,7 @@ function RecipeRow({
             <Input value={draft.description || ''} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="bg-stone-800 border-stone-700 h-8" />
           </div>
 
-          {/* Ingredients — hidden for repair recipes (cost lives on each item). */}
+          {/* Ingredients, hidden for repair recipes (cost lives on each item). */}
           {!draft.isRepairRecipe && (
           <div className="border border-stone-700 rounded p-2">
             <div className="flex items-center justify-between mb-2">
@@ -811,7 +811,7 @@ function RecipeRow({
           </div>
           )}
 
-          {/* Outcomes — roll-driven, hidden for V3 (auto-success, no roll) */}
+          {/* Outcomes, roll-driven, hidden for V3 (auto-success, no roll) */}
           {!isV3 && (
           <div className="border border-stone-700 rounded p-2">
             <div className="flex items-center justify-between mb-2">

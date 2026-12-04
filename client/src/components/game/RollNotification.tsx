@@ -216,7 +216,7 @@ function RollCard({ notification, onComplete }: { notification: RollNotification
     >
       {/* Stone and gilt, like the rest of the app. The kind of roll is a bar
           down the edge and a wash behind it rather than the whole card being
-          a bright gradient — which was the one thing on screen that looked
+          a bright gradient: which was the one thing on screen that looked
           like it came from somewhere else. */}
       <div className={`
         chrome-frame relative overflow-hidden rounded-xl shadow-2xl border
@@ -322,7 +322,7 @@ export function setTrackerPinnedCharacterNames(names: Iterable<string>) { tracke
  *
  * Matching the roll's character name only catches a roll made as that sheet.
  * Somebody playing a tracked character is watching their own card either
- * way, so the popup is noise whatever the roll happens to be labelled — it
+ * way, so the popup is noise whatever the roll happens to be labelled, it
  * is who rolled that decides it, not what they called it.
  */
 let trackerPinnedUsers = new Set<string>();

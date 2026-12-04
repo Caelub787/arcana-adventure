@@ -1146,7 +1146,7 @@ export const CA_CONTAINER_KIND_LABELS: Record<CAContainerKind, string> = {
 };
 export const CA_CONTAINER_KIND_DESCRIPTIONS: Record<CAContainerKind, string> = {
   backpack: "Raises the wearer's own carry weight limit by its capacity while equipped.",
-  storage_ring: "Its own separate weight limit — items move in and out of the character's own inventory.",
+  storage_ring: "Its own separate weight limit, items move in and out of the character's own inventory.",
 };
 
 // ---------------------------------------------------------------------------

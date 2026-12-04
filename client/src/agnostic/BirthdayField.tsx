@@ -10,7 +10,7 @@
  *
  * It degrades on purpose. A sheet sitting in somebody's library with no
  * campaign around it, or a campaign whose GM hasn't made a calendar, still
- * gets a plain text box — and a birthday somebody typed as prose years ago
+ * gets a plain text box, and a birthday somebody typed as prose years ago
  * ("late summer, nobody wrote it down") is left exactly as it is, because
  * that is still the answer to the question.
  */

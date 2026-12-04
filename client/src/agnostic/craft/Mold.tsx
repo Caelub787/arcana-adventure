@@ -1,6 +1,6 @@
 // Blacksmithing, the free way: you draw the mold and the shape you drew is the
 // weapon. Click to lay points down, pull a line into a curve, and the silhouette
-// fills in behind as you go — a long thin point, a heavy head out at the end, a
+// fills in behind as you go, a long thin point, a heavy head out at the end, a
 // curved belly, whatever you make of it. There is no list of weapons anywhere in
 // here: what the thing does comes off its shape (see moldTraits in shared), so
 // drawing a scythe gets you a scythe's reach and a scythe's slowness because
@@ -111,11 +111,11 @@ export function MoldForge({ characterId, s, set, start, playing, stationId, onMo
         onPoints={(points, sel) => set({ mold: points, sel })} />
       <TradeOffs traits={traits} resembles={resembles} />
       <div className="rounded-lg border border-stone-700 bg-stone-900/60 p-2 space-y-1.5">
-        <ChoiceRow label="Metal" empty="No materials — you need an ingot, wood or leather." testId="mold-materials">
+        <ChoiceRow label="Metal" empty="No materials: you need an ingot, wood or leather." testId="mold-materials">
           {materials.map((n) => (
             <ItemTile key={n.id} compact note={n} selected={matId === n.id} disabled={!playing} color={colorOf(state, n.id, "metal_color", "#9ca3af")}
               onClick={() => set({ mat: matId === n.id ? undefined : n.id })}
-              sub={`hard ${numOf(valueOn(state, n.id, "hardness"), 3)}${hasValue(state, n.id, "heat_min") ? ` · ${numOf(valueOn(state, n.id, "heat_min"))}–${numOf(valueOn(state, n.id, "heat_max"), 100)}°` : ""}`}
+              sub={`hard ${numOf(valueOn(state, n.id, "hardness"), 3)}${hasValue(state, n.id, "heat_min") ? ` · ${numOf(valueOn(state, n.id, "heat_min"))} to ${numOf(valueOn(state, n.id, "heat_max"), 100)}°` : ""}`}
               testId={`mold-mat-${n.name}`} />
           ))}
         </ChoiceRow>
@@ -146,7 +146,7 @@ export function MoldForge({ characterId, s, set, start, playing, stationId, onMo
             title="Roll d20 + Blacksmithing and cast it from this mold straight away" />
         </div>
         <Needs items={missing} />
-        <div className="text-[11px] text-stone-500">Work the metal to play it out at the anvil — how close you get to your own outline is how well it comes out. Quick Craft casts it on a roll instead.</div>
+        <div className="text-[11px] text-stone-500">Work the metal to play it out at the anvil, how close you get to your own outline is how well it comes out. Quick Craft casts it on a roll instead.</div>
       </>)}
     </div>
   );
@@ -155,7 +155,7 @@ export function MoldForge({ characterId, s, set, start, playing, stationId, onMo
 /**
  * The pen: click the empty canvas to lay a point down, drag a point to move it,
  * and with one picked, the slider bends the line running into it. The shape
- * fills in behind as you draw, which is the whole point — you are looking at
+ * fills in behind as you draw, which is the whole point, you are looking at
  * the weapon, not at a plan of one.
  */
 function MoldDesigner({ points, color, playing, sel, onPoints }: {
@@ -254,14 +254,14 @@ function MoldDesigner({ points, color, playing, sel, onPoints }: {
             <button type="button" onClick={() => onPoints([...START], null)}
               className="h-7 px-2 rounded-md border border-stone-700 text-stone-200 inline-flex items-center gap-1 ml-auto" data-testid="mold-reset"><Eraser className="h-3 w-3" /> Start over</button>
           </div>
-          <div className="text-[11px] text-stone-500">Tap the shape's edge to add a point there. Pick a point and the slider bends the line running into it — one way for a belly, the other for a hollow.</div>
+          <div className="text-[11px] text-stone-500">Tap the shape's edge to add a point there. Pick a point and the slider bends the line running into it, one way for a belly, the other for a hollow.</div>
         </div>
       )}
     </div>
   );
 }
 
-/** What the shape you drew is good and bad at — live, as you draw it. */
+/** What the shape you drew is good and bad at, live, as you draw it. */
 function TradeOffs({ traits, resembles }: { traits: ReturnType<typeof moldTraits>; resembles: string }) {
   const words = moldTraitWords(traits);
   const good = (w: string) => w.startsWith("+") || /reach/.test(w);
@@ -274,7 +274,7 @@ function TradeOffs({ traits, resembles }: { traits: ReturnType<typeof moldTraits
       <div className="flex flex-wrap items-center gap-1">
         {words.length ? words.map((w, i) => (
           <span key={i} className={`inline-flex items-center h-6 px-2 rounded-md border text-[11px] ${good(w) ? "border-emerald-800/60 bg-emerald-950/30 text-emerald-200/90" : "border-red-900/60 bg-red-950/30 text-red-200/90"}`}>{w}</span>
-        )) : <span className="text-[11px] text-stone-500">Nothing much either way yet — give it a shape.</span>}
+        )) : <span className="text-[11px] text-stone-500">Nothing much either way yet, give it a shape.</span>}
       </div>
       <div className="text-[11px] text-stone-400">{traits.notes.join(" · ")}</div>
     </div>

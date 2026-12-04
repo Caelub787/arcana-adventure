@@ -802,7 +802,7 @@ function RollForm({
               value={form.range ?? undefined}
               onChange={(v) => setForm((f) => ({ ...f, range: v }))}
               optional
-              placeholder="—"
+              placeholder=""
               data-testid={`input-${prefix}-range`}
             />
           </div>
@@ -1480,7 +1480,7 @@ export function RollEntriesEditor({ ownerType, ownerId, canEdit, onExecuteRoll, 
   // Filter rolls by visibility, then sort + group via the shared util.
   // Sort is now driven by `priority` (lower = higher up) with `sortOrder` as a
   // tiebreak inside the same priority bucket. Folders and isolated template
-  // groups are interleaved by their effective priority — see lib/rollSort.
+  // groups are interleaved by their effective priority, see lib/rollSort.
   const visibleRolls = canEdit ? (rolls as RollEntry[]) : (rolls as RollEntry[]).filter(roll => {
     if (!roll.isHidden) return true;
     if (roll.requiredSkillId) return true;

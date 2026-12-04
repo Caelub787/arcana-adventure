@@ -105,7 +105,7 @@ export function KeybindsPanel({ onClose, isGM }: { onClose: () => void; isGM: bo
     >
       <div className="p-3 space-y-3" data-testid="keybinds-panel">
         <p className="text-xs text-stone-400 leading-relaxed">
-          Saved to your account — the same shortcuts work in every campaign and update on your other devices straight away.
+          Saved to your account, the same shortcuts work in every campaign and update on your other devices straight away.
           Single keys don't fire while you're typing; combinations with Ctrl or Alt do.
         </p>
         <div className="flex items-center gap-2">

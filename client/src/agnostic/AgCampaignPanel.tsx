@@ -21,7 +21,7 @@ export function AgCampaignPanel({ onPlaceOnMap }: { onPlaceOnMap?: (noteId: stri
         <AgNotesBrowser opts={{ showTrackerPin: true, onPlaceOnMap, importSources: true, tools: true, tabs: ["characters", "items", "abilities", "beasts", "species"] }} />
       </div>
       {ag.realViewer.isGM && ag.state.members.some((m) => m.role !== "gm") && (
-        <div className="mx-2 shrink-0" title="See the whole table — sheets, tracker, tokens — as a player would"><MemberPicker value={ag.previewUserId ?? ""} onChange={(id) => ag.setPreviewUserId(id || null)} noneLabel="Viewing as GM" title="Preview the table as…" testId="ag-campaign-preview" /></div>
+        <div className="mx-2 shrink-0" title="See the whole table, sheets, tracker, tokens, as a player would"><MemberPicker value={ag.previewUserId ?? ""} onChange={(id) => ag.setPreviewUserId(id || null)} noneLabel="Viewing as GM" title="Preview the table as…" testId="ag-campaign-preview" /></div>
       )}
       <GuideButton className="mx-2 mt-2 shrink-0" />
       {ag.viewer.isGM && !play && (

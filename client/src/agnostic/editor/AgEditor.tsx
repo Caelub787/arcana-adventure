@@ -75,7 +75,7 @@ export function AgEditor({ docName, noteId, nested, inline, placeholder, locked 
   const parsed = parseDocName(docName);
   const gmSection = parsed?.kind === "region" && realViewer.isGM && state.regions.get(parsed.id)?.acl.view === "gm";
   const forced = useForcedPlayView();
-  // A note is a page to write on — there's no layout on it to lock away — so
+  // A note is a page to write on, there's no layout on it to lock away, so
   // Player view leaves it open. What you may change is still up to the
   // permissions on it: a sheet you can't edit comes back read-only anyway.
   const isNote = state.notes.get(noteId)?.type === "note";
@@ -83,7 +83,7 @@ export function AgEditor({ docName, noteId, nested, inline, placeholder, locked 
   if (!handle) return null;
   if (handle.revoked) return null; // no longer allowed: nothing to show
   // Only before it has ever arrived. Once it is here it stays on screen, even
-  // if the connection drops — see DocHandle.loaded.
+  // if the connection drops, see DocHandle.loaded.
   if (!handle.loaded) return <span className="inline-flex items-center gap-1 text-xs text-stone-500"><Loader2 className="h-3 w-3 animate-spin" />{inline ? "" : "Loading…"}</span>;
   // Blocks draw their tools once, for the editability they started with: switching
   // GM / Player view (or previewing a player) builds the editor afresh.
@@ -118,7 +118,7 @@ function BoundEditor({ doc, awareness, readOnly, locked: play, noteId, nested, i
       StarterKit.configure({ undoRedo: false, heading: { levels: [1, 2, 3] } }),
       Collaboration.configure({ document: doc, yUndoOptions: { undoManager } as any }),
       CollaborationCaret.configure({ provider: { awareness }, user }),
-      Placeholder.configure({ placeholder: placeholder ?? (inline ? "secret…" : nested ? "Write here…" : "Start writing — use + to add values, bars, buttons, sections…") }),
+      Placeholder.configure({ placeholder: placeholder ?? (inline ? "secret…" : nested ? "Write here…" : "Start writing: use + to add values, bars, buttons, sections…") }),
       TextStyle, Color, Highlight.configure({ multicolor: true }),
       TextAlign.configure({ types: ["heading", "paragraph"] }),
       TaskList, TaskItem.configure({ nested: true }),
@@ -166,13 +166,13 @@ export function EditorToolbar({ noteId, isGM }: { noteId: string; isGM: boolean 
   const run = (fn: (e: Editor) => void) => () => { if (editor) fn(editor); };
   return (
     <div className="flex items-center gap-0.5 overflow-x-auto no-scrollbar py-1" data-testid="ag-toolbar"
-      // Keep the page's cursor while pressing toolbar buttons — but only for the toolbar itself:
+      // Keep the page's cursor while pressing toolbar buttons, but only for the toolbar itself:
       // panels it opens (insert settings, pickers) are portalled and must take clicks / focus normally.
       onMouseDown={(e) => { if (e.currentTarget.contains(e.target as Node)) e.preventDefault(); }}>
       <InsertMenu editor={editor} noteId={noteId} isGM={isGM} disabled={disabled} />
       <span className="w-px h-5 bg-stone-700 mx-1 shrink-0" />
       {/* The last thing done on this page, not the last thing done in whichever
-          editor happens to hold the cursor — a section is its own editor. */}
+          editor happens to hold the cursor, a section is its own editor. */}
       <button type="button" disabled={disabled} className={btn(false)} title="Undo (Ctrl+Z)" onClick={() => undoLast()} data-testid="ag-undo"><Undo2 className="h-4 w-4" /></button>
       <button type="button" disabled={disabled} className={btn(false)} title="Redo (Ctrl+Shift+Z)" onClick={() => redoLast()} data-testid="ag-redo"><Redo2 className="h-4 w-4" /></button>
       <span className="w-px h-5 bg-stone-700 mx-1 shrink-0" />
@@ -268,11 +268,11 @@ function InsertMenu({ editor, noteId, isGM, disabled }: { editor: Editor | null;
     { label: "Resource bar", hint: "Current / max as a bar", icon: <Gauge className="h-4 w-4" />, run: () => configure("agFieldBlock", { ref: "", maxRef: "", display: "bar", label: "", showLabel: true, color: "#16a34a" }, "Resource bar") },
     { label: "Button / roll", hint: "Rolls dice, changes values, posts messages", icon: <Dices className="h-4 w-4" />, gm: true, run: () => configure("agButton", { actionId: "", label: "" }, "Button") },
     { label: "Effects", hint: "Changes this sheet makes to another's values (a wound's −2 Athletics)", icon: <Activity className="h-4 w-4" />, gm: true, run: () => insert({ type: "agEffects", attrs: { via: "", condition: "" } }) },
-    { label: "Rolls", hint: "Named rolls with dice, bonus and costs — as many as you like", icon: <Dices className="h-4 w-4" />, gm: true, run: () => insert({ type: "agRolls", attrs: { via: "", costs: [] } }) },
+    { label: "Rolls", hint: "Named rolls with dice, bonus and costs, as many as you like", icon: <Dices className="h-4 w-4" />, gm: true, run: () => insert({ type: "agRolls", attrs: { via: "", costs: [] } }) },
     { label: "Hidden section", icon: <EyeOff className="h-4 w-4" />, gm: true, run: () => makeRegion(false), hint: "Its own who-can-see / who-can-edit" },
     { label: "Secret words", icon: <Lock className="h-4 w-4" />, gm: true, run: () => makeRegion(true), hint: "Hidden words inside a sentence" },
     { label: "Tabs", hint: "Split the page into tabs (Overview, Skills, Inventory…)", icon: <PanelsTopLeft className="h-4 w-4" />, run: () => insert({ type: "agTabs", attrs: { tabsId: uid() }, content: ["Overview", "Details", "Notes"].map((title) => ({ type: "agTab", attrs: { title }, content: [{ type: "paragraph" }] })) }) },
-    { label: "Folding section", hint: "A block that folds away — bookkeeping you don't want in the way", icon: <ChevronRight className="h-4 w-4" />, run: () => insert({ type: "agFold", attrs: { foldId: uid(), title: "Section", open: true }, content: [{ type: "paragraph" }] }) },
+    { label: "Folding section", hint: "A block that folds away, bookkeeping you don't want in the way", icon: <ChevronRight className="h-4 w-4" />, run: () => insert({ type: "agFold", attrs: { foldId: uid(), title: "Section", open: true }, content: [{ type: "paragraph" }] }) },
     { label: "Book pages", hint: "Pages you turn between, two side by side when there's room", icon: <BookOpen className="h-4 w-4" />, run: () => insert({ type: "agPages", attrs: { pagesId: uid(), mode: "book" }, content: [{ type: "agPage", attrs: { title: "" }, content: [{ type: "paragraph" }] }, { type: "agPage", attrs: { title: "" }, content: [{ type: "paragraph" }] }] }) },
     { label: "2 columns", hint: "Side by side", icon: <Columns2 className="h-4 w-4" />, run: () => insert({ type: "agColumns", content: [col(), col()] }) },
     { label: "3 columns", hint: "Side by side", icon: <Columns3 className="h-4 w-4" />, run: () => insert({ type: "agColumns", content: [col(), col(), col()] }) },
@@ -286,14 +286,14 @@ function InsertMenu({ editor, noteId, isGM, disabled }: { editor: Editor | null;
     { label: "Link to a sheet", hint: "A chip that opens another sheet", icon: <FileText className="h-4 w-4" />, run: () => { setOpen(false); setPicker("note"); } },
     { label: "Component", hint: "One of your reusable designs", icon: <Puzzle className="h-4 w-4" />, run: () => configure("agComponent", { componentId: "", bindings: {} }, "Component") },
     { label: "Icon", hint: "A small picture in the text (heart, sword, coins…)", icon: <Sparkles className="h-4 w-4" />, run: () => insert({ type: "agIcon", attrs: { name: "Star", color: "#d4a24c", size: 16 } }) },
-    { label: "Crafting", hint: "Blacksmithing, Alchemy and Rune Making — on a character", icon: <Hammer className="h-4 w-4" />, gm: true, run: () => insert({ type: "agCraftStation", attrs: { kinds: [] } }) },
-    { label: "Shapeshifting", hint: "One creature, several sheets: tick it on, number the creature, and every character or beast with that number is a shape it can take — with a Shift button that carries health, token and turn across", icon: <Shuffle className="h-4 w-4" />, gm: true, run: () => insert({ type: "agShift" }) },
-    { label: "Skills", hint: "Every skill on this sheet — name, what it's for, its bonus and a Roll button — with a button to add more", icon: <Zap className="h-4 w-4" />, gm: true, run: () => insert({ type: "agSkills" }) },
+    { label: "Crafting", hint: "Blacksmithing, Alchemy and Rune Making, on a character", icon: <Hammer className="h-4 w-4" />, gm: true, run: () => insert({ type: "agCraftStation", attrs: { kinds: [] } }) },
+    { label: "Shapeshifting", hint: "One creature, several sheets: tick it on, number the creature, and every character or beast with that number is a shape it can take, with a Shift button that carries health, token and turn across", icon: <Shuffle className="h-4 w-4" />, gm: true, run: () => insert({ type: "agShift" }) },
+    { label: "Skills", hint: "Every skill on this sheet, name, what it's for, its bonus and a Roll button, with a button to add more", icon: <Zap className="h-4 w-4" />, gm: true, run: () => insert({ type: "agSkills" }) },
     { label: "Fate", hint: "The table's three fate slots: the GM lights one as things go wrong, and everyone sees how close it is", icon: <Flame className="h-4 w-4" />, gm: true, run: () => insert({ type: "agFate" }) },
-    { label: "Tokens", hint: "A row per player with the three token slots they hold — the GM hands them out, the player spends them", icon: <Coins className="h-4 w-4" />, gm: true, run: () => insert({ type: "agTokens" }) },
-    { label: "Crafting station", hint: "Make this item a crafting station (any forge, pot or pen): pick its craft, bonus and which recipes it makes — its craft opens right here for whoever holds it", icon: <Hammer className="h-4 w-4" />, gm: true, run: () => insert({ type: "agCraftBench" }) },
+    { label: "Tokens", hint: "A row per player with the three token slots they hold, the GM hands them out, the player spends them", icon: <Coins className="h-4 w-4" />, gm: true, run: () => insert({ type: "agTokens" }) },
+    { label: "Crafting station", hint: "Make this item a crafting station (any forge, pot or pen): pick its craft, bonus and which recipes it makes, its craft opens right here for whoever holds it", icon: <Hammer className="h-4 w-4" />, gm: true, run: () => insert({ type: "agCraftBench" }) },
     { label: "Recipe setup", hint: "Make this sheet a blueprint, alchemy recipe or rune recipe", icon: <FlaskConical className="h-4 w-4" />, gm: true, run: () => insert({ type: "agCraftDef" }) },
-    { label: "Tooltip (?)", hint: "A ? that explains something on hover — e.g. after a title", icon: <HelpCircle className="h-4 w-4" />, run: () => insert({ type: "agTip", attrs: { text: "", size: 14 } }) },
+    { label: "Tooltip (?)", hint: "A ? that explains something on hover, e.g. after a title", icon: <HelpCircle className="h-4 w-4" />, run: () => insert({ type: "agTip", attrs: { text: "", size: 14 } }) },
     { label: "Divider", hint: "A horizontal line", icon: <Minus className="h-4 w-4" />, run: () => { editor?.chain().focus().setHorizontalRule().run(); setOpen(false); } },
   ];
   return (
@@ -403,7 +403,7 @@ function InsertConfigDialog({ noteId, config, onCancel, onInsert }: { noteId: st
               {row("Component", <ComponentPicker value={a.componentId} onChange={(componentId) => update({ componentId, bindings: {} })} />)}
               {(comp?.params ?? []).map((p) => <React.Fragment key={p}>{row(`$${p}`, <RefPicker noteId={noteId} value={a.bindings?.[p]} placeholder={`(this sheet's ${p})`} onChange={(ref) => update({ bindings: { ...(a.bindings ?? {}), [p]: ref } })} />)}</React.Fragment>)}
               {comp && comp.params.length > 0 && <div className="text-[10px] text-stone-500">Leave a parameter empty to use this sheet's value with the same name.</div>}
-              {!state.components.size && <div className="text-xs text-stone-500">Make components first — the Components button at the top of Sheets.</div>}
+              {!state.components.size && <div className="text-xs text-stone-500">Make components first: the Components button at the top of Sheets.</div>}
             </>
           )}
           {preview && (
@@ -414,7 +414,7 @@ function InsertConfigDialog({ noteId, config, onCancel, onInsert }: { noteId: st
           )}
           {lookKind && (
             <details className="rounded border border-stone-800 px-2 py-1" data-testid="ag-insert-look">
-              <summary className="text-xs text-stone-300 cursor-pointer select-none py-1">Look & size — colours, text, style (change any time with ⚙ or by dragging its edges)</summary>
+              <summary className="text-xs text-stone-300 cursor-pointer select-none py-1">Look & size: colours, text, style (change any time with ⚙ or by dragging its edges)</summary>
               <LookEditor look={look} onChange={(l) => update({ look: l, ...(isField ? { color: "" } : {}) })} kind={lookKind} />
             </details>
           )}

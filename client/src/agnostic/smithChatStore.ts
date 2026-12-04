@@ -3,8 +3,7 @@
  * smith.
  *
  * Outside React on purpose. A request started in the panel has to finish
- * whether the panel is open, shut, or showing a different conversation —
- * otherwise "ask, switch away, come back" loses the answer, and that is half
+ * whether the panel is open, shut, or showing a different conversation, * otherwise "ask, switch away, come back" loses the answer, and that is half
  * of what having several conversations is for.
  *
  * The pure rules about conversations are next door in ./smithChats; this is
@@ -97,7 +96,7 @@ export async function say(key: string, chatId: string, campaignId: string, messa
       source: body.source, fellBack: body.fellBack, cutShort: body.cutShort === true ? true : undefined,
     };
   } catch (e: any) {
-    turn = { role: "assistant", text: `— ${e?.message || "that didn't work"} —` };
+    turn = { role: "assistant", text: e?.message || "that didn't work" };
   }
   change(key, (c) => withChat(withTurn(c, chatId, turn), chatId, (x) => ({ ...x, busy: false })));
 }

@@ -1,4 +1,4 @@
-// A searchable Soundscape sound chooser — used for "sound on roll" and
+// A searchable Soundscape sound chooser, used for "sound on roll" and
 // "sound on use". A button that opens a searchable list, not a dropdown.
 import { useEffect, useMemo, useState } from "react";
 import { Music, Play, Square, X, Zap } from "lucide-react";
@@ -47,7 +47,7 @@ export function SoundPicker({ value, onChange, testId = "sound-picker" }: Props)
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search — sword, fireball, door…"
+            placeholder="Search: sword, fireball, door…"
             className="w-full h-8 px-2 mb-2 rounded bg-stone-800 border border-stone-700 focus:border-amber-500/70 outline-none text-sm text-stone-200"
             data-testid={`input-${testId}-search`}
           />

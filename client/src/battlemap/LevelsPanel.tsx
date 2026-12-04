@@ -61,7 +61,7 @@ export function LevelsPanel({ levels, viewLevelId, followSelection, tokenCounts,
       <div className="p-3 space-y-3 text-stone-200 text-sm" data-testid="battlemap-levels-panel">
         <p className="text-xs text-stone-400 leading-relaxed">
           Stack floors on this scene. A token's <b>elevation</b> decides which level it stands on; each player sees the level
-          their token is on — its map, walls, lights and the tokens there. Walls, doors, lights and pins you draw go on the level you're viewing.
+          their token is on, its map, walls, lights and the tokens there. Walls, doors, lights and pins you draw go on the level you're viewing.
         </p>
         <label className="flex items-center justify-between gap-2 rounded-md border border-stone-700 bg-stone-900/60 px-2.5 py-2 text-xs">
           <span className="flex items-center gap-1.5"><Crosshair className="h-3.5 w-3.5 text-cyan-400" /> Follow the selected token's level</span>
@@ -153,14 +153,14 @@ export function LevelsPanel({ levels, viewLevelId, followSelection, tokenCounts,
 }
 
 /**
- * ▲ 10 ft ▼ — shown above a held token for anyone who controls it.
+ * ▲ 10 ft ▼, shown above a held token for anyone who controls it.
  *
  * It keeps its own idea of the number rather than reading the one that comes
  * back from the server. Pressing ▲ twice quickly used to count as one step:
  * the second press was worked out from a prop that hadn't caught up yet, so
  * it asked for the same height again, and when the first answer arrived the
  * number appeared to jump back. The outside value is taken again only once
- * it agrees with what was last asked for — or when nothing has been asked.
+ * it agrees with what was last asked for, or when nothing has been asked.
  */
 export function ElevationStepper({ elevation, step, onChange, testId }: { elevation: number; step: number; onChange: (e: number) => void; testId?: string }) {
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();

@@ -24,15 +24,15 @@ import {
   CA_CRAFTING_FOLDER, CA_DEF_TEMPLATE_NAMES, CA_CRAFT_ITEM_TEMPLATE_NAMES, CA_STATION_TEMPLATES,
 } from "./caFolders";
 
-export const CA_CRAFT_FOLDER = "Cultivator's Adventure — Crafting";
+export const CA_CRAFT_FOLDER = "Cultivator's Adventure: Crafting";
 const GILT = "#d4a24c";
 
 
 
 const DEF_HELP = {
   forge: "A blueprint: the parts a weapon is forged from, each part's shape, and what it makes. Players pick it at the forge, choose a material for each part, then hammer each part to shape (or Quick Craft the lot).",
-  alchemy: "A recipe: its ingredients, its steps in order, and what it makes. Players follow it at the cauldron, scored step by step; the better they follow it, the more potent the result. Share it with players who know it — others can discover it by experimenting.",
-  rune: "A rune recipe: its sigil, the ingredients and tools it needs, and what it does to the item it's set into (by how well it was traced). Build the sigil with the pen, line, arc, ring, polygon and star tools — snap to the grid so strokes meet, turn the mirror on for a symmetrical rune, and press Fit to centre it and fill the box.",
+  alchemy: "A recipe: its ingredients, its steps in order, and what it makes. Players follow it at the cauldron, scored step by step; the better they follow it, the more potent the result. Share it with players who know it, others can discover it by experimenting.",
+  rune: "A rune recipe: its sigil, the ingredients and tools it needs, and what it does to the item it's set into (by how well it was traced). Build the sigil with the pen, line, arc, ring, polygon and star tools, snap to the grid so strokes meet, turn the mirror on for a symmetrical rune, and press Fit to centre it and fill the box.",
 };
 
 /** A definition template's page: what it is, its setup, the GM's notes. */
@@ -159,11 +159,11 @@ export const STARTER_BREW_EFFECTS: Record<string, CraftTierEffect[]> = {
 
 // ---- Weapons by damage die: Dagger d6, Short Sword d8, Longsword d10, Warhammer d12, Bow d8, Longbow d10, Warbow d12.
 export const NEW_BLUEPRINTS: Array<{ name: string; description: string; damageDie: number; parts: ForgeConfig["parts"] }> = [
-  { name: "Short Sword", description: "A short straight blade — longer than a dagger, quicker than a longsword.", damageDie: 8,
+  { name: "Short Sword", description: "A short straight blade, longer than a dagger, quicker than a longsword.", damageDie: 8,
     parts: [{ key: "blade", label: "Blade", role: "blade", shape: "short_sword" }, { key: "handle", label: "Handle", role: "handle", shape: "grip" }, { key: "guard", label: "Guard", role: "extra", shape: "guard", optional: true }] },
-  { name: "Longbow", description: "A tall bow — a long, springy stave and a grip.", damageDie: 10,
+  { name: "Longbow", description: "A tall bow: a long, springy stave and a grip.", damageDie: 10,
     parts: [{ key: "stave", label: "Stave", role: "blade", shape: "long_stave" }, { key: "grip", label: "Grip", role: "handle", shape: "grip", optional: true }] },
-  { name: "Warbow", description: "A heavy war bow — a thick stave that takes real strength to draw.", damageDie: 12,
+  { name: "Warbow", description: "A heavy war bow, a thick stave that takes real strength to draw.", damageDie: 12,
     parts: [{ key: "stave", label: "Stave", role: "blade", shape: "war_stave" }, { key: "grip", label: "Grip", role: "handle", shape: "grip", optional: true }] },
 ];
 /** The old starter dice, to change only blueprints the GM hasn't (Dagger d4 → d6, Longsword d8 → d10, Warhammer d10 → d12). */

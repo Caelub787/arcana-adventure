@@ -8,8 +8,8 @@ import { createPortal } from "react-dom";
 export type MenuItem = { icon: React.ReactNode; label: string; run: () => void; danger?: boolean; testId: string } | "sep";
 
 /**
- * A menu where you pressed. Right-click anything in the list — a sheet, a
- * folder, the space below them — and what you can do with it is here, the same
+ * A menu where you pressed. Right-click anything in the list, a sheet, a
+ * folder, the space below them, and what you can do with it is here, the same
  * things the ⋯ buttons open.
  */
 export function MenuAt({ at, title, items, keep = [], testId = "ag-menu", onClose }: {

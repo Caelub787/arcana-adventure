@@ -33,7 +33,7 @@ function renderTree(
       // Stable id so react-resizable-panels can identify this group across
       // re-renders when the tree object is rebuilt. Without an id, RRP
       // treats every render as a brand-new group and replays its initial
-      // layout pass — which fights with sibling updates and visibly jumps
+      // layout pass, which fights with sibling updates and visibly jumps
       // when 3+ panes are open.
       id={tree.id}
       direction={tree.direction === "h" ? "horizontal" : "vertical"}

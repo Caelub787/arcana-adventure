@@ -30,7 +30,7 @@ const FILES = [
  */
 function findInitialDataDepArrays(source: string): { line: number; deps: string }[] {
   const results: { line: number; deps: string }[] = [];
-  // Dependency arrays appear as `}, [ ... ]);` — match arrays mentioning initialData.
+  // Dependency arrays appear as `}, [ ... ]);`, match arrays mentioning initialData.
   const re = /\},\s*\[([^\]]*initialData[^\]]*)\]\s*\)/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(source)) !== null) {

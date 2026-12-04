@@ -1,4 +1,4 @@
-// "Look": how any insert is drawn — size, colours, text, label, style.
+// "Look": how any insert is drawn, size, colours, text, label, style.
 // LookEditor is the one panel every insert uses (sheet blocks, inline values,
 // buttons, canvas / tracker / component items, token bars); BlockFrame gives
 // sheet blocks their width / alignment / background and drag-to-resize handles.

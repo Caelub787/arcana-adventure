@@ -1,4 +1,4 @@
-// A sheet's picture, big: a floating panel to look at it closely — zoom with the
+// A sheet's picture, big: a floating panel to look at it closely, zoom with the
 // buttons, the wheel, a pinch or a double tap, and drag to move about.
 import React, { useRef, useState } from "react";
 import { ZoomIn, ZoomOut, Maximize } from "lucide-react";

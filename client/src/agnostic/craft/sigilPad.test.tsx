@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The pad a GM builds a sigil on. What it draws is saved into the recipe's
- * setup, which goes to the server and comes back — so if the prop were the only
+ * setup, which goes to the server and comes back, so if the prop were the only
  * truth, every stroke drawn before the last one had landed would be thrown away.
  * A GM laying down a ring, a star and three lines in a few seconds would end up
  * with one of them, which is exactly what happened.

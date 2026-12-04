@@ -426,7 +426,7 @@ export function SpellbookPanel({
             <div className="grid grid-cols-2 gap-x-4 gap-y-2 flex-1 content-start">
               <div>
                 <span className="text-xs text-stone-400 block">Type</span>
-                <p className="text-stone-200 capitalize">{item.itemType || "—"}</p>
+                <p className="text-stone-200 capitalize">{item.itemType || "None"}</p>
               </div>
               {item.rarity && (
                 <div>
@@ -446,11 +446,11 @@ export function SpellbookPanel({
               </div>
               <div>
                 <span className="text-xs text-stone-400 block">Weight</span>
-                <p className="text-stone-200">{item.itemWeight != null ? `${item.itemWeight} lbs` : "—"}</p>
+                <p className="text-stone-200">{item.itemWeight != null ? `${item.itemWeight} lbs` : "None"}</p>
               </div>
               <div>
                 <span className="text-xs text-stone-400 block">Price</span>
-                <p className="text-stone-200">{item.price != null && item.price !== 0 ? `${item.price} ${item.currency || "copper"}` : "—"}</p>
+                <p className="text-stone-200">{item.price != null && item.price !== 0 ? `${item.price} ${item.currency || "copper"}` : "None"}</p>
               </div>
               <div>
                 <span className="text-xs text-stone-400 block">Spell Capacity</span>

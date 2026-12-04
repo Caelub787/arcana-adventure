@@ -350,7 +350,7 @@ export const SWAMPY_GM_RESPONSE = [
   { key: "possible",  name: "Possible?",       description: "Whether it can be done at all." },
   { key: "effect",    name: "Effect & Limits", description: "The actual effect, and its real limits." },
   { key: "roll",      name: "Roll / Resistance", description: "Whether a roll or resistance is needed." },
-  { key: "cost",      name: "Cost",            description: "Usually Strain — perhaps time, materials, a bargain, attention, or a sacrifice." },
+  { key: "cost",      name: "Cost",            description: "Usually Strain: perhaps time, materials, a bargain, attention, or a sacrifice." },
   { key: "condition", name: "Condition Effect", description: "What the Warren's condition does to it." },
   { key: "risk",      name: "Main Risk",       description: "The main risk on failure or Success with Fear." },
 ] as const;

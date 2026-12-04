@@ -6,7 +6,7 @@
  * mixer gets opened once an evening.
  *
  * The time of day sits on the left, because during a session that is the
- * number that actually moves — combat creeps it six seconds at a time, and a
+ * number that actually moves, combat creeps it six seconds at a time, and a
  * GM says "you travel until dusk" far more often than they change the date.
  * Hover it (or tap on a phone) and the controls come out: a quick hour or
  * day either way, the amounts a GM actually says out loud, and a box for

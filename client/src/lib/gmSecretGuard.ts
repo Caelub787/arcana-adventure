@@ -1,4 +1,4 @@
-// GM secrets (`#...#`) never reach a non-GM as real text — the server swaps
+// GM secrets (`#...#`) never reach a non-GM as real text, the server swaps
 // each one for a run of block characters before the note leaves it, and
 // refuses to let a non-GM's save change, remove, or reorder them.
 //
@@ -7,7 +7,7 @@
 // on the next save that their edit snapped back. Blocking the keystroke is
 // both clearer and cheaper than explaining the merge after the fact.
 //
-// The server remains the authority — this only stops the edit from being made
+// The server remains the authority, this only stops the edit from being made
 // in the first place.
 
 export const REDACTION_CHAR = "█";
@@ -21,8 +21,8 @@ export function hasRedactedGmSecrets(text: string): boolean {
 
 /**
  * A fingerprint of every redaction run in order, by length. Two texts share a
- * signature exactly when their GM secrets are untouched — same number of runs,
- * same sizes, same order — no matter how much changed around them.
+ * signature exactly when their GM secrets are untouched, same number of runs,
+ * same sizes, same order, no matter how much changed around them.
  */
 export function redactionSignature(text: string): string {
   return (text.match(REDACTION_RUN_RE) ?? []).map((run) => run.length).join(",");

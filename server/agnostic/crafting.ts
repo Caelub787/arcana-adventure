@@ -230,7 +230,7 @@ function needStation(store: ScopeStore, inv: AgNote[], kind: CraftKind, stationI
 /** Not every station makes everything: its "station_recipes" (if set) lists what it can. */
 const canMakeAt = (store: ScopeStore, station: AgNote | undefined, defId: string) => !station || stationAllows(valueOf(store, station.id, "station_recipes"), defId);
 function needMakeAt(store: ScopeStore, station: AgNote | undefined, defId: string, name: string) {
-  if (!canMakeAt(store, station, defId)) fail(`${name} can't be made at ${station!.name} — it takes a different station`);
+  if (!canMakeAt(store, station, defId)) fail(`${name} can't be made at ${station!.name}, it takes a different station`);
 }
 
 // --------------------------------------------------------------------------- knowledge (scrolls)
@@ -240,7 +240,7 @@ function needMakeAt(store: ScopeStore, station: AgNote | undefined, defId: strin
 type Def<K extends CraftKind> = { defId: string; name: string; config: Extract<ForgeConfig | AlchemyConfig | RuneConfig, { kind: K }> };
 function knownDef<K extends CraftKind>(store: ScopeStore, inv: AgNote[], id: string, kind: K, what: string): Def<K> {
   const scroll = inv.find((n) => n.id === id || String(valueOf(store, n.id, "teaches") ?? "") === id);
-  if (!scroll) fail(`${what} isn't known — it takes a scroll that teaches it`);
+  if (!scroll) fail(`${what} isn't known: it takes a scroll that teaches it`);
   const defId = String(valueOf(store, scroll!.id, "teaches") ?? "") || scroll!.id;
   const def = store.notes.get(defId);
   const config = (def && parseCraftConfig(valueOf(store, def.id, "craft"))) || parseCraftConfig(valueOf(store, scroll!.id, "craft"));
@@ -431,7 +431,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
       return store.run(async (cs) => {
         const s: AgSnapshot = {
           note: {
-            type: "craft", isTemplate: false, templateMeta: null, templateId: null, templateVersion: null, name: `${CRAFT_KIND_LABEL[kind]} — ${character.name}`,
+            type: "craft", isTemplate: false, templateMeta: null, templateId: null, templateVersion: null, name: `${CRAFT_KIND_LABEL[kind]}, ${character.name}`,
             portrait: null, ownerIds: [...character.ownerIds], userIds: [...(character.userIds ?? [])], acl: { view: "owners", edit: "owners" }, bodyAcl: { view: "inherit", edit: "inherit" },
             tokenBars: null, folder: CRAFT_FOLDER, sortOrder: 0,
           },
@@ -441,7 +441,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
             { id: "f_station", noteId: "SELF", key: "station_id", label: "Station", type: "text", value: stationId, formula: null, options: {}, acl: { view: "inherit", edit: "inherit" }, sortOrder: 2, templateFieldId: null },
           ],
           regions: [], actions: [], modifiers: [],
-          docs: { note: buildDocState([p(i(`${character.name}'s ${CRAFT_KIND_LABEL[kind].toLowerCase()} — open their crafting station's sheet to watch.`))]) },
+          docs: { note: buildDocState([p(i(`${character.name}'s ${CRAFT_KIND_LABEL[kind].toLowerCase()}, open their crafting station's sheet to watch.`))]) },
         };
         const n = await snap.createFromSnapshot(store, s, {}, cs);
         await store.putLink({ id: randomUUID(), fromNoteId: n.id, toNoteId: character.id, label: "crafter", reverseLabel: "crafting", acl: { view: "inherit", edit: "inherit" }, createdAt: Date.now() }, cs);
@@ -487,7 +487,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
         await setPortrait(ctx, item.id, body.portrait, cs);
         await signItem(store, item.id, character, cs);
         const name = store.notes.get(item.id)!.name;
-        await announce(ctx, `⚒ ${character.name} forged ${name} — shape ${st.quality}%, ${st.durability}% durability.`);
+        await announce(ctx, `⚒ ${character.name} forged ${name}, shape ${st.quality}%, ${st.durability}% durability.`);
         return { tier: st.tier, tierLabel: TIER_LABEL[st.tier], noteId: item.id, name, message: `${name}: shape ${st.quality}%, durability ${st.durability}%${part.role === "blade" ? `, damage ${st.damageBonus >= 0 ? "+" : ""}${st.damageBonus}` : part.role === "handle" ? `, accuracy ${st.accuracy >= 0 ? "+" : ""}${st.accuracy}` : ""}.` } satisfies CraftResult;
       });
     }
@@ -543,7 +543,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
         await setPortrait(ctx, item.id, body.portrait, cs);
         await signItem(store, item.id, character, cs);
         await announce(ctx, `⚒ ${character.name} ${quick ? "quick-forged" : "assembled"} ${name}${quick ? ` (${TIER_LABEL[tier]})` : ""}.`);
-        return { tier, tierLabel: TIER_LABEL[tier], noteId: item.id, name, roll: quick?.roll, message: failed ? `${name} is done — but it's a failure: it does nothing.` : `${name}: durability ${w.durability}%, damage d${config.damageDie} ${vals.damage_bonus as number >= 0 ? "+" : ""}${vals.damage_bonus}, accuracy ${w.accuracy >= 0 ? "+" : ""}${w.accuracy}, worth ${w.value} (sells for ${sellValue(w.value, w.durability)}).` } satisfies CraftResult;
+        return { tier, tierLabel: TIER_LABEL[tier], noteId: item.id, name, roll: quick?.roll, message: failed ? `${name} is done, but it's a failure: it does nothing.` : `${name}: durability ${w.durability}%, damage d${config.damageDie} ${vals.damage_bonus as number >= 0 ? "+" : ""}${vals.damage_bonus}, accuracy ${w.accuracy >= 0 ? "+" : ""}${w.accuracy}, worth ${w.value} (sells for ${sellValue(w.value, w.durability)}).` } satisfies CraftResult;
       });
     }
 
@@ -555,7 +555,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
       const character = crafter(ctx, body.characterId);
       const inv = inventoryOf(store, character.id, (await inventoryList(store, character)).reverse);
       const station = needStation(store, inv, "forge", body.stationId);
-      const mold = parseMold(body.mold) ?? fail("Draw a mold first — three points at least");
+      const mold = parseMold(body.mold) ?? fail("Draw a mold first, three points at least");
       const material = inInventory(inv, body.materialId, "That material");
       if (valueOf(store, material.id, "station_for") !== undefined) fail("The forge itself can't be melted down");
       if (qtyOf(store, material.id) < 1) fail(`No ${material.name} left`);
@@ -591,8 +591,8 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
         return {
           tier, tierLabel: TIER_LABEL[tier], noteId: item.id, name, roll: quick?.roll,
           message: w.failed
-            ? `${name} came out of the mold a ruin — it does nothing.`
-            : `${name}: d${w.die} ${w.damageBonus >= 0 ? "+" : ""}${w.damageBonus} damage, accuracy ${w.accuracy >= 0 ? "+" : ""}${w.accuracy}, durability ${w.durability}%, worth ${w.value}${words.length ? ` — ${words.join(", ")}` : ""}.`,
+            ? `${name} came out of the mold a ruin, it does nothing.`
+            : `${name}: d${w.die} ${w.damageBonus >= 0 ? "+" : ""}${w.damageBonus} damage, accuracy ${w.accuracy >= 0 ? "+" : ""}${w.accuracy}, durability ${w.durability}%, worth ${w.value}${words.length ? `: ${words.join(", ")}` : ""}.`,
         } satisfies CraftResult;
       });
     }
@@ -612,7 +612,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
         for (const u of use) if (u.consumed) await consume(store, u.item, u.qty, cs);
         const { note: out, does } = await brewOutput(ctx, character, recipe, config, tier, cs);
         await announce(ctx, `⚗ ${character.name} brewed ${out.name} (${TIER_LABEL[tier]}).`);
-        return { tier, tierLabel: TIER_LABEL[tier], noteId: out.id, name: out.name, roll: quick?.roll, message: tier === "fail" ? `${out.name} — the brew failed: it has no effect.` : `${out.name} (${TIER_LABEL[tier]})${does ? `: ${does}` : ""}.` } satisfies CraftResult;
+        return { tier, tierLabel: TIER_LABEL[tier], noteId: out.id, name: out.name, roll: quick?.roll, message: tier === "fail" ? `${out.name}, the brew failed: it has no effect.` : `${out.name} (${TIER_LABEL[tier]})${does ? `: ${does}` : ""}.` } satisfies CraftResult;
       });
     }
     case "craft.experiment": {
@@ -638,7 +638,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
           const knew = inv.some((n) => String(valueOf(store, n.id, "teaches") ?? "") === found.note.id);
           if (!knew) await makeScroll(ctx, found.note, cs, character);
           await announce(ctx, `⚗ ${character.name} discovered ${found.note.name} by experimenting!`);
-          return { tier, tierLabel: TIER_LABEL[tier], noteId: out.id, name: out.name, message: `You discovered ${found.note.name}! ${out.name} (${TIER_LABEL[tier]})${does ? `: ${does}` : ""}${knew ? "" : " — its recipe scroll is in your inventory"}.` } satisfies CraftResult;
+          return { tier, tierLabel: TIER_LABEL[tier], noteId: out.id, name: out.name, message: `You discovered ${found.note.name}! ${out.name} (${TIER_LABEL[tier]})${does ? `: ${does}` : ""}${knew ? "" : ": its recipe scroll is in your inventory"}.` } satisfies CraftResult;
         }
         // Something new: the GM decides what (if anything) it makes.
         const tried = [
@@ -647,7 +647,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
         ].join("\n");
         const s: AgSnapshot = {
           note: {
-            type: "experiment", isTemplate: false, templateMeta: null, templateId: null, templateVersion: null, name: `Experiment — ${character.name}`,
+            type: "experiment", isTemplate: false, templateMeta: null, templateId: null, templateVersion: null, name: `Experiment: ${character.name}`,
             portrait: null, ownerIds: [], acl: { view: "gm", edit: "gm" }, bodyAcl: { view: "inherit", edit: "inherit" }, tokenBars: null, folder: EXPERIMENT_FOLDER, sortOrder: 0,
           },
           fields: [
@@ -680,7 +680,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
         await setValue(store, exp.id, "status", made ? "Made something" : "Nothing happened", cs);
         await setValue(store, exp.id, "result", made ? made.name : "No item", cs);
         if (store.scope.kind === "campaign") {
-          const text = made ? `⚗ ${character.name}'s experiment made ${made.name}!` : `⚗ ${character.name}'s experiment fizzled — nothing happened.`;
+          const text = made ? `⚗ ${character.name}'s experiment made ${made.name}!` : `⚗ ${character.name}'s experiment fizzled: nothing happened.`;
           await ctx.host.postChat?.(store.scope.id, { sender: "Crafting", text, audience: "everyone" }).catch(() => {});
         }
         return { ok: true, noteId: made?.id ?? null };
@@ -699,7 +699,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
       if (body.mode === "freehand") {
         const drawn = (body.strokes ?? []).slice(0, 40);
         const best = allDefs(store, "rune").filter((d) => canMakeAt(store, station, d.note.id)).map((d) => ({ d, score: traceAccuracy(d.config.sigil, drawn) })).sort((a, b) => b.score - a.score)[0];
-        if (!best || best.score < 60) fail(`Those marks don't form any rune${best ? ` (closest: ${best.score}%)` : ""} — nothing took.`);
+        if (!best || best.score < 60) fail(`Those marks don't form any rune${best ? ` (closest: ${best.score}%)` : ""}, nothing took.`);
         def = { defId: best!.d.note.id, name: best!.d.note.name, config: best!.d.config };
         freehand = { score: best!.score };
       } else { def = knownDef(store, inv, body.runeId ?? "", "rune", "That rune"); needMakeAt(store, station, def.defId, def.name); }
@@ -784,7 +784,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
           sigil: JSON.stringify(config.sigil), rune_drawn: JSON.stringify((body.strokes ?? []).slice(0, 40)), placement: JSON.stringify(placement),
           ...(strokeParts.some(Boolean) ? { rune_parts: JSON.stringify(strokeParts) } : {}),
           ...(inksUsed.length > 1 ? { rune_inks: inksUsed.map((u) => u.name).join(", ") } : {}),
-          boosts: tier === "fail" || amount === undefined || !config.effect ? (inkMissed.length ? `No effect — never cut in ${inkMissed.join(" or ")}` : "No effect (a spoiled mark)") : `${config.effect.key.replace(/_/g, " ")} ${amount >= 0 ? "+" : ""}${amount}`,
+          boosts: tier === "fail" || amount === undefined || !config.effect ? (inkMissed.length ? `No effect: never cut in ${inkMissed.join(" or ")}` : "No effect (a spoiled mark)") : `${config.effect.key.replace(/_/g, " ")} ${amount >= 0 ? "+" : ""}${amount}`,
           rune_accuracy: quick ? 0 : accuracy,
         };
         for (const [k, v] of Object.entries(vals)) await setValue(store, r.id, k, v, cs);
@@ -798,7 +798,7 @@ export async function runCraftOp(ctx: Ctx, body: CraftOp): Promise<any> {
         await setPortrait(ctx, target.id, body.portrait, cs);
         await announce(ctx, `✦ ${character.name} inscribed ${name} on ${target.name} (${TIER_LABEL[tier]}).`);
         return { tier, tierLabel: TIER_LABEL[tier], noteId: r.id, name, roll: quick?.roll, message: tier === "fail"
-            ? `${inkMissed.length ? `Nothing was cut in ${inkMissed.join(" or ")}, so it isn't that rune` : "The rune didn't take"} — a spoiled mark on ${target.name}, and the room it took with it.`
+            ? `${inkMissed.length ? `Nothing was cut in ${inkMissed.join(" or ")}, so it isn't that rune` : "The rune didn't take"}, a spoiled mark on ${target.name}, and the room it took with it.`
             : `${name} on ${target.name}: ${vals.boosts} (${TIER_LABEL[tier]}).` } satisfies CraftResult;
       });
     }

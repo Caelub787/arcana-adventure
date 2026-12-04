@@ -1,6 +1,6 @@
 // The sheet's data: every value it holds, how it's calculated, and who may see
 // or change it. Values here are the same ones shown on the sheet, the player tracker
-// and tokens — edit one anywhere and it changes everywhere.
+// and tokens, edit one anywhere and it changes everywhere.
 import React, { useState } from "react";
 import { Plus, Trash2, ChevronDown, ChevronRight, Gauge, ArrowUp, ArrowDown, AlertTriangle } from "lucide-react";
 import type { AgField, AgFieldType } from "@shared/agnostic/types";
@@ -22,7 +22,7 @@ const TYPES: Array<[AgFieldType, string, string]> = [
   ["text", "Text", "A word or line"],
   ["boolean", "Yes / No", "Equipped, stunned…"],
   ["select", "Choice", "One of a list"],
-  ["dice", "Dice", "e.g. 1d8 — used by buttons"],
+  ["dice", "Dice", "e.g. 1d8: used by buttons"],
   ["image", "Image", "A picture"],
 ];
 
@@ -172,7 +172,7 @@ function FieldRow({ field: f, isGM, open, onToggle, onMove }: { field: AgField; 
           <div>
             <div className="text-[11px] text-stone-400 mb-1">Who can see / change this value</div>
             <AclEditor acl={f.acl} onChange={(acl) => update({ acl })} editLabel="Change" />
-            {f.type === "formula" && <div className="text-[10px] text-stone-500 mt-1">Calculated values can't be typed over — change the formula instead.</div>}
+            {f.type === "formula" && <div className="text-[10px] text-stone-500 mt-1">Calculated values can't be typed over, change the formula instead.</div>}
           </div>
           <div className="flex items-center gap-1">
             <button type="button" onClick={() => onMove(-1)} className="h-7 w-7 grid place-items-center rounded hover:bg-stone-800 text-stone-400" title="Move up"><ArrowUp className="h-3.5 w-3.5" /></button>
@@ -199,8 +199,8 @@ function FormulaEdit({ field, onSave }: { field: AgField; onSave: (f: string) =>
 
 /**
  * A current value's links to its maximum and its temporary points:
- *   Goes up with — when that maximum rises (a rank up), this rises by the same amount.
- *   Temporary points — losses come off that value first; bars show it as a green layer.
+ *   Goes up with, when that maximum rises (a rank up), this rises by the same amount.
+ *   Temporary points, losses come off that value first; bars show it as a green layer.
  */
 function ResourceOptions({ field: f, onChange }: { field: AgField; onChange: (o: AgField["options"]) => void }) {
   const { state } = useAg();
@@ -209,7 +209,7 @@ function ResourceOptions({ field: f, onChange }: { field: AgField; onChange: (o:
   const temps = siblings.filter((x) => x.type === "number");
   const sel = (value: string | undefined, list: AgField[], set: (v: string | undefined) => void, testId: string) => (
     <select value={value ?? ""} onChange={(e) => set(e.target.value || undefined)} className="h-7 bg-stone-900 border border-stone-700 rounded px-1 text-xs max-w-[160px]" data-testid={testId}>
-      <option value="">— none</option>
+      <option value="">None</option>
       {list.map((x) => <option key={x.id} value={x.key}>{x.label}</option>)}
     </select>
   );
@@ -217,7 +217,7 @@ function ResourceOptions({ field: f, onChange }: { field: AgField; onChange: (o:
     <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs items-center">
       <label className="inline-flex items-center gap-1" title="When that value goes up (e.g. Max HP on a rank up), this one goes up by the same amount; when it goes down, this one is kept within it">Goes up with {sel(f.options.follows, maxes, (follows) => onChange({ ...f.options, follows }), "ag-field-follows")}</label>
       <label className="inline-flex items-center gap-1" title="Losses come off this value first (e.g. Temp HP); bars show it on top in its colour">Temporary points {sel(f.options.shield, temps, (shield) => onChange({ ...f.options, shield }), "ag-field-shield")}</label>
-      <label className="inline-flex items-center gap-1" title="This value's colour — e.g. how it shows on a bar when it's another value's temporary points">Colour <input type="color" value={f.options.color ?? "#22c55e"} onChange={(e) => onChange({ ...f.options, color: e.target.value })} className="h-6 w-8 bg-transparent border-0 p-0" data-testid="ag-field-color" /></label>
+      <label className="inline-flex items-center gap-1" title="This value's colour: e.g. how it shows on a bar when it's another value's temporary points">Colour <input type="color" value={f.options.color ?? "#22c55e"} onChange={(e) => onChange({ ...f.options, color: e.target.value })} className="h-6 w-8 bg-transparent border-0 p-0" data-testid="ag-field-color" /></label>
     </div>
   );
 }

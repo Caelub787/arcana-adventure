@@ -106,7 +106,7 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
       const editable = isEditableTarget(e.target);
 
       if (key === "f") {
-        // Inside a text field, let the browser's native Find win — we
+        // Inside a text field, let the browser's native Find win, we
         // never want to hijack typing-context search.
         if (editable) return;
         e.preventDefault();
@@ -124,7 +124,7 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
       if (!isUndo && !isRedo) return;
       const handlers = getPaneHandlers(focusedPaneIdRef.current);
       if (!handlers) {
-        // No map currently registered — silently no-op. We deliberately
+        // No map currently registered, silently no-op. We deliberately
         // do NOT preventDefault so the browser keeps its native behavior
         // (which is also a no-op in this context, but avoids surprising
         // users who expect their browser shortcut to still work).
@@ -161,7 +161,7 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
   const nodeIdFromUrl = embedded ? null : matchNode ? nodeParams.nodeId : null;
   // In embedded mode the host vouches for the realm (a campaign player may have
   // access without the realm appearing in their own `useListRealms`), so never
-  // flag it as not-found here — realm-scoped queries are authorized server-side.
+  // flag it as not-found here, realm-scoped queries are authorized server-side.
   const realmNotFound =
     !embedded &&
     !!realmIdFromUrl &&
@@ -170,7 +170,7 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
     !realms.some((r) => r.id === realmIdFromUrl);
 
   // Probe the node from the URL so we can show a friendly "not found" state
-  // for deep links to deleted/inaccessible nodes — and avoid promoting the
+  // for deep links to deleted/inaccessible nodes, and avoid promoting the
   // missing id into a pane (which would render a broken/empty pane).
   const shouldProbeNode = !!nodeIdFromUrl && !realmNotFound;
   const { error: nodeProbeError, isLoading: nodeProbeLoading } = useGetNode(
@@ -198,8 +198,7 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
 
   useEffect(() => {
     if (realmIdFromUrl) {
-      // Don't promote an inaccessible/unknown realm id into active state —
-      // it would only trigger noisy 404s from realm-scoped queries.
+      // Don't promote an inaccessible/unknown realm id into active state, // it would only trigger noisy 404s from realm-scoped queries.
       if (realmNotFound) {
         if (activeRealmId !== null) setActiveRealmId(null);
         return;
@@ -209,7 +208,7 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
       }
       return;
     }
-    // No realm in URL — pick the first one and reflect it in the URL so
+    // No realm in URL, pick the first one and reflect it in the URL so
     // refresh/back/forward preserve where the user is.
     if (realms && realms.length > 0) {
       setLocation(`/app/realm/${realms[0].id}`, { replace: true });
@@ -317,7 +316,7 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
   const suppressNextUrlSyncRef = useRef(false);
 
   useEffect(() => {
-    // Embedded mode never mirrors layout to the browser URL — pane state lives
+    // Embedded mode never mirrors layout to the browser URL, pane state lives
     // in the store for the session only.
     if (embedded) return;
     if (lastSyncedRealmRef.current !== activeRealmId) {
@@ -342,15 +341,15 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
     }
 
     if (!activeRealmId || realmNotFound) return;
-    // Skip syncing a known-missing node into a pane — MainLayout shows a
+    // Skip syncing a known-missing node into a pane, MainLayout shows a
     // NodeNotFound view instead, and we don't want a broken pane behind it.
     if (nodeNotFound) return;
-    // Only sync once the URL's realm matches the active realm — otherwise
+    // Only sync once the URL's realm matches the active realm, otherwise
     // the realm-sync effect above is still mid-flight.
     if (realmIdFromUrl !== activeRealmId) return;
 
     if (!urlDesired) {
-      // Malformed `panes` param — overwrite with a clean URL from the store.
+      // Malformed `panes` param, overwrite with a clean URL from the store.
       initialReconcileRef.current = false;
       setLocation(composeStoreUrl(), { replace: true });
       lastSyncedSigRef.current = storeSig;
@@ -368,7 +367,7 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
     if (initialReconcileRef.current) {
       initialReconcileRef.current = false;
       if (urlDesired.explicit) {
-        // URL carries an authoritative multi-pane layout — apply it and
+        // URL carries an authoritative multi-pane layout, apply it and
         // discard whatever was restored from local storage.
         setLayout(urlDesired.tree, urlDesired.focusIdx);
         const newFocusNode =
@@ -382,7 +381,7 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
         lastSyncedSigRef.current = urlDesired.sig;
         lastSyncedFocusedNodeIdRef.current = nodeIdFromUrl;
       } else if (paneTree) {
-        // Store has a layout, URL doesn't — reflect into URL with replace.
+        // Store has a layout, URL doesn't, reflect into URL with replace.
         setLocation(composeStoreUrl(), { replace: true });
         lastSyncedSigRef.current = storeSig;
         lastSyncedFocusedNodeIdRef.current = focusedNodeId;
@@ -395,7 +394,7 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
 
     if (urlDesired.sig !== lastSyncedSigRef.current) {
       // URL changed externally (back/forward, paste, share link). The URL
-      // wins — mirror it into the pane tree exactly, including collapsing
+      // wins, mirror it into the pane tree exactly, including collapsing
       // back to a single leaf when the URL no longer carries a layout.
       setLayout(urlDesired.tree, urlDesired.focusIdx);
       const newFocusNode = urlDesired.tree
@@ -450,7 +449,7 @@ export function MainLayout({ embeddedRealmId }: { embeddedRealmId?: string } = {
       map.set(n.id, n.title);
     }
   }, [realmNodes]);
-  // Reset the title cache when switching realms — node ids are realm-scoped
+  // Reset the title cache when switching realms, node ids are realm-scoped
   // and stale entries would only ever be misleading.
   useEffect(() => {
     lastKnownTitlesRef.current = new Map();

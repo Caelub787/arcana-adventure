@@ -262,7 +262,7 @@ export function LibrarySidebar({ embedded = false }: { embedded?: boolean } = {}
   });
 
   // In a campaign-linked (shared) world a plain viewer (player) only ever sees
-  // their OWN personal folder among owned folders — the server hides everyone
+  // their OWN personal folder among owned folders, the server hides everyone
   // else's. So any visible folder carrying an ownerUserId is the caller's, and
   // they may author private nodes inside it even without full edit rights.
   const myFolderId =
@@ -311,7 +311,7 @@ export function LibrarySidebar({ embedded = false }: { embedded?: boolean } = {}
   const [newFolderParentId, setNewFolderParentId] = useState<string | null>(null);
   const [newFolderError, setNewFolderError] = useState<string | null>(null);
 
-  // Multi-select state. Selection is scoped to the active realm — switching
+  // Multi-select state. Selection is scoped to the active realm, switching
   // realms exits select mode (see effect below).
   type FolderSelMode = "self" | "with-contents";
   const [selectMode, setSelectMode] = useState(false);
@@ -345,7 +345,7 @@ export function LibrarySidebar({ embedded = false }: { embedded?: boolean } = {}
     setExpandedFolders(loadExpandedFolders(activeRealmId));
   }, [activeRealmId]);
 
-  // Exit multi-select mode whenever the active realm changes — selections
+  // Exit multi-select mode whenever the active realm changes, selections
   // are scoped to the realm where they were started.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -564,7 +564,7 @@ export function LibrarySidebar({ embedded = false }: { embedded?: boolean } = {}
       },
       {
         onSuccess: () => {
-          // Just refresh the sidebar list — don't change which panes
+          // Just refresh the sidebar list, don't change which panes
           // are open. Previously this called `openNewNode(res.id)`
           // which replaced the focused pane and closed/replaced
           // whatever the user had open.
@@ -598,14 +598,14 @@ export function LibrarySidebar({ embedded = false }: { embedded?: boolean } = {}
   // Touch drag-and-drop for sidebar node rows.
   //
   // The user has to press-and-hold on a specific row (~450ms) before
-  // a drag can begin — moving the finger before that timer fires is
+  // a drag can begin, moving the finger before that timer fires is
   // treated as a scroll and cancels everything, so vertical swipes
   // through the library scroll the list instead of grabbing a node.
   //
   // After the row is "armed":
   //   - Moving the finger starts the touch drag (and collapses the
   //     fullscreen mobile drawer so the finger can land on a drop
-  //     target — map surface, canvas, pane edge — underneath it).
+  //     target, map surface, canvas, pane edge, underneath it).
   //   - Lifting the finger without moving opens the row's context
   //     menu (the previous long-press behavior).
   const rowTouchRef = useRef<{
@@ -664,7 +664,7 @@ export function LibrarySidebar({ embedded = false }: { embedded?: boolean } = {}
     const moved = Math.hypot(dx, dy) > 10;
     if (!moved) return;
     if (!data.armed) {
-      // User started scrolling before press-and-hold fired — cancel
+      // User started scrolling before press-and-hold fired, cancel
       // the arm timer and bail out so the browser handles the scroll.
       cancelArmTimer();
       rowTouchRef.current = null;
@@ -1333,7 +1333,7 @@ export function LibrarySidebar({ embedded = false }: { embedded?: boolean } = {}
           // Auto-collapse the mobile drawer so the user can drop the
           // node onto whatever is underneath (a map, the canvas, etc).
           // On desktop the sidebar isn't a drawer, so this is a no-op
-          // visually — `setLibraryOpen(false)` only affects the Vaul
+          // visually, `setLibraryOpen(false)` only affects the Vaul
           // drawer's `open` state.
           if (isMobile) setLibraryOpen(false);
         }}
@@ -1987,7 +1987,7 @@ export function LibrarySidebar({ embedded = false }: { embedded?: boolean } = {}
   };
 
   // Desktop collapsed state: render a slim rail instead of the full sidebar.
-  // The mobile drawer is unaffected — on mobile we always render the full
+  // The mobile drawer is unaffected, on mobile we always render the full
   // panel so the drawer toggle keeps working even if collapse was set on
   // a previous desktop session.
   if (effLibraryCollapsed && !isMobile) {
@@ -3513,7 +3513,7 @@ function FolderRowMenu({
   onStartSelect: () => void;
   onStartSelectWithContents: () => void;
   // A plain viewer (player) authoring in their own personal folder only gets the
-  // "Create node" action — no rename/delete/subfolder/select.
+  // "Create node" action, no rename/delete/subfolder/select.
   viewerOnly?: boolean;
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);

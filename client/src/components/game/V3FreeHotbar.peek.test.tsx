@@ -125,7 +125,7 @@ function renderHotbar(entries: any[], onOpenCharacterSheet = vi.fn()) {
   return { onOpenCharacterSheet };
 }
 
-describe("V3FreeHotbar — canEdit click contract", () => {
+describe("V3FreeHotbar: canEdit click contract", () => {
   it("canEdit=false opens the read-only peek dialog, not the sheet", async () => {
     const { onOpenCharacterSheet } = renderHotbar([makeEntry()]);
 

@@ -9,7 +9,7 @@ import {
 } from "./ca";
 
 describe("what it costs to aim", () => {
-  it("charges for the body too — nowhere is free", () => {
+  it("charges for the body too, nowhere is free", () => {
     expect(CA_WOUND_LOCATION_FOCUS_COST.body).toBe(2);
   });
 

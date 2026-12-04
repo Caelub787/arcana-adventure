@@ -35,13 +35,13 @@ type Options = {
 // SPEECH_RMS:      voice presence threshold (low enough to trigger on quiet
 //                  speech, high enough to ignore typical room hum / fans).
 // SPEECH_MIN_MS:   need this much continuous above-threshold audio before
-//                  we count the user as having started speaking — short
+//                  we count the user as having started speaking, short
 //                  pops, clicks, keyboard taps don't trip it.
 // SILENCE_END_MS:  once speech has started, this much continuous silence
 //                  ends the turn. Long enough that mid-sentence pauses
 //                  ("um... and then... uh") don't cut the user off.
 // INTERRUPT_RMS:   higher bar to count as an "interrupt" while Compass is
-//                  speaking — we don't want the reply's own audio bleed
+//                  speaking, we don't want the reply's own audio bleed
 //                  through the speakers to retrigger the mic.
 // INTERRUPT_MS:    user must talk for this long during playback before we
 //                  cancel the reply and start recording.
@@ -54,7 +54,7 @@ const INTERRUPT_MS = 260;
 // Pick the best audio MIME type the current browser can record. Chrome and
 // Firefox produce webm/opus; Safari (desktop & iOS) only ships mp4/aac and
 // will throw if asked for webm. We fall through to "" which lets the
-// browser pick its own default — better than not recording at all.
+// browser pick its own default, better than not recording at all.
 function pickRecorderMime(): string {
   if (typeof MediaRecorder === "undefined") return "";
   const candidates = [
@@ -108,13 +108,12 @@ export function useCompassVoice(opts: Options) {
   const playbackUrlRef = useRef<string | null>(null);
   // Resolves the active speakAndResume promise. Called by media events
   // (ended/error) on natural completion AND directly by stopPlayback()
-  // when the user interrupts or voice mode is torn down — so the loop
+  // when the user interrupts or voice mode is torn down, so the loop
   // never blocks waiting on a `src=""` audio element that may not emit
   // anything across browsers.
   const playbackResolverRef = useRef<(() => void) | null>(null);
 
-  // High-level mode the loop is in, kept as a ref so the VAD callback —
-  // which runs on rAF without re-rendering — can act on the latest mode
+  // High-level mode the loop is in, kept as a ref so the VAD callback, // which runs on rAF without re-rendering, can act on the latest mode
   // without stale-closure bugs. Mirrors React state but is the source of
   // truth for the loop itself.
   type Mode = "off" | "listening" | "thinking" | "speaking";
@@ -153,7 +152,7 @@ export function useCompassVoice(opts: Options) {
     }
     interruptStartedAtRef.current = null;
     // Resolve any pending speakAndResume promise immediately. Some
-    // browsers don't fire `ended` or `error` after pause()+src="" — by
+    // browsers don't fire `ended` or `error` after pause()+src="", by
     // owning the resolver here we guarantee the loop never stalls.
     const resolver = playbackResolverRef.current;
     playbackResolverRef.current = null;
@@ -241,7 +240,7 @@ export function useCompassVoice(opts: Options) {
 
   // Idempotently start a MediaRecorder writing into recordedChunksRef.
   // Called both at the top of each listening turn AND from the interrupt
-  // detector during playback — starting it early on barge-in means we
+  // detector during playback, starting it early on barge-in means we
   // capture the user's first syllables instead of dropping them in the
   // gap between "playback stopped" and "loop got back to listening".
   // Returns the active recorder, or null if mic isn't available.
@@ -281,14 +280,14 @@ export function useCompassVoice(opts: Options) {
   // Wait for the current utterance to finish (VAD stop calls
   // recordingStoppedRef) and resolve with the captured audio. If a
   // recorder is already running (started by the interrupt detector
-  // during the assistant's prior turn), we adopt it — its early chunks
+  // during the assistant's prior turn), we adopt it, its early chunks
   // become the start of this turn's audio.
   const recordOneUtterance = useCallback((): Promise<Blob | null> => {
     const recorder = ensureRecorderStarted();
     if (!recorder) return Promise.resolve(null);
     const mime = recorderMimeRef.current;
     // Don't reset speech/lastVoice timestamps if the interrupt path
-    // already populated them — they mark the start of this utterance.
+    // already populated them, they mark the start of this utterance.
     if (speechStartedAtRef.current == null) {
       lastVoiceAtRef.current = 0;
     }
@@ -354,7 +353,7 @@ export function useCompassVoice(opts: Options) {
           // Start the recorder the instant barge-in audio is detected.
           // By the time we tear down playback (INTERRUPT_MS later), the
           // recorder has already captured the start of the user's
-          // utterance — otherwise those first ~260ms would be lost.
+          // utterance, otherwise those first ~260ms would be lost.
           ensureRecorderStarted();
           speechStartedAtRef.current = now;
           lastVoiceAtRef.current = now;
@@ -372,7 +371,7 @@ export function useCompassVoice(opts: Options) {
           }
         }
       } else {
-        // Brief silence during the speaking window — only reset the
+        // Brief silence during the speaking window, only reset the
         // interrupt timer; keep any in-progress recorder running. If the
         // user truly stopped after a stray sound, VAD in listening mode
         // will end the (empty) turn normally.
@@ -392,7 +391,7 @@ export function useCompassVoice(opts: Options) {
       const blob = await recordOneUtterance();
       if ((modeRef.current as Mode) === "off") return;
       if (!blob || blob.size === 0) {
-        // Recorder produced nothing — just loop and try again. This is
+        // Recorder produced nothing, just loop and try again. This is
         // usually a no-op when the user toggled voice mode off mid-turn.
         continue;
       }
@@ -412,7 +411,7 @@ export function useCompassVoice(opts: Options) {
   }, [recordOneUtterance, setMode]);
 
   // Acquire the mic, build the audio graph, and kick off the listening
-  // loop. Idempotent — calling start() again when already active is a
+  // loop. Idempotent, calling start() again when already active is a
   // no-op. Throws errors out via onError + sets micPermissionDenied for
   // the UI.
   const start = useCallback(async () => {

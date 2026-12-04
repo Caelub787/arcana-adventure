@@ -1,4 +1,4 @@
-// Free-form layout editor — drag, resize, configure. Used for canvas blocks on
+// Free-form layout editor, drag, resize, configure. Used for canvas blocks on
 // sheets, player tracker card designs and reusable components. Pointer events, so it
 // works the same with a mouse or a finger; the design is scaled to fit the
 // screen and every coordinate is converted back to design pixels.
@@ -366,7 +366,7 @@ function ItemInspector({ item, noteId, params, onItem, onWidget, onClose }: {
 function LookSection({ look, kind, onChange }: { look: AgLook | undefined; kind: LookKind; onChange: (l: AgLook) => void }) {
   return (
     <details className="rounded border border-stone-800 px-1.5" data-testid="ag-layout-look">
-      <summary className="text-[11px] text-stone-300 cursor-pointer select-none py-1">Look — colours, text, label, style</summary>
+      <summary className="text-[11px] text-stone-300 cursor-pointer select-none py-1">Look: colours, text, label, style</summary>
       <LookEditor look={look} onChange={onChange} kind={kind} inCanvas />
     </details>
   );

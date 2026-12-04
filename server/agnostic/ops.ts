@@ -128,7 +128,7 @@ export function coerceValue(f: Pick<AgField, "type" | "options">, raw: AgValue):
     }
     case "image": {
       const s = raw === null ? "" : String(raw);
-      if (s.length > 4096) fail("Image link is too long — upload the image instead");
+      if (s.length > 4096) fail("Image link is too long, upload the image instead");
       if (s && !/^(https?:\/\/|\/|data:image\/)/.test(s)) fail("Not an image link");
       return s;
     }
@@ -691,7 +691,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
       const host = noteOf(store, body.hostNoteId);
       const listCfg = (await listsOnSheet(store, host)).find((l) => l.label === labelKey(body.label))?.config;
       // A list that only takes existing sheets (a character's items: they're added, not made there).
-      if (listCfg?.add?.createNew === false) fail("Nothing new can be made here — add one from the sidebar (drag it here, or Add → pick it)");
+      if (listCfg?.add?.createNew === false) fail("Nothing new can be made here, add one from the sidebar (drag it here, or Add → pick it)");
       const template = body.templateId ? noteOf(store, body.templateId) : null;
       if (template && !template.isTemplate) fail("That isn't a template");
       if (!viewer.isGM) {
@@ -732,8 +732,8 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
       if (host.id === n.id) fail("A sheet can't go onto itself");
       // Nor inside something that's inside it (an ability into one of its own sub-abilities).
       const inside = (id: string, seen = new Set<string>()): boolean => store.linksOf(id).some((l) => l.toNoteId === id && !seen.has(l.fromNoteId) && (seen.add(l.fromNoteId), l.fromNoteId === host.id || inside(l.fromNoteId, seen)));
-      if (inside(n.id)) fail(`${host.name || "That sheet"} is inside ${n.name || "it"} — it can't also hold it`);
-      if (n.isTemplate) fail("Drag a sheet, not a template — make one from it first");
+      if (inside(n.id)) fail(`${host.name || "That sheet"} is inside ${n.name || "it"}, it can't also hold it`);
+      if (n.isTemplate) fail("Drag a sheet, not a template, make one from it first");
       const fromHost = body.fromNoteId && body.fromNoteId !== host.id ? store.notes.get(body.fromNoteId) : undefined;
       // The GM, or a player putting their own sheet onto their own character (moving it off one of theirs).
       if (!viewer.isGM && !(n.ownerIds.includes(viewer.userId) && host.ownerIds.includes(viewer.userId) && (!fromHost || fromHost.ownerIds.includes(viewer.userId)))) fail("Only the GM can do that");
@@ -1082,7 +1082,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
     }
     case "action.prepare": {
       // What the presser has to pick before the button can run (its "choose" steps).
-      const action = store.actions.get(body.id) ?? fail("That button no longer works — its action was deleted");
+      const action = store.actions.get(body.id) ?? fail("That button no longer works, its action was deleted");
       const note = noteOf(store, action.noteId);
       if (!canRunAction(action, playable(store, note), viewer)) fail("You can't use that");
       const targets = (body.targetNoteIds ?? []).filter((id) => store.notes.has(id)).slice(0, 20);
@@ -1102,7 +1102,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
       return { choices };
     }
     case "action.run": {
-      const action = store.actions.get(body.id) ?? fail("That button no longer works — its action was deleted");
+      const action = store.actions.get(body.id) ?? fail("That button no longer works, its action was deleted");
       const note = noteOf(store, action.noteId);
       if (!canRunAction(action, playable(store, note), viewer)) fail("You can't use that");
       const targets = (body.targetNoteIds ?? []).filter((id) => store.notes.has(id)).slice(0, 20);
@@ -1270,7 +1270,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         const version = (t.templateMeta?.version ?? 1) + 1;
         t.templateMeta = { ...t.templateMeta, version, savedAt: Date.now() };
         await store.putNote(t, cs);
-        const v = await snap.recordVersion(store, t.id, "template-version", `v${version}${body.label ? ` — ${cleanLabel(body.label, 80)}` : ""}`, viewer.userId);
+        const v = await snap.recordVersion(store, t.id, "template-version", `v${version}${body.label ? `: ${cleanLabel(body.label, 80)}` : ""}`, viewer.userId);
         return { versionId: v.id, version };
       });
     }
@@ -1379,7 +1379,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
 /** A whole image pasted in (a data: URL from the image library or the clipboard) is stored (in the database); a link stays as it is. */
 async function storedImage(host: HostHooks, v: string): Promise<string> {
   if (!/^data:image\//.test(v) || !host.saveImage) return v;
-  try { return await host.saveImage(v); } catch { fail("Couldn't save that image — try uploading it"); }
+  try { return await host.saveImage(v); } catch { fail("Couldn't save that image, try uploading it"); }
   return v;
 }
 
@@ -1458,7 +1458,7 @@ function rollWithMods(once: () => { total: number; breakdown: string }, mods: Ag
     const r2 = once();
     const keepSecond = mods.mode === "adv" ? r2.total > r.total : r2.total < r.total;
     const kept = keepSecond ? r2 : r, dropped = keepSecond ? r : r2;
-    const from = mods.why?.length ? ` — ${mods.why.join(", ")}` : "";
+    const from = mods.why?.length ? `: ${mods.why.join(", ")}` : "";
     r = { total: kept.total, breakdown: `${kept.breakdown}  (${mods.mode === "adv" ? "advantage" : "disadvantage"}: kept ${round2(kept.total)}, dropped ${round2(dropped.total)}${from})` };
   }
   // Rules that cancelled out changed nothing, but saying so is better than a
@@ -1528,7 +1528,7 @@ async function runRollSpec(store: ScopeStore, action: AgAction, spec: AgRollSpec
     const have = matches.reduce((s, id) => s + qtyOf(id), 0);
     usedName = (own ? String(comp.effOf(own).eff ?? own.value ?? "") : "") || (matches[0] ? store.notes.get(matches[0])!.name : "ammunition");
     const ready = spec.uses.only ? ` ${spec.uses.only.replace(/_/g, " ")}` : "";
-    if (need > 0 && have < need) { result.messages.push(have ? `${roller.name} has only ${have} ${usedName}${ready} — ${me.name}'s ${action.name} needs ${need}.` : `${roller.name} has no ${usedName}${ready}${ready ? "" : " left"} for ${me.name}'s ${action.name}.`); return false; }
+    if (need > 0 && have < need) { result.messages.push(have ? `${roller.name} has only ${have} ${usedName}${ready}, ${me.name}'s ${action.name} needs ${need}.` : `${roller.name} has no ${usedName}${ready}${ready ? "" : " left"} for ${me.name}'s ${action.name}.`); return false; }
     let left = need;
     for (const id of matches) { if (left <= 0) break; const take = Math.min(left, qtyOf(id)); useUp.push({ id, take }); left -= take; }
   }

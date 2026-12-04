@@ -302,7 +302,7 @@ export default function AdminSettings({ embedded = false, forcePersonal = false,
   // C.A. and Swampy also use the new @arcana/library-dialogs ItemDialog (a
   // blank customizable sheet) rather than the legacy form, which is built
   // around V1/V2's fixed mechanical fields. Neither is a "personal library"
-  // system though — they keep the Classes dashboard card hidden and the "Feat
+  // system though, they keep the Classes dashboard card hidden and the "Feat
   // Trees" label, unlike aa-v2/aa-v3. Scoped narrowly to the ItemDialog
   // routing decision below.
   const useLibraryItemDialog = isPersonalLibSystem || isWoundSystem(systemSlug) || systemSlug === 'swampy';
@@ -375,7 +375,7 @@ export default function AdminSettings({ embedded = false, forcePersonal = false,
   // "Untitled Item" behind - flips to false the moment any field is written.
   const [sheetItemIsUneditedNew, setSheetItemIsUneditedNew] = useState(false);
 
-  // @arcana/library-dialogs host adapter — wraps existing api.* calls behind a
+  // @arcana/library-dialogs host adapter, wraps existing api.* calls behind a
   // session-cookie LibraryTransport, bridges Arcana's <ImageBrowser> as the
   // image picker, and uses Radix Dialog chrome for the modal slot.
   const { imagePicker, element: imageBrowserElement } = useImageBrowserBridge();
@@ -704,7 +704,7 @@ export default function AdminSettings({ embedded = false, forcePersonal = false,
     mutationFn: async (sourceId: string) => {
       // Pull the source template's full record + its rolls, then create a
       // brand-new template with the same fields and copy each roll onto it.
-      // The copy is a standalone template — its rolls have no provenance
+      // The copy is a standalone template, its rolls have no provenance
       // pointer, so future edits to the original do NOT affect the copy.
       const source = await api.getItemTemplate(sourceId);
       const sourceRolls = await api.getItemRolls(sourceId);
@@ -1199,7 +1199,7 @@ export default function AdminSettings({ embedded = false, forcePersonal = false,
   // reflects which one we're actually on.
   const renderLibraryModeTabs = () => {
     if (!isAdmin || embedded) return null;
-    // Agnostic systems have one library — admin's, the master copy every
+    // Agnostic systems have one library, admin's, the master copy every
     // campaign starts from. There is nothing to switch to, so offering the
     // switch is offering a door onto a wall.
     if (isAgnosticSystem(systemSlug)) return null;
@@ -1295,7 +1295,7 @@ export default function AdminSettings({ embedded = false, forcePersonal = false,
 
         {/* Agnostic (and each system built on it) keeps one library per system:
             admin's, which is the master copy every campaign starts from. There
-            is no personal one any more — a GM brings sheets straight into their
+            is no personal one any more, a GM brings sheets straight into their
             campaign from here or from another campaign of their own, which is
             the thing a personal library was a long way round to. */}
         {isAgnosticSystem(systemSlug) && user && isAdmin && (
@@ -3089,7 +3089,7 @@ function V3TechniquesView({ systemSlug, personal }: { systemSlug: string; person
                       <span className="text-amber-400">{t.energyCost} energy</span>
                       {' · '}
                       {t.rollMode === 'skill_check'
-                        ? `Skill: ${V3_SKILLS.find((s) => s.key === t.skillKey)?.name ?? t.skillKey ?? '—'}`
+                        ? `Skill: ${V3_SKILLS.find((s) => s.key === t.skillKey)?.name ?? t.skillKey ?? 'None'}`
                         : 'Base damage'}
                     </CardDescription>
                   </div>
@@ -4138,7 +4138,7 @@ function SwampyWarrensView({ personalMode }: { personalMode?: boolean }) {
                 </SelectTrigger>
                 <SelectContent>
                   {SWAMPY_WARREN_CONDITIONS.map((c) => (
-                    <SelectItem key={c.key} value={c.key}>{c.name} — {c.effect}</SelectItem>
+                    <SelectItem key={c.key} value={c.key}>{c.name}, {c.effect}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -4157,7 +4157,7 @@ function SwampyWarrensView({ personalMode }: { personalMode?: boolean }) {
               <Textarea
                 value={draft.nature}
                 onChange={(e) => setDraft({ ...draft, nature: e.target.value })}
-                placeholder="What this Warren is like — the Nature check is run against this."
+                placeholder="What this Warren is like, the Nature check is run against this."
                 className="bg-stone-800 border-stone-600 text-sm"
                 data-testid="input-warren-nature"
               />
@@ -4216,7 +4216,7 @@ function SwampyDeckView({ personalMode }: { personalMode?: boolean }) {
     <div className="space-y-4" data-testid="view-swampy-deck">
       <div className="flex items-center justify-between">
         <p className="text-sm text-stone-400">
-          Each card reads two ways. A reading reveals movement and pressure among Houses, Paths and debts — it does not set the future.
+          Each card reads two ways. A reading reveals movement and pressure among Houses, Paths and debts, it does not set the future.
         </p>
         <Button
           onClick={() => { setEditing(null); setDraft({ ...EMPTY_CARD }); setOpen(true); }}
@@ -4241,8 +4241,8 @@ function SwampyDeckView({ personalMode }: { personalMode?: boolean }) {
                 {c.house && <CardDescription className="text-amber-500 text-xs">{c.house}</CardDescription>}
               </CardHeader>
               <CardContent className="space-y-1.5">
-                <p className="text-[11px] text-stone-300"><span className="font-bold text-emerald-400">Upright:</span> {c.uprightMeaning || '—'}</p>
-                <p className="text-[11px] text-stone-300"><span className="font-bold text-rose-400">Reversed:</span> {c.reversedMeaning || '—'}</p>
+                <p className="text-[11px] text-stone-300"><span className="font-bold text-emerald-400">Upright:</span> {c.uprightMeaning || 'None'}</p>
+                <p className="text-[11px] text-stone-300"><span className="font-bold text-rose-400">Reversed:</span> {c.reversedMeaning || 'None'}</p>
                 <div className="flex gap-2 pt-1">
                   <Button
                     size="sm" variant="outline"

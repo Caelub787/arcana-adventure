@@ -1,5 +1,5 @@
-// Same threshold/color rule the token's own HP and Wounds bars use — full
-// green above 60%, yellow above 30%, red at or below — reused everywhere
+// Same threshold/color rule the token's own HP and Wounds bars use, full
+// green above 60%, yellow above 30%, red at or below, reused everywhere
 // else a vital-resource bar (HP, Wounds, Energy) is drawn so they all read
 // consistently, on the token or off it.
 export function vitalBarColor(value: number, max: number): string {

@@ -10,15 +10,14 @@
  *
  * Then it has to be snapped, and this is where it went wrong. A token is
  * drawn as a gridSize box anchored at its TOP-LEFT corner, so to land in the
- * square under the pointer that corner must be the top-left of that square —
- * which is a floor, not a round. Rounding snaps to the nearest grid LINE, so
+ * square under the pointer that corner must be the top-left of that square, * which is a floor, not a round. Rounding snaps to the nearest grid LINE, so
  * a point anywhere past a square's own midpoint snaps to the next square
  * over: wrong about half the time on each axis, and so right only about a
  * quarter of the time. "Rarely goes where I dropped it" is exactly what that
  * looks like.
  *
  * Click-to-place was fixed for this. Drag-and-drop, twenty lines away in the
- * same file, kept its own copy and kept the bug — which is why the rule
+ * same file, kept its own copy and kept the bug, which is why the rule
  * lives here now instead of being written out wherever it is needed.
  */
 
@@ -42,7 +41,7 @@ export function screenToWorld(screenX: number, screenY: number, view: View): { x
  * Where to put a token so it lands under the point.
  *
  * With the grid on, the answer is the top-left corner of the square the
- * point is in — the floor. With the grid off there is no square to land in,
+ * point is in, the floor. With the grid off there is no square to land in,
  * so the token is centred on the point instead, which is what a person
  * dropping something on a gridless map means by "there".
  */

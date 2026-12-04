@@ -7,7 +7,7 @@ import { useCompactPanelsEnabled, useCompactPanelScale } from "@/lib/panelScale"
 // --- Shared stacking source of truth ----------------------------------------
 // A single module-level counter guarantees that whenever ANY floating panel
 // opens (or is interacted with) it can acquire a z-index strictly above every
-// other currently-open panel — WITHOUT the call site having to wire anything
+// other currently-open panel, WITHOUT the call site having to wire anything
 // up. Call sites may still pass `panelKey` / `zIndex` / `onBringToFront`; those
 // keep working and feed into this same counter, so the two systems never drift.
 let sharedZCounter = 10600;
@@ -147,7 +147,7 @@ export function getFloatingPanelZ(panelKey?: string): number | undefined {
 // popovers, dropdown/context menus, selects, tooltips, hover-cards, menubars,
 // etc.) to acquire a z-index from the SAME shared counter the moment they open.
 // Floating panels bump that counter every time they're focused, so any fixed
-// z-index can eventually be climbed past — making an overlay open BEHIND a
+// z-index can eventually be climbed past, making an overlay open BEHIND a
 // panel. Drawing from the shared counter guarantees "whatever opens last sits
 // on top of every currently-open floating panel".
 //
@@ -156,7 +156,7 @@ export function getFloatingPanelZ(panelKey?: string): number | undefined {
 // the time it was first added to the React tree.  Radix unmounts and remounts
 // overlay content when open→true, so useLayoutEffect fires at exactly the right
 // moment.  Because useLayoutEffect runs synchronously before the browser paints,
-// the re-render triggered by setZ completes before anything is drawn — no flash.
+// the re-render triggered by setZ completes before anything is drawn, no flash.
 // This fixes overlays (e.g. the per-row delete-quantity AlertDialog) that are
 // mounted long before the user opens them and would otherwise hold a stale,
 // lower-than-current z-index.
@@ -171,7 +171,7 @@ export function useTopLayerZIndex(): number {
 // Ref-callback variant for Radix popper content (Select/Popover/Dropdown/etc).
 // The wrapper COMPONENT for these mounts as soon as its parent renders (the
 // portal just renders null while closed), so a hook that acquires z at
-// component mount grabs a slot BEFORE e.g. the containing dialog does — the
+// component mount grabs a slot BEFORE e.g. the containing dialog does, the
 // popper then opens permanently BEHIND the dialog. This acquires z when the
 // actual DOM node appears (each open), via the same once-per-node dataset
 // guard the dialogs use, and composes the forwarded ref. An explicit zIndex
@@ -251,7 +251,7 @@ interface FloatingPanelProps {
   /**
    * Called once, right after the one-time fit-to-content measurement locks the
    * panel size (and just before the panel is revealed). Lets the caller react
-   * to the lock — e.g. switch the displayed tab back after measuring a taller
+   * to the lock, e.g. switch the displayed tab back after measuring a taller
    * one. Fires synchronously within the layout phase, so a state update here is
    * flushed before paint (no flash).
    */
@@ -391,7 +391,7 @@ export const FloatingPanel = React.memo(function FloatingPanel({
 
 // Mobile full-screen panel. On open (mount) it acquires the next-highest
 // z-index from the SAME shared counter the desktop panels use, so a newly
-// opened panel ALWAYS sits above every already-open panel — previously the
+// opened panel ALWAYS sits above every already-open panel, previously the
 // mobile branch used only the static zIndex prop, which made new panels open
 // BEHIND panels that had already been raised past that value.
 const MobileFloatingPanel = React.memo(function MobileFloatingPanel({
@@ -510,7 +510,7 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
   const fitLockedRef = React.useRef(false);
   // fitToContent used to lock on the very first successful measurement, which
   // often ran before async tab data (character queries, custom field/wound
-  // lists, species lookups) had landed — producing a locked-in height that
+  // lists, species lookups) had landed, producing a locked-in height that
   // didn't fit the fully-loaded sheet. Now every measurement (re)starts a
   // short "gone quiet" timer, and only the final one (after which nothing
   // else resized `inner` for a beat) actually locks the size.
@@ -661,8 +661,8 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
   // Ignored after a manual resize.
   //
   // Locking used to happen on the very first successful measurement, but
-  // that measurement often lands before async tab content — character
-  // queries, custom-field/wound lists, species lookups — has actually
+  // that measurement often lands before async tab content, character
+  // queries, custom-field/wound lists, species lookups, has actually
   // rendered, producing a locked-in height that was too small for the fully
   // loaded sheet. Every measurement now (re)arms a short "gone quiet" timer;
   // only the one after which nothing resizes `inner` again for a beat
@@ -690,7 +690,7 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
     if (fitSettleTimerRef.current) clearTimeout(fitSettleTimerRef.current);
     fitSettleTimerRef.current = setTimeout(() => {
       fitSettleTimerRef.current = null;
-      fitLockedRef.current = true; // lock — never resize again
+      fitLockedRef.current = true; // lock, never resize again
       onFitLocked?.(); // let caller react before reveal (e.g. switch tab back)
       setFitRevealed(true); // size is final; safe to show the panel
     }, 120);
@@ -952,7 +952,7 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
     };
   }, []);
 
-  // NOTE: no stopPropagation here — swallowing pointerdown broke Radix's
+  // NOTE: no stopPropagation here, swallowing pointerdown broke Radix's
   // document-level outside-press detection, so open dropdowns/popovers never
   // dismissed when clicking into a panel and were left z-fighting with it
   // (visible as random flicker/glitches while editing). Instead we tag the
@@ -962,7 +962,7 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
     // Only raise for genuine presses on THIS panel's own surface. Events from
     // portaled overlays declared in our children (Radix dialogs, selects,
     // popovers, nested panels) bubble here through the React tree even though
-    // their DOM lives elsewhere — raising on those made the panel leapfrog
+    // their DOM lives elsewhere, raising on those made the panel leapfrog
     // ABOVE its own open dialog/dropdown ("everything opens behind the panel").
     const el = panelRef.current;
     if (!el || !el.contains(e.target as Node)) return;
@@ -983,7 +983,7 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
    *
    * A scrollbar lives just inside the right edge and is about a dozen pixels
    * wide, so a six-pixel grab strip over it meant reaching for the scrollbar
-   * and starting a resize instead — every time, because the scrollbar is
+   * and starting a resize instead, every time, because the scrollbar is
    * where your hand goes. Three pixels is enough to find deliberately and
    * thin enough that the scrollbar wins by default.
    *
@@ -1093,19 +1093,19 @@ const DesktopFloatingPanel = React.memo(function DesktopFloatingPanel({
            overflow-hidden chopped the overflow off, and its overflow-y-auto
            never fired because the box was never actually constrained. You got
            a panel with the bottom of its content missing and no scrollbar to
-           go and find it — until a window resize forced a fresh layout and it
+           go and find it, until a window resize forced a fresh layout and it
            briefly came right. */
         className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden"
         data-panel-content
         style={{ display: isMinimized ? 'none' : '' }}
       >
         {/* fitContent wraps children in a measuring div so we can read their
-            natural height — while still measuring (before the fit locks) it
+            natural height: while still measuring (before the fit locks) it
             stays a plain unbounded block so scrollHeight reflects the TRUE
             content height. Once locked, it switches to a real h-full flex
             column: children that implement their own pinned-header +
             scrollable-body layout (flex-1 min-h-0 overflow-y-auto, like the
-            character sheet's tabs) only work with a bounded ancestor — until
+            character sheet's tabs) only work with a bounded ancestor, until
             now they had none, so nothing below the header ever actually
             became scrollable and this outer wrapper's own overflow-y-auto
             scrolled the whole panel (header included) as one block instead.

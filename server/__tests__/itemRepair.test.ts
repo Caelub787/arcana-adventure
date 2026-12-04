@@ -224,7 +224,7 @@ function repair(body: any, user = owner) {
 
 const goodBody = { recipeId, characterId, targetItemId };
 
-describe("POST /api/items/:itemId/repair — AA V3 crafter repair", () => {
+describe("POST /api/items/:itemId/repair: AA V3 crafter repair", () => {
   it("restores durability, consuming the item's ingredients on the happy path", async () => {
     mockContext({ durability: 2, maxDurability: 10, itemRepairAmount: 5 });
     const res = await repair(goodBody);

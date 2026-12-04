@@ -3,7 +3,7 @@
  *
  * A sheet is not one document: every section on it is a nested editor bound
  * to its own. The old undo asked whichever editor had the cursor, so a
- * change made in a section was unreachable from anywhere else — which is
+ * change made in a section was unreachable from anywhere else, which is
  * what "sometimes it works, sometimes it doesn't" actually was.
  */
 import { describe, it, expect, beforeEach } from "vitest";
@@ -145,7 +145,7 @@ describe("the history outlives the editor showing it", () => {
 describe("what it will not undo", () => {
   it("leaves other people's changes alone", () => {
     // Someone else's edit arrives on an origin we don't track, so it is not
-    // ours to take back — the whole reason this is a Yjs UndoManager.
+    // ours to take back, the whole reason this is a Yjs UndoManager.
     const { doc, text } = openDoc();
     write(doc, "mine");
     doc.transact(() => {

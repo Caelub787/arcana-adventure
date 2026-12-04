@@ -191,7 +191,7 @@ function templateCreateCount() {
   return h.storage.createItem.mock.calls.filter((c: any[]) => c[0]?.isTemplate).length;
 }
 
-describe("POST /api/characters/:characterId/items — template linking & auto-save", () => {
+describe("POST /api/characters/:characterId/items: template linking & auto-save", () => {
   it("links to a SYSTEM library item and does NOT auto-publish a campaign duplicate", async () => {
     const systemTemplateId = "sys-tmpl-1";
     h.storage.getItem.mockResolvedValue({

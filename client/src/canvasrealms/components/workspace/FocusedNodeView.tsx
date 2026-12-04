@@ -12,7 +12,7 @@ interface Props {
 
 // Renders a single node filling the entire workspace area when focus mode
 // is active. Unlike DocumentPane, this does not participate in the pane
-// tree or split/drop logic — it is a temporary overlay layout. Exiting
+// tree or split/drop logic, it is a temporary overlay layout. Exiting
 // focus restores the previous pane / canvas layout untouched.
 export function FocusedNodeView({ nodeId }: Props) {
   const { setFocusedNodeFullscreen } = useAppStore();

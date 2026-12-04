@@ -28,7 +28,7 @@ export function SettingsPanel({ noteId, onDeleted }: { noteId: string; onDeleted
   const { user } = useAuth() as any;
   if (!note) return null;
   const update = (patch: any) => request({ op: "note.update", id: noteId, patch }).catch((e) => toast({ title: "Couldn't save", description: e.message, variant: "destructive" }));
-  // Anyone at the table can be given a sheet — a GM plays characters too.
+  // Anyone at the table can be given a sheet, a GM plays characters too.
   const players = state.members;
   const types = [...Array.from(new Set([...AG_BUILTIN_TYPES.map((t) => t.id), ...[...Array.from(state.notes.values())].map((n) => n.type)]))];
 
@@ -95,7 +95,7 @@ function TokenBarsSection({ noteId, bars, onChange }: { noteId: string; bars: Ag
   const set = (i: number, p: Partial<AgTokenBar>) => onChange(list.map((b, j) => (j === i ? { ...b, ...p } : b)));
   return (
     <Section title="Bars on the battlemap">
-      <div className="text-[11px] text-stone-500">{bars === null ? `Using the ${agTypeLabel(note.type)} default${fallback?.length ? ` (${fallback.map((b) => b.value).join(", ")})` : " (none)"}.` : "This sheet's own bars."} Values stay linked — changing them on the token changes the sheet.</div>
+      <div className="text-[11px] text-stone-500">{bars === null ? `Using the ${agTypeLabel(note.type)} default${fallback?.length ? ` (${fallback.map((b) => b.value).join(", ")})` : " (none)"}.` : "This sheet's own bars."} Values stay linked, changing them on the token changes the sheet.</div>
       {list.map((b, i) => (
         <div key={b.id} className="flex flex-wrap items-center gap-1.5">
           <div className="w-32"><RefPicker noteId={noteId} value={b.value} onChange={(value) => set(i, { value })} /></div>
@@ -184,7 +184,7 @@ function TemplateLockSection({ noteId }: { noteId: string }) {
             <button type="button" onClick={() => setPending(undefined)} className="h-9 px-3 rounded text-sm text-stone-300 hover:bg-stone-800">Cancel</button>
             <button type="button" onClick={doSwitch} className="h-9 px-4 rounded bg-red-700 hover:bg-red-600 text-white text-sm" data-testid="ag-template-confirm">Clear sheet & switch</button>
           </>}>
-          <div className="text-sm text-stone-300 leading-relaxed">This clears everything on the sheet — its values, text and buttons — and starts over from the new template. The name, portrait, owners and connections stay. You can undo this afterwards (it's also saved in Version history).</div>
+          <div className="text-sm text-stone-300 leading-relaxed">This clears everything on the sheet, its values, text and buttons, and starts over from the new template. The name, portrait, owners and connections stay. You can undo this afterwards (it's also saved in Version history).</div>
         </AgPanel>
       )}
     </Section>
@@ -237,7 +237,7 @@ function TemplateSection({ noteId }: { noteId: string }) {
           {!sheets.length && <div className="text-xs text-stone-500">No sheets use this template yet.</div>}
         </div>
         <div className="space-y-1 text-xs">
-          <label className="flex items-start gap-2"><input type="radio" className="accent-amber-500 mt-0.5" checked={mode === "fields"} onChange={() => setMode("fields")} /> <span>Values, formulas & buttons only — keep each sheet's layout and text</span></label>
+          <label className="flex items-start gap-2"><input type="radio" className="accent-amber-500 mt-0.5" checked={mode === "fields"} onChange={() => setMode("fields")} /> <span>Values, formulas & buttons only, keep each sheet's layout and text</span></label>
           <label className="flex items-start gap-2"><input type="radio" className="accent-amber-500 mt-0.5" checked={mode === "full"} onChange={() => setMode("full")} /> <span>Everything, including the layout (text in template sections is kept per sheet)</span></label>
           <label className="flex items-center gap-2"><input type="checkbox" className="accent-amber-500" checked={removeMissing} onChange={(e) => setRemoveMissing(e.target.checked)} /> Remove values the template no longer has</label>
         </div>

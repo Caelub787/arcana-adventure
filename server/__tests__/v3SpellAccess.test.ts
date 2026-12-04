@@ -151,7 +151,7 @@ function api(pathName: string, opts: { method?: string; user?: string; body?: an
 // Ownerless (library/template) spellbook reads must be restricted to the
 // creator, the campaign GM, or an admin — never an unrelated user (IDOR guard).
 // ---------------------------------------------------------------------------
-describe("GET /api/v3/spellbooks/:itemId/spells — ownerless access control", () => {
+describe("GET /api/v3/spellbooks/:itemId/spells: ownerless access control", () => {
   const itemId = "book1";
   const creator = "creator1";
   const gm = "gm1";
@@ -240,7 +240,7 @@ describe("GET /api/v3/spellbooks/:itemId/spells — ownerless access control", (
 // ownerless library/template spellbook requires creator/GM/admin. Neither path
 // should let an unrelated player delete someone else's spells.
 // ---------------------------------------------------------------------------
-describe("POST /api/v3/spells/:id/remove-from-spellbook — access control", () => {
+describe("POST /api/v3/spells/:id/remove-from-spellbook: access control", () => {
   const spellId = "spellX";
   const characterId = "charR";
   const owner = "ownerR";
@@ -390,7 +390,7 @@ describe("POST /api/v3/spells/:id/remove-from-spellbook — access control", () 
 // Character-owned spellbook list reads must still censor flagged names for
 // non-18+ viewers, and surface raw names in an 18+ campaign.
 // ---------------------------------------------------------------------------
-describe("GET /api/v3/characters/:id/spells — list censoring", () => {
+describe("GET /api/v3/characters/:id/spells: list censoring", () => {
   const characterId = "char1";
   const owner = "owner1";
   const campaignId = "camp2";
@@ -462,7 +462,7 @@ describe("GET /api/v3/characters/:id/spells — list censoring", () => {
 // Admin approval marks a spell canonical and demotes the prior canonical for
 // the same composition hash; reject clears canonical. Both reject non-admins.
 // ---------------------------------------------------------------------------
-describe("POST /api/admin/v3-spells/:id/approve — canonical governance", () => {
+describe("POST /api/admin/v3-spells/:id/approve: canonical governance", () => {
   it("rejects an unauthenticated request with 401", async () => {
     const res = await api("/api/admin/v3-spells/x/approve", { method: "POST" });
     expect(res.status).toBe(401);
@@ -674,7 +674,7 @@ describe("POST /api/admin/v3-spells/:id/approve — canonical governance", () =>
   });
 });
 
-describe("POST /api/admin/v3-spells/:id/reject — clears canonical", () => {
+describe("POST /api/admin/v3-spells/:id/reject: clears canonical", () => {
   it("rejects an unauthenticated request with 401", async () => {
     const res = await api("/api/admin/v3-spells/x/reject", { method: "POST" });
     expect(res.status).toBe(401);
@@ -732,7 +732,7 @@ describe("POST /api/admin/v3-spells/:id/reject — clears canonical", () => {
 // any prior canonical for the same composition hash. Guards validate the
 // composition and require a non-blank name, and the route is admin-only.
 // ---------------------------------------------------------------------------
-describe("POST /api/admin/v3-spells — from-scratch canonical creation", () => {
+describe("POST /api/admin/v3-spells: from-scratch canonical creation", () => {
   // A valid two-element composition built only from known keys.
   const composition: V3SpellComposition = {
     core: "fire",
@@ -873,7 +873,7 @@ describe("POST /api/admin/v3-spells — from-scratch canonical creation", () => 
 // blank name, trims the name, preserves description/image when omitted, and
 // recomputes the flagged value from the new name.
 // ---------------------------------------------------------------------------
-describe("PATCH /api/admin/v3-spells/:id — admin edit governance", () => {
+describe("PATCH /api/admin/v3-spells/:id: admin edit governance", () => {
   const spellId = "spellE";
 
   function mockExistingSpell(overrides: Record<string, any> = {}) {

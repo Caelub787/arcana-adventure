@@ -459,7 +459,7 @@ function ButtonView(p: NodeViewProps) {
       <Row label="Does"><ActionPicker noteId={ctx.noteId} value={a.actionId} onChange={(actionId) => p.updateAttributes({ actionId })} /></Row>
       <Row label="Text"><input value={a.label ?? ""} placeholder="(action name)" onChange={(e) => p.updateAttributes({ label: e.target.value })} className="h-7 w-full bg-stone-900 border border-stone-700 rounded px-1.5 text-xs" /></Row>
     </ConfigPopover></span>}>
-      <span contentEditable={false} className="inline-block align-middle my-0.5">{a.actionId ? <ActionButton actionId={a.actionId} label={a.label || undefined} look={look} /> : <span className="text-xs text-stone-500 px-1">[button — pick an action ⚙]</span>}</span>
+      <span contentEditable={false} className="inline-block align-middle my-0.5">{a.actionId ? <ActionButton actionId={a.actionId} label={a.label || undefined} look={look} /> : <span className="text-xs text-stone-500 px-1">[button: pick an action ⚙]</span>}</span>
     </Shell>
   );
 }
@@ -541,7 +541,7 @@ export function RollsConfig({ noteId, attrs, update }: { noteId: string; attrs: 
         <input list="ag-rolls-via" value={attrs.via ?? ""} placeholder="(this sheet)" onChange={(e) => update({ via: e.target.value.toLowerCase().replace(/[^a-z0-9_.*+]/g, "") })} className="h-7 w-full bg-stone-900 border border-stone-700 rounded px-1.5 text-xs font-mono" data-testid="ag-rolls-via" />
         <datalist id="ag-rolls-via">{labels.map((l) => <option key={l} value={l} />)}{["holder", "owner", "ability.holder*"].filter((l) => !labels.includes(l)).map((l) => <option key={l} value={l} />)}</datalist>
       </Row>
-      <div className="text-[10px] text-stone-500">The connection to the sheet that rolls and pays — e.g. <span className="font-mono">holder</span> on an ability, <span className="font-mono">owner</span> on an item, or a path through sheets: <span className="font-mono">ability.holder*</span> on an aspect (its ability's holder — <span className="font-mono">*</span> follows holder up as far as it goes, so an ability inside an ability still reaches the character). Empty: this sheet rolls.</div>
+      <div className="text-[10px] text-stone-500">The connection to the sheet that rolls and pays, e.g. <span className="font-mono">holder</span> on an ability, <span className="font-mono">owner</span> on an item, or a path through sheets: <span className="font-mono">ability.holder*</span> on an aspect (its ability's holder: <span className="font-mono">*</span> follows holder up as far as it goes, so an ability inside an ability still reaches the character). Empty: this sheet rolls.</div>
       <Row label="Costs">
         <div className="flex flex-wrap items-center gap-1">
           {costs.map((c) => <span key={c} className="inline-flex items-center gap-1 h-6 px-1.5 rounded bg-stone-800 text-[11px] font-mono">{c}<button type="button" onClick={() => update({ costs: costs.filter((x) => x !== c) })} className="text-stone-500 hover:text-red-400">×</button></span>)}
@@ -594,7 +594,7 @@ function EffectsView(p: NodeViewProps) {
           <input list="ag-effects-via" value={a.via ?? ""} placeholder="(this sheet)" onChange={(e) => p.updateAttributes({ via: e.target.value.toLowerCase().replace(/[^a-z0-9_.*+]/g, "") })} className="h-7 w-full bg-stone-900 border border-stone-700 rounded px-1.5 text-xs font-mono" data-testid="ag-effects-via" />
           <datalist id="ag-effects-via">{labels.map((l) => <option key={l} value={l} />)}{["bearer", "holder", "owner", "ability.holder*"].filter((l) => !labels.includes(l)).map((l) => <option key={l} value={l} />)}</datalist>
         </Row>
-        <div className="text-[10px] text-stone-500">The connection to the sheet whose values change — <span className="font-mono">bearer</span> on a wound, <span className="font-mono">owner</span> on an item, <span className="font-mono">holder</span> on a trait, or a path: <span className="font-mono">ability.holder*</span> on an aspect. Empty: this sheet.</div>
+        <div className="text-[10px] text-stone-500">The connection to the sheet whose values change, <span className="font-mono">bearer</span> on a wound, <span className="font-mono">owner</span> on an item, <span className="font-mono">holder</span> on a trait, or a path: <span className="font-mono">ability.holder*</span> on an aspect. Empty: this sheet.</div>
         <Row label="Only while"><input value={a.condition ?? ""} placeholder="(always)" onChange={(e) => p.updateAttributes({ condition: e.target.value })} className="h-7 w-full bg-stone-900 border border-stone-700 rounded px-1.5 text-xs font-mono" /></Row>
         <div className="text-[10px] text-stone-500">New effects start with this condition, e.g. <span className="font-mono">equipped</span> for gear.</div>
       </ConfigPopover>
@@ -639,14 +639,14 @@ function ComponentNodeView(p: NodeViewProps) {
   const look = nodeLook(a);
   return (
     <Shell selected={p.selected} editable={p.editor.isEditable} label={comp?.name ?? "component"} frame={{ look, onLook: lookUpdater(p) }} tools={<>
-      <ConfigPopover title={comp ? `Component — ${comp.name}` : "Component"} look={{ value: look, onChange: (l) => p.updateAttributes({ look: l }), kind: "component" }}>
+      <ConfigPopover title={comp ? `Component: ${comp.name}` : "Component"} look={{ value: look, onChange: (l) => p.updateAttributes({ look: l }), kind: "component" }}>
         <Row label="Component">
           <ComponentPicker value={a.componentId} onChange={(componentId) => p.updateAttributes({ componentId, bindings: {} })} />
         </Row>
         {(comp?.params ?? []).map((param) => (
           <Row key={param} label={`$${param}`}><RefPicker noteId={ctx.noteId} value={bindings[param]} placeholder={`(this sheet's ${param})`} onChange={(ref) => p.updateAttributes({ bindings: { ...bindings, [param]: ref } })} /></Row>
         ))}
-        {!ag.state.components.size && <div className="text-xs text-stone-500">Make components first — the Components button at the top of Sheets.</div>}
+        {!ag.state.components.size && <div className="text-xs text-stone-500">Make components first: the Components button at the top of Sheets.</div>}
       </ConfigPopover>
       <ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
     </>}>
@@ -696,7 +696,7 @@ export const AgIconNode = Node.create({
 });
 
 // --------------------------------------------------------------------------- crafting
-// A character's crafting (Blacksmithing, Alchemy, Rune Making — opening each
+// A character's crafting (Blacksmithing, Alchemy, Rune Making, opening each
 // craft's live tool), a recipe's setup, and an experiment's GM controls.
 function CraftStationView(p: NodeViewProps) {
   const ctx = useDocCtx();
@@ -822,7 +822,7 @@ export const AgCraftExperiment = Node.create({
 });
 
 // --------------------------------------------------------------------------- tooltip (inline)
-// A "?" placed in the text — after a title, say — that explains it on hover
+// A "?" placed in the text, after a title, say, that explains it on hover
 // (or a tap on phones), so help text doesn't have to sit on the page.
 function TipView(p: NodeViewProps) {
   const a = p.node.attrs;
@@ -839,7 +839,7 @@ function TipView(p: NodeViewProps) {
       </span>
       {open && (
         <AgPanel title="Tooltip" onClose={() => setOpen(false)} width={360} height={380} testId="ag-tip-editor">
-          <TooltipEditor value={text} onChange={(t) => p.updateAttributes({ text: t })} hint="What this explains — shown behind the ? on hover (or a tap on phones)" />
+          <TooltipEditor value={text} onChange={(t) => p.updateAttributes({ text: t })} hint="What this explains: shown behind the ? on hover (or a tap on phones)" />
           <div className="flex items-center gap-2 text-xs">
             <span className="text-stone-400">Size</span><input type="range" min={10} max={28} value={a.size || 14} onChange={(e) => p.updateAttributes({ size: Number(e.target.value) })} className="flex-1 accent-amber-500" />
             <button type="button" onClick={() => { setOpen(false); p.deleteNode(); }} className="h-7 px-2 rounded text-red-300 hover:bg-red-950">Remove</button>
@@ -1020,8 +1020,8 @@ export const AgTab = Node.create({
 /**
  * A block that can be folded shut.
  *
- * An item sheet opens with a slab of bookkeeping — quantity, weight, value,
- * durability — that matters when you are pricing something and is in the way
+ * An item sheet opens with a slab of bookkeeping, quantity, weight, value,
+ * durability, that matters when you are pricing something and is in the way
  * every other time. On a book it is in the way always: you opened it to read
  * the page.
  *
@@ -1035,7 +1035,7 @@ function FoldView(p: NodeViewProps) {
   const a = p.node.attrs;
   const foldId: string = a.foldId || "f";
   const noteId = ctx?.noteId ?? "";
-  // 1 open, 0 shut — a number, because that is what the store keeps.
+  // 1 open, 0 shut, a number, because that is what the store keeps.
   const open = useView("fold", noteId, foldId, a.open === false ? 0 : 1) === 1;
   const editable = p.editor.isEditable;
   const look = nodeLook(a);
@@ -1156,7 +1156,7 @@ function PagesView(p: NodeViewProps) {
                 title="Back" data-testid="ag-page-back"
               ><ChevronLeft className="h-4 w-4" /></button>
               <div className="flex-1 text-center text-[11px] text-stone-500" data-testid="ag-page-where">
-                {shown.length === 2 ? `Pages ${shown[0] + 1}–${shown[1] + 1} of ${total}` : `Page ${(shown[0] ?? 0) + 1} of ${total}`}
+                {shown.length === 2 ? `Pages ${shown[0] + 1} to ${shown[1] + 1} of ${total}` : `Page ${(shown[0] ?? 0) + 1} of ${total}`}
               </div>
               <button
                 type="button" onClick={() => turn(1)} disabled={(shown[shown.length - 1] ?? 0) >= total - 1}

@@ -1,7 +1,7 @@
 /**
  * The sheet browser used to be one list with a row of type chips. A table
  * reaches for characters, items, beasts and notes, so each of those gets a tab
- * and Items takes everything else — a blueprint or a recipe is a thing like
+ * and Items takes everything else, a blueprint or a recipe is a thing like
  * any other thing. Inside a tab it is folders, so there are no chips left.
  */
 import { describe, it, expect } from "vitest";
@@ -58,7 +58,7 @@ describe("which sheets each tab holds", () => {
 /**
  * A beast put on the table is a copy that belongs to its token: it can be
  * wounded and killed on its own. The browser leaves those out, so the only
- * beast anyone can pick up is the original with its own stats — not one
+ * beast anyone can pick up is the original with its own stats, not one
  * already halfway through a fight.
  */
 describe("beasts standing on the table", () => {

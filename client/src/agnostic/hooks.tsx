@@ -80,7 +80,7 @@ export function AgScopeProvider({ scope, children, onOpenNote, blocking = true, 
     [state, viewer.userId, viewer.isGM, realViewer, previewUserId, request, openNote, system]); // eslint-disable-line react-hooks/exhaustive-deps
   const usable = !!value && value.state.ready && !value.state.denied;
   // Non-blocking mounts (a whole campaign page) keep the same tree shape and
-  // just expose no context until Agnostic is ready — nothing remounts.
+  // just expose no context until Agnostic is ready, nothing remounts.
   if (!blocking) return <Ctx.Provider value={usable ? value : null}>{children}</Ctx.Provider>;
   if (!usable) {
     if (!value) return <div className="p-4 text-sm text-stone-400">Connecting…</div>;

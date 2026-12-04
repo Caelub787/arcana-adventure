@@ -1,6 +1,6 @@
 // The Table's two live blocks, for the Table sheet's page.
 //
-// The Table is an ordinary sheet — the GM writes on it like any other, moves
+// The Table is an ordinary sheet, the GM writes on it like any other, moves
 // these about, puts headings round them and types whatever else the group
 // needs in between. Only the two things that have to be live are components:
 // Fate, the GM's count of how close the party is to it landing on them, and
@@ -59,7 +59,7 @@ export function AgTableButton() {
  * A row per player, holding the sheet that player is playing.
  *
  * Playing a sheet is one at a time, so there is exactly one answer each.
- * Someone playing nothing still gets a row under their own name — their
+ * Someone playing nothing still gets a row under their own name, their
  * tokens are theirs, not their character's, so they have them either way.
  * The GM is not a row: the tokens are for the people they are handed to.
  */
@@ -262,7 +262,7 @@ export function TokensBlock() {
 
       {giving && (
         <AgSelector title="Give a token" testId="ag-table-give"
-          emptyText="No tokens yet — make one below."
+          emptyText="No tokens yet: make one below."
           items={tokenSheets.map((t) => ({ id: t.id, name: t.name, sub: whatItDoes(state, t.id) }))}
           onPick={(id) => { const to = giving; setGiving(null); if (to) void request({ op: "table.give", userId: to, tokenId: id }).catch(fail); }}
           onClose={() => setGiving(null)}

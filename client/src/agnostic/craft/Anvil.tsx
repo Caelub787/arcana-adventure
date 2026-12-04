@@ -1,5 +1,5 @@
 // The anvil: the metal, the heat, and the gold outline to work it down to. The
-// outline can be a blueprint's part or a mold the smith drew themselves — the
+// outline can be a blueprint's part or a mold the smith drew themselves, the
 // anvil doesn't know the difference, so both are played here.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Flame, Hammer, Wind, Droplets, ArrowLeft, Disc3 } from "lucide-react";
@@ -49,8 +49,8 @@ function outward(metal: Metal, fx: number, fy: number): number | null {
 
 /**
  * The anvil: the metal, the heat and the gold outline to work it down to. It
- * doesn't care what the outline is — a blueprint's part or a mold the smith
- * drew themselves — so the shape, the material and what happens at the quench
+ * doesn't care what the outline is, a blueprint's part or a mold the smith
+ * drew themselves, so the shape, the material and what happens at the quench
  * all come in from whoever is using it.
  */
 export function Anvil({ title, sub, shape, matId, skill, s, set, playing, onBack, onQuench, stats }: {
@@ -240,11 +240,11 @@ export function Anvil({ title, sub, shape, matId, skill, s, set, playing, onBack
         {playing && <button type="button" onClick={onBack} className="h-8 w-8 shrink-0 rounded-md border border-stone-700 text-stone-300 grid place-items-center hover:border-stone-500" title="Back (this work isn't saved)" data-testid="forge-back"><ArrowLeft className="h-4 w-4" /></button>}
         <div className="min-w-0">
           <div className="text-sm font-semibold text-stone-100 truncate">{title}</div>
-          <div className="text-[11px] text-stone-400 truncate">{matId ? state.notes.get(matId)?.name : "no material"}{mat.hasHeat ? ` · hammer it at ${mat.heatMin}–${mat.heatMax}°` : " · no heat needed"}{sub ? ` · ${sub}` : ""}</div>
+          <div className="text-[11px] text-stone-400 truncate">{matId ? state.notes.get(matId)?.name : "no material"}{mat.hasHeat ? ` · hammer it at ${mat.heatMin} to ${mat.heatMax}°` : " · no heat needed"}{sub ? ` · ${sub}` : ""}</div>
         </div>
         <div className="ml-auto flex items-center gap-1.5 shrink-0">
           <Stat icon={<Hammer className="h-3.5 w-3.5" />} value={`${shapePct}%`} color={pctColor(shapePct)} title="Shape: how close it is to the outline" testId="forge-shape" />
-          {mat.hasHeat && <Stat icon={<Flame className="h-3.5 w-3.5" />} value={strikes ? `${heatPct}%` : "—"} color={pctColor(heatPct)} title="Heat control: blows struck in the green band" />}
+          {mat.hasHeat && <Stat icon={<Flame className="h-3.5 w-3.5" />} value={strikes ? `${heatPct}%` : "None"} color={pctColor(heatPct)} title="Heat control: blows struck in the green band" />}
         </div>
       </div>
       <canvas ref={canvas} width={W} height={H} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
@@ -275,8 +275,8 @@ export function Anvil({ title, sub, shape, matId, skill, s, set, playing, onBack
       {playing && (
         <div className="text-[11px] text-stone-500" data-testid="forge-hint">
           {tool === "hammer"
-            ? <>Hit the red stock to knock it off, block by block — down to the gold line. Hammer while the heat is in the green band. <span className="text-stone-400">Blacksmithing {skill}: {SKILL_WORDS[skill]}</span>{miss > 0 && <span className="text-amber-300/90"> Hit the metal itself.</span>}</>
-            : <>The grindstone smooths the edge down to the gold line: hold it on the stock near the line and move along it to bring out points and curves. It wears from the outside in, only within about a block of the line — stock farther out is the hammer's. <span className="text-stone-400">Blacksmithing {skill}: {GRIND_WORDS[skill]}</span>{skate && <span className="text-amber-300/90" data-testid="forge-skate"> {skate === "far" ? "That's too far from the line — hammer it away first." : "Grinding there would knock a whole piece off — hammer the stock beyond it first."}</span>}</>}
+            ? <>Hit the red stock to knock it off, block by block, down to the gold line. Hammer while the heat is in the green band. <span className="text-stone-400">Blacksmithing {skill}: {SKILL_WORDS[skill]}</span>{miss > 0 && <span className="text-amber-300/90"> Hit the metal itself.</span>}</>
+            : <>The grindstone smooths the edge down to the gold line: hold it on the stock near the line and move along it to bring out points and curves. It wears from the outside in, only within about a block of the line, stock farther out is the hammer's. <span className="text-stone-400">Blacksmithing {skill}: {GRIND_WORDS[skill]}</span>{skate && <span className="text-amber-300/90" data-testid="forge-skate"> {skate === "far" ? "That's too far from the line, hammer it away first." : "Grinding there would knock a whole piece off, hammer the stock beyond it first."}</span>}</>}
         </div>
       )}
       <ResultBanner result={s.result} onOpen={openNote} />

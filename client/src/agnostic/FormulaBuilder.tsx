@@ -1,4 +1,4 @@
-// Formula builder — GMs build formulas by clicking values and functions; the
+// Formula builder, GMs build formulas by clicking values and functions; the
 // text is shown (and editable) but never required. Validated as you type and
 // previewed live against the sheet's real values.
 import React, { useEffect, useRef, useState } from "react";
@@ -73,7 +73,7 @@ export function FormulaInput({ noteId, value, onChange, allowDice = false, local
         </div>
         <button type="button" onClick={() => setBuilder(!builder)} className={`h-8 px-2 rounded text-xs inline-flex items-center gap-1 shrink-0 ${builder ? "bg-amber-600 text-white" : "bg-stone-800 hover:bg-stone-700 text-stone-200"}`} title="Formula builder" data-testid={testId ? `${testId}-builder` : undefined}><Plus className="h-3.5 w-3.5" /><Calculator className="h-3.5 w-3.5" /></button>
         {builder && (
-          <AgPanel title="Formula builder — click to add" onClose={() => setBuilder(false)} width={380} height={560} testId="ag-formula-builder">
+          <AgPanel title="Formula builder: click to add" onClose={() => setBuilder(false)} width={380} height={560} testId="ag-formula-builder">
             <div className="rounded border border-stone-800 bg-stone-950 px-2 py-1.5 font-mono text-xs text-amber-100 break-all min-h-8">{value || <span className="text-stone-600">(empty)</span>}</div>
             <Section title="Values">
               <input value={vq} onChange={(e) => setVq(e.target.value)} placeholder="Search values…" className="w-full h-8 mb-1.5 px-2 rounded bg-stone-800 border border-stone-700 text-xs text-stone-100" />

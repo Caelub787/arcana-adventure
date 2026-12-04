@@ -1,5 +1,5 @@
 // Presentation widgets. Every one of them reads the single live value from
-// the scope store and writes back through ops — the same HP shows (and
+// the scope store and writes back through ops, the same HP shows (and
 // changes) identically on a sheet, the player tracker and a battlemap token.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Minus, Plus, Dices, Image as ImageIcon, Loader2, User as UserIcon, Skull as SkullIcon, Package as PackageIcon, Sparkles as SparklesIcon, Swords as SwordsIcon, Star as StarIcon, HeartPulse as HeartPulseIcon, MapPin as MapPinIcon, Dna as DnaIcon, StickyNote as StickyNoteIcon, Hammer as HammerIcon, FlaskConical as FlaskIcon, PenTool as PenToolIcon, Anvil as AnvilIcon, Wand2 as WandIcon } from "lucide-react";
@@ -57,7 +57,7 @@ export function useFieldWriter() {
   stateRef.current = state;
   return useMemo(() => {
     const fail = (e: any) => { toast({ title: "Couldn't change it", description: e.message, variant: "destructive" }); throw e; };
-    // A value that goes up with its maximum (HP) stops at it — the server does the same.
+    // A value that goes up with its maximum (HP) stops at it, the server does the same.
     const capped = (f: AgField, value: any) => {
       if (typeof value !== "number" || !f.options?.follows) return value;
       const m = effOf(resolveRef(stateRef.current, f.noteId, f.options.follows)[0]);
@@ -75,7 +75,7 @@ export function useFieldWriter() {
       },
       adjust: (f: AgField, delta: number) => {
         const cur = typeof f.value === "number" ? f.value : Number(f.value) || 0;
-        // A loss comes off temporary points first (Temp HP before HP) — the server does the same.
+        // A loss comes off temporary points first (Temp HP before HP), the server does the same.
         const shield = delta < 0 && f.options?.shield ? resolveRef(stateRef.current, f.noteId, f.options.shield)[0] : undefined;
         if (shield && typeof shield.value === "number" && shield.value > 0) {
           const soak = Math.min(shield.value, -delta);
@@ -135,7 +135,7 @@ function NumberEditor({ field, max, children }: { field: AgField; max?: number |
     <>
       <div className="contents" onClick={panel.show}>{children}</div>
       {panel.open && (
-      <AgPanel title={`${field.label}${note?.name ? ` — ${note.name}` : ""}`} onClose={panel.hide} panelKey={panel.panelKey} width={300} height={shield ? 300 : 220} testId="ag-number-panel">
+      <AgPanel title={`${field.label}${note?.name ? `: ${note.name}` : ""}`} onClose={panel.hide} panelKey={panel.panelKey} width={300} height={shield ? 300 : 220} testId="ag-number-panel">
         <div className="text-xs text-stone-400 mb-1.5">{field.label}{max != null ? ` (max ${formatValue(max)})` : ""}</div>
         <div className="flex items-center gap-1">
           {[-5, -1].map((d) => <button key={d} type="button" onClick={() => w.adjust(field, d)} className="h-9 px-2 rounded bg-stone-800 hover:bg-red-900/60 text-sm text-stone-200">{d}</button>)}
@@ -297,7 +297,7 @@ function Dial({ field, maxField, color = "#38bdf8", size = 56, look }: { field: 
 
 /**
  * A shown value that opens its own editor on double-click (long-press on
- * touch), in a floating panel — no edit mode, nothing else changes.
+ * touch), in a floating panel, no edit mode, nothing else changes.
  */
 /**
  * Double-click (or long-press) a value to change it right where it is. An empty
@@ -313,7 +313,7 @@ export function EditOnDoubleClick({ field, children, empty }: { field?: AgField;
   const parts = (field?.options.reads?.length ?? 0) + (field?.options.opens?.length ?? 0) > 0;
   const editable = !!field && (field.type === "formula" ? parts : field.type === "dice" ? isGM : canEditField(field));
   if (!editable) return <>{children}</>;
-  if (empty) children = <span className="inline-block min-w-[1.5em] text-stone-500 font-normal border-b border-dashed border-stone-600" title="Empty — double-click to fill in">—</span>;
+  if (empty) children = <span className="inline-block min-w-[1.5em] text-stone-500 font-normal border-b border-dashed border-stone-600" title="Empty: double-click to fill in">None</span>;
   const cancel = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
   return (
     <>
@@ -358,7 +358,7 @@ function PartsEditor({ field }: { field: AgField }) {
     <div className="space-y-2">
       {reads.map((f) => row(f, <span className="font-mono text-base text-stone-200 tabular-nums">{formatValue(effOf(f), f.options.decimals)}</span>))}
       {opens.map((f) => row(f, <FieldInput field={f} className="shrink-0" />))}
-      {!opens.length && <div className="text-[11px] text-stone-500">Nothing to change here — this one is worked out for you.</div>}
+      {!opens.length && <div className="text-[11px] text-stone-500">Nothing to change here, this one is worked out for you.</div>}
       <div className="flex items-center justify-between gap-3 border-t border-stone-700 pt-2">
         <span className="text-sm font-semibold text-stone-200">{field.label}</span>
         <span className={`font-mono text-lg font-bold tabular-nums ${field.err ? "text-red-400" : "text-amber-300"}`} title={field.err ?? undefined} data-testid={`ag-parts-total-${field.key}`}>
@@ -412,7 +412,7 @@ export function FieldInput({ field, className = "" }: { field: AgField; classNam
   if (field.type === "formula") return <span className={`font-mono ${field.err ? "text-red-400" : "text-amber-200"} ${className}`} title={field.err ?? undefined}>{field.err ? "⚠" : formatValue(v, field.options.decimals)}</span>;
   if (field.type === "dice") return <span className={`font-mono text-sky-300 ${className}`}>{String(v ?? "")}</span>;
   if (!editable) {
-    if (field.type === "image") return v ? <img src={String(v)} alt={field.label} className={`max-w-full rounded ${className}`} /> : <span className="text-stone-500">—</span>;
+    if (field.type === "image") return v ? <img src={String(v)} alt={field.label} className={`max-w-full rounded ${className}`} /> : <span className="text-stone-500">None</span>;
     if (field.type === "boolean") return <span className={className}>{v ? "✓" : "✗"}</span>;
     if (field.options.isColor && typeof v === "string") return <span className={`inline-block h-4 w-6 rounded border border-stone-700 align-middle ${className}`} style={{ background: v }} title={v} />;
     if (field.options.isDate) return <span className={className}><BirthdayValue field={field} /></span>;
@@ -441,7 +441,7 @@ export function FieldInput({ field, className = "" }: { field: AgField; classNam
     case "select":
       return (
         <span className={`inline-block min-w-[120px] ${className}`} aria-label={field.label}>
-          <PickField value={String(v ?? "")} items={(field.options.choices ?? []).map((c) => ({ id: c, name: c }))} onChange={(c) => w.set(field, c)} title={field.label} placeholder="—" noneLabel="— (none)" emptyText="No choices yet — the GM adds them in the Values tab." />
+          <PickField value={String(v ?? "")} items={(field.options.choices ?? []).map((c) => ({ id: c, name: c }))} onChange={(c) => w.set(field, c)} title={field.label} placeholder="" noneLabel="(none)" emptyText="No choices yet: the GM adds them in the Values tab." />
         </span>
       );
     case "image":
@@ -484,7 +484,7 @@ export async function uploadImage(file: File): Promise<string> {
   return storeAgImage(dataUrl);
 }
 
-/** Keep a picture (a data: URL) for sheets — in the database, so it's there for everyone, for good. */
+/** Keep a picture (a data: URL) for sheets, in the database, so it's there for everyone, for good. */
 export const storeAgImage = storeImage;
 
 /** One field shown the way the GM picked. */
@@ -518,7 +518,7 @@ function FieldDisplayCore({ noteId, refPath, maxRef, display, label, showLabel =
   const fields = resolveRef(state, noteId, refPath, params);
   const maxField = maxRef ? resolveRef(state, noteId, maxRef, params)[0] : undefined;
   const field = fields[0];
-  if (!field) return <span className="text-stone-600 text-xs" title={`Nothing at "${refPath}" for this viewer`}>—</span>;
+  if (!field) return <span className="text-stone-600 text-xs" title={`Nothing at "${refPath}" for this viewer`}>None</span>;
   const name = label || field.label;
   // Choice values can carry their own colour (rarity, type…).
   const choiceColor = field.options.choiceColors?.[String(effOf(field) ?? "")];
@@ -715,7 +715,7 @@ export function ActionButton({ actionId, label, className = "", look, compact }:
         height: look?.height, minWidth: look?.minWidth, fontSize: look?.fontSize, borderRadius: look?.radius,
         fontWeight: look?.bold ? 700 : undefined, fontStyle: look?.italic ? "italic" : undefined, WebkitTouchCallout: "none",
       }}
-      title={allowed ? `${action.name} — hold (or right-click) for advantage, disadvantage or a modifier` : "You can't use this"}
+      title={allowed ? `${action.name}, hold (or right-click) for advantage, disadvantage or a modifier` : "You can't use this"}
       aria-label={text}
       data-testid={`ag-action-${action.name}`}
     >
@@ -784,7 +784,7 @@ export function RollModsPanel({ name, onRoll, onClose, scale }: { name: string; 
     </>
   );
   return (
-    <AgPanel title={<span>{scale ? name : `Roll options — ${name}`}</span>} onClose={onClose} width={400} height={scale ? 470 : 330} testId="ag-rollmods"
+    <AgPanel title={<span>{scale ? name : `Roll options: ${name}`}</span>} onClose={onClose} width={400} height={scale ? 470 : 330} testId="ag-rollmods"
       footer={<>
         <button type="button" onClick={onClose} className="h-9 px-3 rounded text-sm text-stone-300 hover:bg-stone-800" data-testid="ag-rollmods-cancel">Cancel</button>
         <button type="button" disabled={!!scale && cost > scale.have} onClick={() => onRoll({ mode, bonus, ...(scale ? { extra } : {}) })} className="h-9 px-4 rounded bg-amber-600 hover:bg-amber-500 text-white text-sm inline-flex items-center gap-1.5 disabled:opacity-40" data-testid="ag-rollmods-roll">
@@ -852,7 +852,7 @@ export function Portrait({ note, size = 48, radius = 8, className = "" }: { note
 
 /**
  * Pictures saved before they were kept in the database were files on the server,
- * lost at the next redeploy — but the GM's browser often still has them. When it
+ * lost at the next redeploy, but the GM's browser often still has them. When it
  * shows one, it's put back (into the database) and the sheet points at it, so
  * everyone sees it again. Once per picture.
  */
@@ -959,7 +959,7 @@ export function WidgetView({ widget, opts, w, h }: { widget: AgWidget; opts: Lay
     case "component": return <ComponentView componentId={widget.componentId} noteId={opts.noteId} bindings={widget.bindings} width={w} lastRoll={opts.lastRoll} />;
     case "shape":
       // A line is just a top border; anything else gets an even border all round.
-      // (Never pass borderTop: undefined next to border — React then wipes the top edge.)
+      // (Never pass borderTop: undefined next to border, React then wipes the top edge.)
       return <div className="w-full h-full" style={{
         background: widget.shape === "line" ? "transparent" : widget.color, borderRadius: widget.shape === "circle" ? "50%" : widget.radius ?? 0,
         opacity: widget.opacity ?? 1,

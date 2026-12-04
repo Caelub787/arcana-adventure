@@ -78,7 +78,7 @@ export function getCaretCoordinates(
 
   const value = el.value.substring(0, position);
   // Replace spaces with non-breaking spaces is *not* needed for textareas
-  // because we set white-space: pre-wrap. Just escape nothing — assign as
+  // because we set white-space: pre-wrap. Just escape nothing, assign as
   // text node so HTML is not interpreted.
   div.textContent = value;
 
@@ -113,8 +113,7 @@ export interface SelectionRect {
 /**
  * Compute one rectangle per visual line for the text range [start, end) inside
  * a <textarea>. Uses the same mirror-div technique as `getCaretCoordinates`,
- * but wraps the selected slice in a <span> and reads `getClientRects()` —
- * which returns one rect per wrapped line for inline content. Coordinates are
+ * but wraps the selected slice in a <span> and reads `getClientRects()`, * which returns one rect per wrapped line for inline content. Coordinates are
  * returned in the same reference frame as `getCaretCoordinates` (i.e. measured
  * from the textarea's padding edge), so the two helpers can be mixed freely.
  */

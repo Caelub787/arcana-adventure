@@ -1,4 +1,4 @@
-// The setup of a blueprint, recipe or rune recipe — the block on its page.
+// The setup of a blueprint, recipe or rune recipe, the block on its page.
 // The GM builds it here (parts and their shapes, steps, ingredients, the
 // sigil, what it makes and what each tier does); players see what it needs.
 // It's kept as JSON in the sheet's "craft" value.
@@ -25,7 +25,7 @@ export function CraftDefBlock({ noteId }: { noteId: string }) {
   const note = state.notes.get(noteId);
   const field = Array.from(state.fields.values()).find((f) => f.noteId === noteId && f.key === "craft");
   const config = useMemo(() => parseCraftConfig(field?.value), [field?.value]);
-  // A scroll carries a copy of what it teaches (kept in step with the recipe) — it's read here, never edited.
+  // A scroll carries a copy of what it teaches (kept in step with the recipe), it's read here, never edited.
   const scroll = Array.from(state.fields.values()).some((f) => f.noteId === noteId && f.key === "teaches");
   const editable = viewer.isGM && canEditBody && !scroll;
   const [giving, setGiving] = useState(false);
@@ -60,8 +60,8 @@ export function CraftDefBlock({ noteId }: { noteId: string }) {
   return (
     <div className="rounded-lg border border-stone-700 bg-stone-900/60 p-3 space-y-3" data-testid={`craft-def-${config.kind}`}>
       <div className="flex items-center gap-2">
-        <div className="text-[10px] uppercase tracking-wide text-amber-400/80 flex-1">{scroll ? `Teaches — ${CRAFT_KIND_LABEL[config.kind]}` : `${CRAFT_KIND_LABEL[config.kind]}${editable ? " — setup" : ""}`}</div>
-        {editable && <button type="button" onClick={() => setGiving(true)} className="h-7 px-2.5 rounded-md bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-medium inline-flex items-center gap-1.5" title="A scroll that teaches this — whoever carries one knows it" data-testid="craft-def-make-scroll"><ScrollText className="h-3.5 w-3.5" /> Make a scroll</button>}
+        <div className="text-[10px] uppercase tracking-wide text-amber-400/80 flex-1">{scroll ? `Teaches: ${CRAFT_KIND_LABEL[config.kind]}` : `${CRAFT_KIND_LABEL[config.kind]}${editable ? ": setup" : ""}`}</div>
+        {editable && <button type="button" onClick={() => setGiving(true)} className="h-7 px-2.5 rounded-md bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-medium inline-flex items-center gap-1.5" title="A scroll that teaches this, whoever carries one knows it" data-testid="craft-def-make-scroll"><ScrollText className="h-3.5 w-3.5" /> Make a scroll</button>}
       </div>
       {giving && <ScrollGiver defId={noteId} onClose={() => setGiving(false)} />}
       <DefSummary c={config} />
@@ -99,7 +99,7 @@ function ScrollGiver({ defId, onClose }: { defId: string; onClose: () => void })
 }
 
 // --------------------------------------------------------------------------- what it takes (everyone)
-/** What a recipe needs and makes, at a glance — for the players who read it, and on its scrolls. */
+/** What a recipe needs and makes, at a glance, for the players who read it, and on its scrolls. */
 function DefSummary({ c }: { c: CraftConfig }) {
   const { state } = useAg();
   const name = (id?: string | null) => (id ? state.notes.get(id)?.name : undefined);
@@ -108,7 +108,7 @@ function DefSummary({ c }: { c: CraftConfig }) {
   const rows: Array<[string, React.ReactNode]> = [];
   if (c.kind === "forge") {
     rows.push(["Parts", <>{c.parts.map((p) => <span key={p.key} className={chip}>{p.label}{p.optional ? <span className="text-stone-500">optional</span> : null}</span>)}</>]);
-    rows.push(["Materials", <span className="text-[11px] text-stone-300">One per part — a metal for blades and extras (heated at the forge); wood, leather or metal for handles.</span>]);
+    rows.push(["Materials", <span className="text-[11px] text-stone-300">One per part: a metal for blades and extras (heated at the forge); wood, leather or metal for handles.</span>]);
     rows.push(["Weapon", <span className="text-[11px] text-stone-300">d{c.damageDie} damage{name(c.output) ? ` · makes ${name(c.output)}` : ""}</span>]);
   }
   if (c.kind === "alchemy") {
@@ -120,7 +120,7 @@ function DefSummary({ c }: { c: CraftConfig }) {
     rows.push(["Ingredients", c.ingredients.length ? <>{needs(c.ingredients)}</> : <span className="text-[11px] text-stone-500">none</span>]);
     if (c.tools.length) rows.push(["Tool", <>{c.tools.map((t, i) => <span key={i} className={chip}>{t.name}</span>)}<span className="text-[10px] text-stone-500">any one</span></>]);
     rows.push(["Ink", <span className="text-[11px] text-stone-300">{c.needsInk ? "Needs a liquid or ink" : "Optional (colours the rune)"}</span>]);
-    rows.push(["Room", <span className="text-[11px] text-stone-300">Takes up space on the item — it can't be cut across a rune already there</span>]);
+    rows.push(["Room", <span className="text-[11px] text-stone-300">Takes up space on the item, it can't be cut across a rune already there</span>]);
   }
   return (
     <div className="space-y-1.5" data-testid="craft-def-summary">
@@ -161,7 +161,7 @@ function useOutputStats(outputId?: string | null) {
 }
 const statLabel = (kind: CraftKind, key: string) => STAT_KEYS[kind].find(([k]) => k === key)?.[1] ?? key.replace(/_/g, " ");
 /**
- * What the made item gets by craftsmanship: for each value, what each tier gives — a number (set to it, or added to
+ * What the made item gets by craftsmanship: for each value, what each tier gives, a number (set to it, or added to
  * what the crafting gave: a forged weapon's damage comes from how well its blade was hammered; "add" builds on that),
  * or dice, a choice or words (set). The made item's own values are offered first, so a Fine potion can roll more dice
  * or heal a worse wound.
@@ -177,7 +177,7 @@ function StatsEditor({ kind, effects, onChange, editable, note, outputId }: { ki
   if (!editable && !effects.length) return null;
   return (
     <div className="space-y-1.5" data-testid="craft-def-stats">
-      <Head>Output by craftsmanship <span className="text-[10px] text-stone-500 font-normal">— {note}</span></Head>
+      <Head>Output by craftsmanship <span className="text-[10px] text-stone-500 font-normal">{note}</span></Head>
       {effects.map((e, i) => {
         const cell = cellOf(e);
         return (
@@ -210,7 +210,7 @@ function StatsEditor({ kind, effects, onChange, editable, note, outputId }: { ki
 function BrewDefaults() {
   return (
     <div className="text-[11px] text-stone-400 rounded-md border border-stone-800 bg-stone-900/60 p-2" data-testid="craft-def-brew-defaults">
-      Unless set above, a better brew is stronger: <span style={{ color: TIER_COLOR.weak }}>Weak</span> rolls one die fewer, <span style={{ color: TIER_COLOR.slight }}>Fine</span> one die more, <span style={{ color: TIER_COLOR.huge }}>Masterwork</span> two more — with potency {TIER_BONUS.weak} / +{TIER_BONUS.slight} / +{TIER_BONUS.huge} and worth ×{TIER_WORTH.weak} / ×{TIER_WORTH.slight} / ×{TIER_WORTH.huge}. A failed brew is inert.
+      Unless set above, a better brew is stronger: <span style={{ color: TIER_COLOR.weak }}>Weak</span> rolls one die fewer, <span style={{ color: TIER_COLOR.slight }}>Fine</span> one die more, <span style={{ color: TIER_COLOR.huge }}>Masterwork</span> two more: with potency {TIER_BONUS.weak} / +{TIER_BONUS.slight} / +{TIER_BONUS.huge} and worth ×{TIER_WORTH.weak} / ×{TIER_WORTH.slight} / ×{TIER_WORTH.huge}. A failed brew is inert.
     </div>
   );
 }
@@ -230,7 +230,7 @@ const AddBtn = ({ onClick, label, testId }: { onClick: () => void; label: string
 const Icon = ({ onClick, children, title }: { onClick: () => void; children: React.ReactNode; title: string }) => <button type="button" onClick={onClick} title={title} className="h-7 w-7 grid place-items-center rounded text-stone-400 hover:text-stone-100 hover:bg-stone-800">{children}</button>;
 const move = <T,>(a: T[], i: number, d: number) => { const j = i + d; if (j < 0 || j >= a.length) return a; const b = [...a]; [b[i], b[j]] = [b[j], b[i]]; return b; };
 
-/** Pick an item sheet (an original or a template) — what's needed, or what's made. */
+/** Pick an item sheet (an original or a template), what's needed, or what's made. */
 function useItemPicker() {
   const { state } = useAg();
   const [pick, setPick] = useState<null | { title: string; onPick: (n: AgNote) => void }>(null);
@@ -278,7 +278,7 @@ function OutputEditor({ label, id, onChange, editable, hint }: { label: string; 
 
 function TierTable({ values, onChange, editable, tiers = CRAFT_TIERS, testPrefix, cell = { kind: "num" }, signed = true }: { values: Partial<Record<CraftTier, number | string>>; onChange: (v: Partial<Record<CraftTier, number | string>>) => void; editable: boolean; tiers?: CraftTier[]; testPrefix?: string; cell?: Cell; signed?: boolean }) {
   const put = (t: CraftTier, v: number | string | undefined) => { const next = { ...values }; if (v === undefined || v === "") delete next[t]; else next[t] = v; onChange(next); };
-  const shown = (v: number | string | undefined) => (v === undefined ? "—" : typeof v === "number" ? `${signed && v > 0 ? "+" : ""}${v}` : v);
+  const shown = (v: number | string | undefined) => (v === undefined ? "None" : typeof v === "number" ? `${signed && v > 0 ? "+" : ""}${v}` : v);
   return (
     <div className="grid grid-cols-5 gap-1 max-w-[26rem]">
       {tiers.map((t) => (
@@ -288,9 +288,9 @@ function TierTable({ values, onChange, editable, tiers = CRAFT_TIERS, testPrefix
             : cell.kind === "num" ? <Num value={typeof values[t] === "number" ? (values[t] as number) : undefined} onChange={(v) => put(t, v)} className="w-full" testId={testPrefix ? `${testPrefix}-${t}` : undefined} />
             : cell.kind === "choice" ? (
               <select value={String(values[t] ?? "")} onChange={(e) => put(t, e.target.value)} className={`${inputCls} w-full appearance-none text-center !px-0.5`} data-testid={testPrefix ? `${testPrefix}-${t}` : undefined}>
-                <option value="">—</option>{cell.choices.map((c) => <option key={c} value={c}>{c}</option>)}
+                <option value="">None</option>{cell.choices.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
-            ) : <Text value={values[t] === undefined ? "" : String(values[t])} onChange={(v) => put(t, v.trim())} className="w-full text-center font-mono" placeholder="—" testId={testPrefix ? `${testPrefix}-${t}` : undefined} />}
+            ) : <Text value={values[t] === undefined ? "" : String(values[t])} onChange={(v) => put(t, v.trim())} className="w-full text-center font-mono" placeholder="" testId={testPrefix ? `${testPrefix}-${t}` : undefined} />}
         </label>
       ))}
     </div>
@@ -324,8 +324,8 @@ function ForgeDef({ c, save, editable }: { c: ForgeConfig; save: (c: ForgeConfig
           <select value={c.damageDie} disabled={!editable} onChange={(e) => set({ damageDie: Number(e.target.value) })} className={inputCls}>{[4, 6, 8, 10, 12, 20].map((d) => <option key={d} value={d}>d{d}</option>)}</select>
           <span className="text-[10px] text-stone-500">the blade's quality adds to it; handles add accuracy</span>
         </Row>
-        <OutputEditor label="Makes" id={c.output} editable={editable} onChange={(output) => set({ output })} hint="a plain item — choose a weapon template (its Attack / Damage rolls follow the parts)" />
-        <OutputEditor label="Parts are made as" id={c.partTemplate} editable={editable} onChange={(partTemplate) => set({ partTemplate })} hint="a plain item — choose a Part template" />
+        <OutputEditor label="Makes" id={c.output} editable={editable} onChange={(output) => set({ output })} hint="a plain item: choose a weapon template (its Attack / Damage rolls follow the parts)" />
+        <OutputEditor label="Parts are made as" id={c.partTemplate} editable={editable} onChange={(partTemplate) => set({ partTemplate })} hint="a plain item: choose a Part template" />
         <StatsEditor kind="forge" effects={c.effects ?? []} editable={editable} onChange={(effects) => set({ effects })} note="the weapon's numbers by how well it was made (without these, they come from the parts as forged)" />
       </div>
       {preview && <img src={preview} alt="" className="w-full rounded-lg border border-stone-800" />}
@@ -358,7 +358,7 @@ function AlchemyDef({ c, save, editable }: { c: AlchemyConfig; save: (c: Alchemy
           </Row>
         ))}
       </div>
-      <OutputEditor label="Makes" id={c.output} editable={editable} onChange={(output) => set({ output })} hint="a plain item — choose a potion (its rolls can add “potency”)" />
+      <OutputEditor label="Makes" id={c.output} editable={editable} onChange={(output) => set({ output })} hint="a plain item: choose a potion (its rolls can add “potency”)" />
       <StatsEditor kind="alchemy" outputId={c.output} effects={c.effects ?? []} editable={editable} onChange={(effects) => set({ effects })} note="set what each grade of brew gives; a failed brew is inert" />
       {!(c.effects ?? []).length && <BrewDefaults />}
     </div>
@@ -370,7 +370,7 @@ function RuneDef({ c, save, editable }: { c: RuneConfig; save: (c: RuneConfig) =
   const { state } = useAg();
   const set = (p: Partial<RuneConfig>) => save({ ...c, ...p });
   // Each ink the rune is drawn in, with the colour it will really be drawn in
-  // when one has been named — so the pad shows the rune as it will look.
+  // when one has been named, so the pad shows the rune as it will look.
   const inkSlots = (c.inks ?? []).map((need, i) => {
     const note = need.noteId ? state.notes.get(need.noteId) : undefined;
     const own = note ? Array.from(state.fields.values()).find((f) => f.noteId === note.id && f.key === "ink_color") : undefined;
@@ -409,23 +409,23 @@ function RuneDef({ c, save, editable }: { c: RuneConfig; save: (c: RuneConfig) =
           onChange={(inks) => set({ inks, sigilInk: (c.sigilInk ?? []).map((v) => (typeof v === "number" && v < inks.length ? v : null)) })} />
         <div className="text-[11px] text-stone-500">
           {(c.inks?.length ?? 0) > 1
-            ? <>Pick an ink above the pad before drawing a stroke and that stroke is cut in that ink. The crafter has to change ink in the same places — {inkStrokeCounts(c).map((n, i) => `${n} in ${inkSlots[i]?.name ?? "?"}`).join(", ")}.</>
+            ? <>Pick an ink above the pad before drawing a stroke and that stroke is cut in that ink. The crafter has to change ink in the same places, {inkStrokeCounts(c).map((n, i) => `${n} in ${inkSlots[i]?.name ?? "?"}`).join(", ")}.</>
             : <>Add two or more and the rune is drawn in parts: you say which strokes want which ink, and the crafter has to change ink part-way to get it right.</>}
         </div>
       </div>
-      <OutputEditor label="Makes" id={c.output} editable={editable} onChange={(output) => set({ output })} hint="a plain rune item — choose a Rune template" />
+      <OutputEditor label="Makes" id={c.output} editable={editable} onChange={(output) => set({ output })} hint="a plain rune item, choose a Rune template" />
     </div>
   );
 }
 
 /**
- * The sigil maker. A rune's sigil is strokes in a 0–100 box, and the ones a
+ * The sigil maker. A rune's sigil is strokes in a 0100 box, and the ones a
  * system ships with look deliberate because they are built out of straight
  * lines and arcs. A sigil scribbled with a mouse never does, so the GM gets the
  * same pieces to build with: a line, an arc, a ring, a polygon, a star, and a
  * pen whose wobble is smoothed out. Points snap to a lattice so strokes meet
  * cleanly, the mirror draws both halves of a symmetrical rune at once, and
- * Fit centres the whole thing and grows it to fill the box — which is most of
+ * Fit centres the whole thing and grows it to fill the box, which is most of
  * what makes a sigil look made rather than jotted.
  */
 function SigilPad({ strokes, strokeInk = [], inks = [], editable, onChange }: {
@@ -442,8 +442,8 @@ function SigilPad({ strokes, strokeInk = [], inks = [], editable, onChange }: {
   // What is on the pad right now. The setup it saves into round-trips through the
   // server, so if the prop were the only truth a GM drawing faster than that
   // would watch strokes vanish. The pad leads; a sigil coming back is only taken
-  // when it is one this pad did not send — a preset, another GM, a reopened
-  // sheet — and the pad's own saves are let through as they come home.
+  // when it is one this pad did not send, a preset, another GM, a reopened
+  // sheet, and the pad's own saves are let through as they come home.
   const [live, setLive] = useState<{ strokes: number[][][]; ink: Array<number | null> }>({ strokes, ink: strokeInk });
   const inFlight = useRef<string[]>([]);
   useEffect(() => {
@@ -479,7 +479,7 @@ function SigilPad({ strokes, strokeInk = [], inks = [], editable, onChange }: {
       default: return null;
     }
   };
-  /** An arc from a to b, bowed to one side — the same bend the mold's curve uses. */
+  /** An arc from a to b, bowed to one side, the same bend the mold's curve uses. */
   const arcThrough = (a: number[], b: number[], bowPct: number): number[][] => {
     const k = bowPct / 100;
     const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
@@ -500,7 +500,7 @@ function SigilPad({ strokes, strokeInk = [], inks = [], editable, onChange }: {
 
   // Drawing the pad is not cheap (a glow pass over every stroke), so while a
   // stroke is being dragged out it is repainted once a frame rather than once
-  // per pointer move — otherwise the browser starts dropping the moves and the
+  // per pointer move, otherwise the browser starts dropping the moves and the
   // stroke ends up where it started.
   const paint = useRef<() => void>(() => {});
   paint.current = () => {
@@ -527,7 +527,7 @@ function SigilPad({ strokes, strokeInk = [], inks = [], editable, onChange }: {
     requestAnimationFrame(() => { queued.current = false; paint.current(); });
   };
 
-  // The pad draws the sigil's 0–100 box at 0.9 of the canvas round its centre: undo that.
+  // The pad draws the sigil's 0100 box at 0.9 of the canvas round its centre: undo that.
   const pt = (e: React.PointerEvent<HTMLCanvasElement>): number[] => {
     const r = e.currentTarget.getBoundingClientRect();
     const raw = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map((f) => ((f * S - S / 2) / (S * 0.009)) + 50);

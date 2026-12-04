@@ -1,4 +1,4 @@
-// Blacksmithing: pick a blueprint, then make its parts one at a time — pick a
+// Blacksmithing: pick a blueprint, then make its parts one at a time, pick a
 // material, keep the metal in its heat range with the bellows, and hammer the
 // glowing stock down to the outline. Parts already made (now or in an earlier
 // session) are used for that blueprint; with every part made, assemble the weapon.
@@ -31,7 +31,7 @@ export function ForgeTool({ characterId, state: s, set, start, playing, stationI
   const ag = useAg();
   const defs = useDefs<ForgeConfig>("forge", characterId, stationId);
   const bp = defs.find((d) => d.defId === s.bp && d.here);
-  // Free forging — draw your own mold — is how the forge works now; blueprints
+  // Free forging, draw your own mold, is how the forge works now; blueprints
   // are still here for anyone who has the scrolls for them. A session already
   // part-way through a blueprint stays on it rather than jumping to the pen.
   const free = s.forge ? s.forge !== "blueprint" : !s.bp;
@@ -57,7 +57,7 @@ function PartAnvil({ characterId, bp, s, set, playing, stationId }: { characterI
     } catch (e: any) { toast({ title: "Couldn't save the part", description: e.message, variant: "destructive" }); }
   };
   return (
-    <Anvil title={`${bp.name} — ${part.label}`} shape={part.shape} matId={matId} skill={hand.skill} s={s} set={set} playing={playing}
+    <Anvil title={`${bp.name}, ${part.label}`} shape={part.shape} matId={matId} skill={hand.skill} s={s} set={set} playing={playing}
       onBack={() => set({ stage: "plan" })} onQuench={quench}
       stats={(shapePct, heatPct) => {
         const preview = partStats(part.role, shapePct, heatPct, mat);
@@ -77,7 +77,7 @@ function ForgePlan({ characterId, defs, s, set, start, playing, openNote, statio
   const picks: Record<string, string | undefined> = s.picks ?? {};
   const materials = inventory.filter((n) => isMaterial(state, n));
   const tools = inventory.filter((n) => hasValue(state, n.id, "tool_skill") || hasValue(state, n.id, "mark_style"));
-  // Parts made for this blueprint (now, or in an earlier session) — the best is used unless another is picked.
+  // Parts made for this blueprint (now, or in an earlier session), the best is used unless another is picked.
   const made = (part: ForgePart) => inventory.filter((n) => valueOn(state, n.id, "blueprint_id") === bp?.defId && valueOn(state, n.id, "part_key") === part.key)
     .sort((a, b) => numOf(valueOn(state, b.id, "quality")) - numOf(valueOn(state, a.id, "quality")));
   const metalOn = (id: string) => { const v = valueOn(state, id, "part_metal"); return typeof v === "string" ? unpackMetal(v) : null; };
@@ -138,7 +138,7 @@ function ForgePlan({ characterId, defs, s, set, start, playing, openNote, statio
             <div className="min-w-0">
               <div className="text-sm font-semibold text-stone-100 truncate">{bp.name}</div>
               <div className="text-[11px] text-stone-400" data-testid="forge-progress">d{bp.config.damageDie} · {bp.config.parts.filter((p) => !!pieceFor(p)).length} of {bp.config.parts.length} parts made</div>
-              <div className="text-[10px] text-stone-500 mt-0.5">Blades give damage, handles accuracy. Make each part (any time — they wait in the inventory), then assemble.</div>
+              <div className="text-[10px] text-stone-500 mt-0.5">Blades give damage, handles accuracy. Make each part (any time, they wait in the inventory), then assemble.</div>
             </div>
           </div>
           {tools.length > 0 && (
@@ -175,11 +175,11 @@ function ForgePlan({ characterId, defs, s, set, start, playing, openNote, statio
                   )}
                   <div className="flex items-center gap-2 min-w-0">
                     <div className="flex-1 min-w-0">
-                      <ChoiceRow label={pieces.length ? "Forge new" : "Forge from"} empty="No materials — you need an ingot, wood or leather.">
+                      <ChoiceRow label={pieces.length ? "Forge new" : "Forge from"} empty="No materials: you need an ingot, wood or leather.">
                         {usable.map((m) => {
                           const mm = materialOf(state, m.id)!;
                           return <ItemTile key={m.id} compact note={m} selected={mat === m.id} disabled={!playing} color={mm.color} onClick={() => set({ mats: { ...mats, [part.key]: mat === m.id ? undefined : m.id } })}
-                            sub={mm.hasHeat ? `${mm.heatMin}–${mm.heatMax}° · hard ${mm.hardness}` : `hard ${mm.hardness}`} testId={`forge-mat-${part.key}-${m.name}`} />;
+                            sub={mm.hasHeat ? `${mm.heatMin} to ${mm.heatMax}° · hard ${mm.hardness}` : `hard ${mm.hardness}`} testId={`forge-mat-${part.key}-${m.name}`} />;
                         })}
                       </ChoiceRow>
                     </div>

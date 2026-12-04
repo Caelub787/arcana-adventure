@@ -60,7 +60,7 @@ const SheetContent = React.forwardRef<
 >(({ side = "right", className, children, style, ...props }, ref) => {
   // Same pattern as dialog.tsx: acquire two z slots (overlay below content)
   // imperatively when the content node actually mounts (sheet opens), guarded
-  // once per node — NOT at wrapper-component mount, which can run before a
+  // once per node, NOT at wrapper-component mount, which can run before a
   // containing/underlying layer claims its slots.
   const overlayRef = React.useRef<React.ElementRef<typeof SheetPrimitive.Overlay> | null>(null);
   const contentCallback = React.useCallback(

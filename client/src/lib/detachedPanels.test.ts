@@ -1,5 +1,5 @@
 // Tests for the multi-open item-detail panel bookkeeping (Campaign.tsx) and the
-// shared query-cache mutations used by DetachedItemDetailPanel — verifying that
+// shared query-cache mutations used by DetachedItemDetailPanel, verifying that
 // concurrently open panels can't corrupt each other's data.
 import { describe, it, expect } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
@@ -43,7 +43,7 @@ describe("cross-panel data isolation (shared ['items', charId] cache)", () => {
     );
 
     const items = qc.getQueryData<any[]>(key)!;
-    // Panel B resolves its live item from the same cache — must be unchanged.
+    // Panel B resolves its live item from the same cache, must be unchanged.
     const liveB = resolveLivePanelItem(shieldB, items);
     expect(liveB).toEqual(shieldB);
     // Panel A sees its own update.
@@ -94,9 +94,8 @@ describe("cross-panel data isolation (shared ['items', charId] cache)", () => {
 
 describe("spellbook panel cache isolation (DetachedSpellbookPanel shares ['items', charId])", () => {
   // The detached spellbook panel now runs its update/delete mutations through
-  // the same tested helpers. These tests mirror its two mutation paths — a
-  // spellbook edit and the scroll-cast consume (decrement / delete-at-1) —
-  // and verify neither disturbs other items' cached rows.
+  // the same tested helpers. These tests mirror its two mutation paths, a
+  // spellbook edit and the scroll-cast consume (decrement / delete-at-1), // and verify neither disturbs other items' cached rows.
   const spellbook = { id: "book-1", name: "Tome of Embers", itemType: "spellbook", quantity: 1 };
   const scroll = { id: "scroll-1", name: "Scroll of Frost", itemType: "scroll", quantity: 2 };
 
@@ -112,7 +111,7 @@ describe("spellbook panel cache isolation (DetachedSpellbookPanel shares ['items
 
     const items = qc.getQueryData<any[]>(key)!;
     expect(items).toHaveLength(4);
-    // Concurrently open ITEM panels resolve from the same cache — untouched.
+    // Concurrently open ITEM panels resolve from the same cache, untouched.
     expect(items.find((i) => i.id === swordA.id)).toBe(swordA);
     expect(items.find((i) => i.id === shieldB.id)).toBe(shieldB);
     expect(resolveLivePanelItem(swordA, items)).toEqual(swordA);

@@ -350,7 +350,7 @@ function LibraryPane({ touch }: { touch?: boolean }) {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search sounds — sword, rain, dragon…"
+            placeholder="Search sounds: sword, rain, dragon…"
             className="w-full h-9 pl-8 pr-8 rounded bg-stone-900 border border-stone-700 focus:border-amber-500/70 outline-none text-base sm:text-sm placeholder:text-stone-500"
             data-testid="input-soundscape-search"
           />
@@ -487,7 +487,7 @@ function MixerPane() {
                   type="button"
                   onClick={() => setLayer(l.instanceId, { loop: !l.loop })}
                   className={`h-8 w-8 sm:h-7 sm:w-7 grid place-items-center rounded ${l.loop ? "text-amber-300 bg-amber-500/15" : "text-stone-500 hover:text-stone-200"}`}
-                  title={l.loop ? "Looping — click to play out once" : "Plays once — click to loop"}
+                  title={l.loop ? "Looping: click to play out once" : "Plays once: click to loop"}
                   aria-label={l.loop ? "Turn loop off" : "Turn loop on"}
                   aria-pressed={l.loop}
                 >
@@ -594,7 +594,7 @@ function ScenesPane({ campaignId, touch }: { campaignId: string; touch?: boolean
                 <button
                   type="button"
                   onClick={() => deleteScene.mutate(scene.id)}
-                  // No hover on touch screens — keep delete visible there.
+                  // No hover on touch screens, keep delete visible there.
                   className={`h-8 w-8 sm:h-7 sm:w-7 grid place-items-center text-stone-500 hover:text-red-400 ${touch ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}
                   title="Delete scene"
                   aria-label={`Delete ${scene.name}`}

@@ -37,7 +37,7 @@ function notImpl(kind: SyncKind, op: string): never {
  * `systemDisplayName` (`"A.A. V2"` / `"Arcana Adventure"`) is what the
  * `system_species` table stores on the `systemName` column. Mixing the
  * two regresses non-admin species creation (the server enforces the
- * display name for non-admin libraries — see `server/routes.ts`
+ * display name for non-admin libraries, see `server/routes.ts`
  * `/api/admin/system-species` POST handler).
  */
 export interface ArcanaApiTransportContext {
@@ -46,7 +46,7 @@ export interface ArcanaApiTransportContext {
   /**
    * When true, all list reads request the caller's personal library scope
    * (`?personal=1`) and all creates tag the body with `personal: true` so the
-   * server stores the row under the caller's user id — even for admins. Powers
+   * server stores the row under the caller's user id, even for admins. Powers
    * the in-campaign "My Library" surface.
    */
   personal?: boolean;
@@ -74,7 +74,7 @@ export function createArcanaApiTransport(
   ctx: ArcanaApiTransportContext,
 ): LibraryTransport {
   const { systemSlug, systemDisplayName, personal, worldId } = ctx;
-  // In world mode the personal scope is irrelevant — world access governs it.
+  // In world mode the personal scope is irrelevant, world access governs it.
   const scopePersonal = worldId ? undefined : personal;
 
   const transport: LibraryTransport = {
@@ -115,7 +115,7 @@ export function createArcanaApiTransport(
           return envelope("character-template", data as unknown as T);
         }
         // Item / spell / roll-template / class get-by-id endpoints don't
-        // exist as standalone api.* methods today — the dialogs that
+        // exist as standalone api.* methods today, the dialogs that
         // need them (Item / Spell / RollTemplate) are migrated by the
         // sibling tasks. Fail loudly so a future migration spots it.
         case "item":
@@ -221,7 +221,7 @@ export function createArcanaApiTransport(
  * destructive variant), `host.imagePicker` to Arcana's `<ImageBrowser>`
  * via promise-resolving controlled state, and auto-invalidates the
  * relevant TanStack Query keys after every successful mutation so list
- * views stay in sync — matches the behavior of the inline mutations
+ * views stay in sync, matches the behavior of the inline mutations
  * being replaced.
  *
  * Returns `{ host, imageBrowserNode }`. Render `imageBrowserNode` once

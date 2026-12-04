@@ -233,7 +233,7 @@ type ActiveByScope = Record<string, string>;
 // "active conversation id" map. Conversations are never auto-truncated.
 const CONV_STORAGE_KEY = "reborn:compass-conversations-v2";
 const ACTIVE_STORAGE_KEY = "reborn:compass-active-chat-v2";
-// Legacy v1 key — read once for migration, then left in place as a backup.
+// Legacy v1 key, read once for migration, then left in place as a backup.
 const LEGACY_CHAT_STORAGE_KEY = "reborn:compass-chats-by-realm";
 // Sentinel key used to scope the no-realm "global" conversations alongside
 // per-realm ones in the same map.
@@ -301,7 +301,7 @@ function loadConversations(): ConversationsByScope {
       }
     }
   } catch {
-    // ignore — start fresh
+    // ignore, start fresh
   }
   return {};
 }
@@ -363,8 +363,8 @@ function isTempId(id: string): boolean {
   return id.startsWith("temp:");
 }
 
-// A reply counts as a "batch" — and is rendered as one grouped card with a
-// single "Add all" button — when it would create more than one new node, or
+// A reply counts as a "batch", and is rendered as one grouped card with a
+// single "Add all" button, when it would create more than one new node, or
 // when at least one relationship in the same reply links a brand-new node
 // (referenced by tempId) to anything else. Single-suggestion replies and
 // replies that only link two existing nodes still use the per-item cards.
@@ -513,7 +513,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
     Record<string, Record<string, string>>
   >({});
   // Per-batch ledger of database ids that were created from accepting that
-  // batch — both via the per-item "Add" buttons and via "Add all". Used by
+  // batch, both via the per-item "Add" buttons and via "Add all". Used by
   // the "Undo batch" affordance to delete exactly what was created (and
   // nothing else). Entries auto-expire after UNDO_BATCH_WINDOW_MS via a
   // setTimeout scheduled in the same setter that records them.
@@ -566,8 +566,8 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
   const addedKeysRef = useRef(addedKeys);
   const dismissedKeysRef = useRef(dismissedKeys);
   // Mirrors batchCreated/batchUndoing so the Undo action inside the
-  // post-acceptance toast — which captures the handleUndoBatch closure
-  // from the render that fired the toast — still sees the latest ledger
+  // post-acceptance toast, which captures the handleUndoBatch closure
+  // from the render that fired the toast, still sees the latest ledger
   // entry recorded by recordBatchCreation (whose setState had not flushed
   // yet at toast time) when the user clicks Undo seconds later.
   const batchCreatedRef = useRef(batchCreated);
@@ -607,7 +607,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
   // Resolve the active conversation. Falls back to the most recent existing
   // chat in this scope when the stored active id no longer points anywhere
   // valid (e.g. after a delete or a migration). This is a render-only
-  // fallback — we deliberately do NOT mirror it back into `activeByScope`
+  // fallback, we deliberately do NOT mirror it back into `activeByScope`
   // from inside an effect, which used to fight with newChat/deleteChat and
   // re-select stale ids. State transitions that need to update the active
   // pointer (newChat, deleteChat, send) do so explicitly and atomically.
@@ -703,7 +703,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
     setConversationsByScope((prev) => {
       const list = prev[scopeKey] ?? [];
       const idx = list.findIndex((c) => c.id === targetId);
-      // Conversation was deleted mid-stream — drop the update silently.
+      // Conversation was deleted mid-stream, drop the update silently.
       if (idx === -1) return prev;
       const current = list[idx]!;
       const nextMessages = updater(current.messages);
@@ -1065,7 +1065,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
               key,
             );
           }
-          // Don't auto-focus when adding as part of a batch — opening a
+          // Don't auto-focus when adding as part of a batch, opening a
           // new pane per node would be jarring during multi-add.
           if (!batchCtx) openNewNode(created.id);
         },
@@ -1107,7 +1107,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
   };
 
   // Undo a previously-accepted batch: delete every node and relationship
-  // that was created from this batch (and only those — we never touch
+  // that was created from this batch (and only those, we never touch
   // nodes/links that pre-existed or came from other batches). On success,
   // clear the per-item "Added" markers so the batch card visually resets,
   // and forget the per-batch tempId map (so a subsequent re-accept starts
@@ -1262,8 +1262,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
   };
 
   // Show a transient toast with an "Undo" action mirroring the in-card
-  // "Undo batch" button. Used right after a batch is fully accepted —
-  // either via "Add all" or after the last per-item Add lands — so the
+  // "Undo batch" button. Used right after a batch is fully accepted, // either via "Add all" or after the last per-item Add lands, so the
   // safety net is visible at the moment it matters most. Auto-dismisses
   // after the same window the in-card affordance uses.
   const showBatchUndoToast = (
@@ -1325,7 +1324,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
     suggestions: Suggestion[],
   ) => {
     if (!activeRealmId || batchPending.has(batchKey)) return;
-    // The user is resolving this batch manually — any pending verbal
+    // The user is resolving this batch manually, any pending verbal
     // "yes/no" prompt for the same batch is no longer meaningful. Clear
     // it so the next spoken utterance flows to Compass as a normal turn.
     if (pendingBatchConfirmRef.current?.batchKey === batchKey) {
@@ -1337,7 +1336,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
       delete next[batchKey];
       return next;
     });
-    // Re-accepting closes any open redo window for this batch — the
+    // Re-accepting closes any open redo window for this batch, the
     // user is reapplying the batch right now, so the "Redo batch"
     // affordance no longer means anything.
     setUndoneBatches((prev) => {
@@ -1546,7 +1545,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
 
   // Dismiss every node + relationship in a grouped batch in one click.
   // Items that have already been individually accepted (in addedKeys) are
-  // left alone — dismissal only applies to suggestions the user hasn't
+  // left alone, dismissal only applies to suggestions the user hasn't
   // already acted on. Other suggestion types in the same reply
   // (clarify, start_guide, ...) render outside the batch card and are
   // not touched.
@@ -1571,7 +1570,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
   // Resolve a relationship endpoint id against the per-batch tempId map
   // (for `temp:...` ids invented by Compass) or pass it through (for real
   // node ids that already exist). Returns null when a tempId hasn't been
-  // realized yet — callers should disable their Add button in that case.
+  // realized yet, callers should disable their Add button in that case.
   const resolveBatchEndpoint = (
     batchKey: string,
     id: string,
@@ -1706,7 +1705,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
       {
         // Write the server's authoritative response straight into the
         // cache instead of invalidating + refetching. Invalidation
-        // produced a visible "teleport" — the editor would re-render
+        // produced a visible "teleport", the editor would re-render
         // with stale (old) blocks while the refetch was in flight, then
         // re-render again when the refetch landed with the new blocks,
         // remounting every textarea twice.
@@ -1725,7 +1724,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
           // 500ms debounced autosave (DocumentEditor): the editor sees
           // the new blocks, schedules a no-op save with the same data,
           // and meanwhile the in-flight refetch can briefly resolve to
-          // an intermediate cache value — which is exactly the glitch
+          // an intermediate cache value, which is exactly the glitch
           // where the open node flips back and forth between "empty"
           // and "with the changes" until the user refreshes. The
           // earlier in-code comment on this block already warned about
@@ -1753,7 +1752,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
     // On <lg viewports the Compass panel is `fixed` and slides off-screen
     // via a 200ms `translate-x` transition when we close it. If we start
     // the guide immediately, the highlight appears while the panel is
-    // still mid-flight at z-50 — and the user's very first tap on the
+    // still mid-flight at z-50, and the user's very first tap on the
     // highlighted target lands on the still-animating Compass panel
     // (visible at the right edge of the screen) instead of the target
     // underneath. The guide's capture-phase click handler then sees an
@@ -1764,7 +1763,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
     // the guide, so the panel is no longer intercepting pointer events
     // when the highlight goes live. On lg+ the panel is in normal flow
     // (`lg:relative`, always translate-x-0) so there's nothing to wait
-    // for — start immediately.
+    // for, start immediately.
     const needsClose =
       typeof window !== "undefined" &&
       window.innerWidth < 1024 &&
@@ -1787,7 +1786,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
 
   // One-time check: does the server have an ElevenLabs key? If not, the
   // mic button stays hidden. Failure to reach the endpoint is treated as
-  // "voice unavailable" — better than rendering a button that can never
+  // "voice unavailable", better than rendering a button that can never
   // work.
   useEffect(() => {
     let cancelled = false;
@@ -1809,7 +1808,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
   // never re-binds; reading through these refs lets every loop iteration
   // see the freshest send(), handleAddBatch, isGlobal flag, etc.
   const sendRef = useRef(send);
-  // Initialize with the live handler instead of a null-cast — the
+  // Initialize with the live handler instead of a null-cast, the
   // function is in scope here and has the right signature, so the ref
   // is type-safe from the first render without an `unknown` cast.
   const handleAddBatchRef = useRef<typeof handleAddBatch>(handleAddBatch);
@@ -1834,7 +1833,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
 
   // Hand-tuned yes/no classifier for batch confirmation utterances. We
   // intentionally keep this tiny and explicit instead of asking the LLM
-  // again — the answer arrives mid-conversation when the user expects
+  // again, the answer arrives mid-conversation when the user expects
   // the next thing they hear to be either confirmation or the next
   // question, not another network round-trip to Compass. Ambiguous
   // utterances fall through to a re-prompt instead of guessing.
@@ -1906,7 +1905,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
         const stt = (await sttRes.json()) as { transcript?: string };
         const transcript = (stt.transcript ?? "").trim();
         if (!transcript) {
-          // Nothing useful in the audio — just loop back to listening.
+          // Nothing useful in the audio, just loop back to listening.
           await speakAndResumeRef.current("");
           return;
         }
@@ -2059,7 +2058,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
         body: JSON.stringify({ text: cleaned }),
       });
       if (!res.ok) {
-        // Don't surface a hard error — playback failure just means the
+        // Don't surface a hard error, playback failure just means the
         // user reads the reply from the transcript and keeps talking.
         await voice.speakAndResume(null);
         return;
@@ -2400,7 +2399,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
                   standaloneNodeOrRelEntries.length > 0;
                 const hasEditsPending = pendingEditEntries.length > 0;
                 // Only show the master button when more than one kind of
-                // action is pending — otherwise the per-card "Apply edit"
+                // action is pending, otherwise the per-card "Apply edit"
                 // or "Add all" button already covers it.
                 const kindsPending =
                   (hasEditsPending ? 1 : 0) +
@@ -3153,7 +3152,7 @@ export function CompassSidebar({ embedded = false }: { embedded?: boolean } = {}
 // for the currently focused node. Apply dispatches a window event that
 // the open DocumentEditor's TextBlock listens for. If the focused node
 // doesn't currently have an open document editor (e.g. it's a canvas or
-// map node), the apply is a silent no-op — the suggestion stays visible
+// map node), the apply is a silent no-op, the suggestion stays visible
 // so the user can apply once the node is opened.
 
 function CompassMentionSuggestionsForSidebar({
@@ -3182,7 +3181,7 @@ function CompassMentionSuggestionsForSidebar({
     const target = realmNodes.find((n) => n.id === nodeId);
     if (!target) return [];
     // node.blocks comes from the list endpoint and may be missing on
-    // ultra-light projections — fall back to legacy `content` when empty.
+    // ultra-light projections, fall back to legacy `content` when empty.
     type TextBlockLite = { id: string; type: "text"; text: string };
     const rawBlocks = (target as { blocks?: Array<{ id: string; type?: string; text?: string }> })
       .blocks ?? [];

@@ -133,7 +133,7 @@ beforeEach(() => {
   objectStore.clear();
 });
 
-describe("Canvas Realms storage routes — persistence contract", () => {
+describe("Canvas Realms storage routes, persistence contract", () => {
   it("round-trips bytes + content-type through request-url -> PUT -> GET", async () => {
     const pngBytes = Buffer.from([
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01, 0x02, 0x03,
@@ -239,7 +239,7 @@ describe("Canvas Realms storage routes — persistence contract", () => {
   });
 });
 
-describe("Canvas Realms storage adapter — path traversal", () => {
+describe("Canvas Realms storage adapter, path traversal", () => {
   let service: ObjectStorageService;
 
   beforeAll(() => {

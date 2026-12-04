@@ -97,7 +97,7 @@ class SoundscapeEngine {
       if (locked === this.locked) return;
       this.locked = locked;
       // Layers aren't started while audio is blocked (their offsets would be
-      // stale by the time it unblocks) — start them now, in sync.
+      // stale by the time it unblocks), start them now, in sync.
       if (!locked) this.apply(this.state);
       else this.emit();
     });
@@ -355,7 +355,7 @@ export function toggleLayer(soundId: string) {
 
 /**
  * Fire a sound "for the table": a hotbar press, a roll, an item use. Looping
- * beds (music/ambience) toggle in and out of the shared mix — GM only, since
+ * beds (music/ambience) toggle in and out of the shared mix, GM only, since
  * the mix is theirs. Everything else plays once for everyone.
  */
 export function triggerSound(soundId: string | null | undefined, opts: { isGM?: boolean; volume?: number } = {}) {

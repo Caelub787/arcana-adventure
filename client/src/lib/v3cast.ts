@@ -7,7 +7,7 @@ export interface V3CastCharacter {
   id: string;
   name?: string;
   mana?: number | null;
-  // Exhaustion level — at 4+, V3 mana costs are doubled (see v3ExhaustionCostMultiplier).
+  // Exhaustion level, at 4+, V3 mana costs are doubled (see v3ExhaustionCostMultiplier).
   exhaustion?: number | null;
 }
 
@@ -43,7 +43,7 @@ export function v3ReachExtraMana(spell: V3Spell, chosenReach?: string | null): n
  * enough mana). An optional `chosenReach` recomputes the range portion of the
  * mana cost so a player may cast the spell at a different range.
  *
- * AA V3 only — callers gate this behind the V3 spell surfaces.
+ * AA V3 only, callers gate this behind the V3 spell surfaces.
  */
 export function castV3Spell(
   character: V3CastCharacter,

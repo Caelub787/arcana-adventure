@@ -1,10 +1,10 @@
 // Every window Agnostic opens is a floating panel: draggable, resizable,
 // never blocking the rest of the screen (full-width sheet on phones). This
 // file holds the three building blocks everything else uses:
-//   AgPanel     — a floating panel with Agnostic styling (replaces dialogs / popovers)
-//   AgSelector  — an item-selector-style chooser (search, filter chips, rows)
-//   PickField   — a field that shows the current choice and opens an AgSelector
-//   useAgConfirm — a floating "are you sure?" (replaces window.confirm)
+//   AgPanel, a floating panel with Agnostic styling (replaces dialogs / popovers)
+//   AgSelector, an item-selector-style chooser (search, filter chips, rows)
+//   PickField, a field that shows the current choice and opens an AgSelector
+//   useAgConfirm, a floating "are you sure?" (replaces window.confirm)
 import React, { useCallback, useId, useMemo, useRef, useState } from "react";
 import { Search, X, Check, Plus, ChevronRight } from "lucide-react";
 import { FloatingPanel, usePhoneScreen, bringFloatingPanelToFront } from "@/components/ui/floating-panel";
@@ -188,7 +188,7 @@ function Row({ onClick, onHold, image, icon, name, sub, badge, active, mono, tes
   );
 }
 
-/** How many? — a small floating panel with big +/− buttons (thumb-sized on a phone) and quick amounts. */
+/** How many?, a small floating panel with big +/− buttons (thumb-sized on a phone) and quick amounts. */
 export function QtyPicker({ title, initial = 1, onPick, onClose, confirm = "Add", testId = "ag-qty-picker" }: { title: React.ReactNode; initial?: number; onPick: (n: number) => void; onClose: () => void; confirm?: string; testId?: string }) {
   const [n, setN] = useState(String(initial));
   const v = Math.max(1, Math.min(1_000_000, Math.round(Number(n) || 1)));

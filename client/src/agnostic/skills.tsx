@@ -1,4 +1,4 @@
-// The Skills block: one row a skill — its name, what it's for, its bonus and a
+// The Skills block: one row a skill, its name, what it's for, its bonus and a
 // button to roll it. A sheet carries only the skills it actually has, so the
 // block is built from the values themselves (every value with `skillOf` set)
 // rather than from a table written into the page. "Add a skill" puts a new one
@@ -189,7 +189,7 @@ function AddSkill({ noteId, have, onClose }: { noteId: string; have: Set<string>
             </label>
             <div className="text-xs text-stone-400">
               Attribute it hangs off
-              <PickField value={custom.parent} onChange={(v) => setCustom({ ...custom, parent: v })} noneLabel="None — on its own" title="Attribute"
+              <PickField value={custom.parent} onChange={(v) => setCustom({ ...custom, parent: v })} noneLabel="None: on its own" title="Attribute"
                 items={CA_ATTRS.map((a) => ({ id: a.key, name: `${a.name} (${a.abbr})` }))} className="mt-1" />
             </div>
             {clash && <div className="text-xs text-red-400">This sheet already has a value called {key}.</div>}

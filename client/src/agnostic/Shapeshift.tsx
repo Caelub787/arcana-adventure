@@ -2,7 +2,7 @@
 //
 // One block does the lot: tick it on, give the creature a number, and every
 // character or beast whose ability carries that number is one of its shapes.
-// They're listed here — open any of them, or press Shift to become one, which
+// They're listed here, open any of them, or press Shift to become one, which
 // carries the state of the creature across, moves the token on the map and
 // hands you the new sheet.
 import React, { useMemo, useState } from "react";
@@ -90,7 +90,7 @@ export function ShiftBlock({ noteId }: { noteId: string }) {
   const here = currentForm(w, state, noteId, forms.map((f) => f.id));
   const hereNote = here ? state.notes.get(here) : undefined;
   // You shift because you're playing this creature, not because you already
-  // own the shape you're going to — a bear nobody is in is anybody's to become.
+  // own the shape you're going to, a bear nobody is in is anybody's to become.
   const playingIt = !!hereNote && (viewer.isGM || mayPlayNote(hereNote, viewer.userId));
   const taken = (n: AgNote) => !viewer.isGM && n.ownerIds.length > 0 && !n.ownerIds.includes(viewer.userId);
   const canSetUp = isAbility && !!viewer.isGM;
@@ -172,7 +172,7 @@ export function ShiftBlock({ noteId }: { noteId: string }) {
             </div>
           )}
           <div className="text-[10px] text-stone-500 pt-0.5">
-            Shifting carries the share of {SHIFT_POOLS.map((p) => p.label.toLowerCase()).join(", ")} across — at 1 of 10 health you arrive at 10 of 100 — and the token, the turn order and the tracker card change with you.
+            Shifting carries the share of {SHIFT_POOLS.map((p) => p.label.toLowerCase()).join(", ")} across, at 1 of 10 health you arrive at 10 of 100, and the token, the turn order and the tracker card change with you.
           </div>
         </div>
       )}

@@ -552,7 +552,7 @@ function RankScalingEditor({
                   <input
                     type="number"
                     value={s.table[i] ?? ""}
-                    placeholder="—"
+                    placeholder=""
                     onChange={(e) => {
                       const v = e.target.value === "" ? null : Number(e.target.value);
                       const table = [...s.table];
@@ -1164,7 +1164,7 @@ export function LibraryItemSheet({
                 />
                 {isV3 && val("advancedItemTypeId") && (
                   <p className="text-[11px] text-stone-500 mt-1">
-                    Advanced type: <span className="text-stone-300">{(advancedTypes as any[]).find((t) => t.id === val("advancedItemTypeId"))?.name ?? "—"}</span>
+                    Advanced type: <span className="text-stone-300">{(advancedTypes as any[]).find((t) => t.id === val("advancedItemTypeId"))?.name ?? "None"}</span>
                   </p>
                 )}
                 {(val("isContainer") || (isCA && type === "weapon" && val("isHeavy"))) && (
@@ -1318,7 +1318,7 @@ export function LibraryItemSheet({
             <>
               <StatStrip
                 stats={[
-                  { label: "Damage", value: val("damage") || "—" },
+                  { label: "Damage", value: val("damage") || "None" },
                   val("damageType") && { label: "Type", value: titleCase(val("damageType")) },
                   { label: "Mod", value: val("mod") >= 0 ? `+${val("mod") ?? 0}` : val("mod") },
                   { label: "Range", value: val("range") ? `${val("range")} ft` : "Melee" },
@@ -1327,7 +1327,7 @@ export function LibraryItemSheet({
                   type === "weapon" && val("weaponCategory") && { label: "Category", value: titleCase(val("weaponCategory")) },
                   isV3 && type === "weapon" && val("ammunitionTypeId") && {
                     label: "Ammunition",
-                    value: (ammoTypes as any[]).find((t) => t.id === val("ammunitionTypeId"))?.name ?? "—",
+                    value: (ammoTypes as any[]).find((t) => t.id === val("ammunitionTypeId"))?.name ?? "None",
                   },
                 ]}
               />
@@ -1409,7 +1409,7 @@ export function LibraryItemSheet({
                 stats={[
                   { label: "Damage", value: scaledStat(val("caBaseDamage") ?? 0, "caBaseDamageScaling") },
                   { label: "Handedness", value: CA_WEAPON_HANDEDNESS_LABELS[(val("caWeaponHandedness") as CAWeaponHandedness) ?? "one_handed"] },
-                  val("caWeaponHandedness") === "ranged" && { label: "Range", value: val("range") ? `${val("range")} ft` : "—" },
+                  val("caWeaponHandedness") === "ranged" && { label: "Range", value: val("range") ? `${val("range")} ft` : "None" },
                 ]}
               />
               {val("caWeaponHandedness") === "ranged" && val("ammunitionType") && (
@@ -1454,7 +1454,7 @@ export function LibraryItemSheet({
             <>
               <StatStrip
                 stats={[
-                  { label: "Slot", value: val("armorSlot") ? (isCA ? val("armorSlot") : titleCase(val("armorSlot"))) : "—" },
+                  { label: "Slot", value: val("armorSlot") ? (isCA ? val("armorSlot") : titleCase(val("armorSlot"))) : "None" },
                   { label: "DC Bonus", value: `+${isCA ? scaledStat(val("armorBonus") ?? 0, "armorBonusScaling") : val("armorBonus") ?? 0}` },
                   isCA
                     ? { label: "Wound reduction", value: `${scaledStat(val("caWoundReductionSteps") ?? 0, "caWoundReductionStepsScaling")} step(s)` }
@@ -1741,12 +1741,12 @@ export function LibraryItemSheet({
             <>
               <StatStrip
                 stats={[
-                  { label: "Type", value: val("ammunitionType") || "—" },
+                  { label: "Type", value: val("ammunitionType") || "None" },
                   { label: "Break chance", value: `${val("breakChance") ?? 10}%` },
                   isCA
                     ? { label: "Damage boost", value: `+${scaledStat(val("ammoDamageBoost") ?? 0, "ammoDamageBoostScaling")}` }
                     : isV3
-                      ? { label: "V3 type", value: (ammoTypes as any[]).find((t) => t.id === val("ammunitionTypeId"))?.name ?? "—" }
+                      ? { label: "V3 type", value: (ammoTypes as any[]).find((t) => t.id === val("ammunitionTypeId"))?.name ?? "None" }
                       : null,
                 ]}
               />
@@ -2075,9 +2075,9 @@ export function LibraryItemSheet({
           !isEditing ? (
             <p className="text-sm text-stone-200" data-testid="text-library-item-scroll-summary">
               {val("scrollEffectMode") === "knowledge" ? (
-                <>Grants Knowledge: <span className="font-semibold">{val("scrollKnowledgeName") || "—"}</span> ({attrLabel(val("scrollKnowledgeAttribute")) ?? titleCase(val("scrollKnowledgeAttribute") ?? "intelligence")} {val("scrollKnowledgeValue") ?? 0})</>
+                <>Grants Knowledge: <span className="font-semibold">{val("scrollKnowledgeName") || "None"}</span> ({attrLabel(val("scrollKnowledgeAttribute")) ?? titleCase(val("scrollKnowledgeAttribute") ?? "intelligence")} {val("scrollKnowledgeValue") ?? 0})</>
               ) : val("scrollEffectMode") === "skill" ? (
-                <>Adjusts Skill: <span className="font-semibold">{v3SkillOpts.find((s) => s.value === val("scrollSkillKey"))?.label ?? "—"}</span> {(val("scrollSkillAmount") ?? 0) >= 0 ? "+" : ""}{val("scrollSkillAmount") ?? 0}</>
+                <>Adjusts Skill: <span className="font-semibold">{v3SkillOpts.find((s) => s.value === val("scrollSkillKey"))?.label ?? "None"}</span> {(val("scrollSkillAmount") ?? 0) >= 0 ? "+" : ""}{val("scrollSkillAmount") ?? 0}</>
               ) : (
                 <>Casts a spell on use.</>
               )}
@@ -2138,7 +2138,7 @@ export function LibraryItemSheet({
                       <p className="text-[11px] text-stone-500">Tools: {r.toolItems.map((t: any) => t.name).join(", ")}</p>
                     )}
                     <p className="text-[11px] text-stone-500">
-                      Makes: {itemNameFor(r.outputItemId) || "—"} {r.outputQuantity > 1 ? `×${r.outputQuantity}` : ""}
+                      Makes: {itemNameFor(r.outputItemId) || "None"} {r.outputQuantity > 1 ? `×${r.outputQuantity}` : ""}
                     </p>
                     {(r.costEnergyEnabled || r.costManaEnabled || r.costHpEnabled) && (
                       <p className="text-[11px] text-stone-500">
@@ -2302,7 +2302,7 @@ export function LibraryItemSheet({
                       className="h-7 flex-1 min-w-0 rounded border border-stone-700 bg-stone-800 text-stone-200 text-xs px-1.5"
                       data-testid={`library-item-build-ingredient-${i}-item`}
                     >
-                      <option value="">— item —</option>
+                      <option value="">No item</option>
                       {(rollTemplates as any[]).map((it) => (
                         <option key={it.id} value={it.id}>{it.name}</option>
                       ))}

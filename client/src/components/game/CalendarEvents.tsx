@@ -2,7 +2,7 @@
  * What's happening, and when.
  *
  * Everyone reads the calendar; the GM writes it. A GM-only event never
- * reaches a player's browser at all — the server leaves it out of the
+ * reaches a player's browser at all, the server leaves it out of the
  * response rather than sending it with a flag, because a flag in a payload
  * is one careless render away from being on screen.
  *

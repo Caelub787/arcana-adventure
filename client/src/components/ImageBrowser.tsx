@@ -390,7 +390,7 @@ export function ImageBrowser({ open, onOpenChange, onSelect, title = "Browse Ima
 
   // A floating panel, like every other window in the app: draggable,
   // resizable, and it does not black out what is behind it. That matters
-  // most here — picking a scene's background while you cannot see the scene
+  // most here, picking a scene's background while you cannot see the scene
   // is picking it blind. The modal below is what this used to be, kept for
   // anywhere that genuinely needs to block.
   if (floating) {
@@ -444,9 +444,9 @@ export function ImageBrowser({ open, onOpenChange, onSelect, title = "Browse Ima
 /**
  * "I added a folder and it isn't here."
  *
- * Four quite different causes look the same from this side — the link is
+ * Four quite different causes look the same from this side, the link is
  * wrong, the folder isn't shared, it isn't inside the library folder at all,
- * or the account that reads the library can't see what's in it — and the
+ * or the account that reads the library can't see what's in it, and the
  * only way to tell them apart is to ask Google. So: paste the link, get the
  * answer, rather than it being a thing somebody has to ask a person about.
  */
@@ -466,7 +466,7 @@ function FolderCheck() {
       const res = await fetch(`/api/drive/check-folder?folder=${encodeURIComponent(link.trim())}`, { credentials: 'include' });
       setOut(await res.json());
     } catch {
-      setOut({ ok: false, verdict: "Couldn't ask just now — try again in a moment." });
+      setOut({ ok: false, verdict: "Couldn't ask just now, try again in a moment." });
     } finally { setBusy(false); }
   };
 

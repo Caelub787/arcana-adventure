@@ -104,7 +104,7 @@ export function GuideOverlay() {
     guide && activeGuide ? guide.steps[activeGuide.stepIndex] ?? null : null;
   // Substitute params (e.g. {kindHint}) into the step's selectors so a guide
   // can target submenu items chosen by the AI suggestion. If a placeholder
-  // has no value, the templated selector is dropped — combined with
+  // has no value, the templated selector is dropped, combined with
   // optional:true on the step, this lets the step auto-skip cleanly.
   const step: GuideStep | null = rawStep
     ? {
@@ -130,7 +130,7 @@ export function GuideOverlay() {
     if (!guide || !activeGuide) return;
     const currentRawStep = guide.steps[activeGuide.stepIndex];
     if (!currentRawStep) {
-      // All steps done — show confirmation and end.
+      // All steps done, show confirmation and end.
       setGuideConfirmation(guide.finalCaption ?? "Done.");
       cancelGuide();
       return;
@@ -149,7 +149,7 @@ export function GuideOverlay() {
     skippedRef.current = false;
 
     // Templated step whose params weren't supplied (e.g. create-node
-    // started without a kindHint) — there's nothing to highlight, so
+    // started without a kindHint), there's nothing to highlight, so
     // resolve immediately rather than dim the screen for the discovery
     // window. Optional steps skip; required steps end gracefully if
     // they're flagged for it, otherwise cancel silently.
@@ -188,7 +188,7 @@ export function GuideOverlay() {
           return;
         }
         if (currentRawStep.endGracefullyOnTimeout) {
-          // Target never appeared — end the guide with its
+          // Target never appeared, end the guide with its
           // confirmation toast rather than leaving the dim overlay up.
           // The user already saw the previous step; failing closed is
           // fine for this guide.
@@ -258,9 +258,9 @@ export function GuideOverlay() {
   //
   // The hit test uses the padded highlight rectangle (in viewport
   // coordinates) as the source of truth, NOT `target.contains(eventTarget)`.
-  // Reason: overlays sitting above the page — the tail end of a closing
+  // Reason: overlays sitting above the page, the tail end of a closing
   // Compass panel, a portal'd dropdown, even our own dim panels along the
-  // cutout edge — can become the click target while the user is visually
+  // cutout edge, can become the click target while the user is visually
   // tapping the highlighted button. Trusting `target.contains` in those
   // cases would mark a perfectly on-target tap as off-target and cancel
   // the guide. The padded rectangle is what the user actually sees glowing,
@@ -301,7 +301,7 @@ export function GuideOverlay() {
       if (inPadded) {
         if (onTarget) {
           // The click reached the highlighted element naturally. Don't
-          // touch the event — let it bubble so the button's own onClick
+          // touch the event, let it bubble so the button's own onClick
           // fires (open library, open menu, create realm…). Schedule the
           // advance for after dispatch so React's re-render doesn't
           // unmount the target before its handler runs.
@@ -329,7 +329,7 @@ export function GuideOverlay() {
         queueMicrotask(() => advanceGuide());
         return;
       }
-      // Clearly off-target — cancel and consume the event so the user
+      // Clearly off-target, cancel and consume the event so the user
       // doesn't accidentally trigger something while dismissing.
       e.preventDefault();
       e.stopPropagation();
@@ -489,7 +489,7 @@ export function GuideOverlay() {
 
   return createPortal(
     <div className="fixed inset-0 z-[999] pointer-events-none">
-      {/* Four dim panels around the highlight cutout — leaves the target
+      {/* Four dim panels around the highlight cutout, leaves the target
           clickable through the gap. */}
       <div
         className="absolute bg-black/65 pointer-events-auto"

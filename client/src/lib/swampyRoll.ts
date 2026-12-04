@@ -22,8 +22,7 @@ export interface SwampyRollCharacter {
  * Roll the Duality Dice.
  *
  * Rolled client-side because the server's dice endpoint is single-die and this
- * is two dice whose *relationship* decides the outcome, not just their sum —
- * the same reason V3 spell level-dice roll here (see v3cast.ts).
+ * is two dice whose *relationship* decides the outcome, not just their sum, * the same reason V3 spell level-dice roll here (see v3cast.ts).
  */
 export function rollSwampyDuality(modifier = 0, difficulty: number | null = null): SwampyDualityResult {
   const d = () => Math.floor(Math.random() * SWAMPY_DUALITY_DIE_SIDES) + 1;
@@ -64,7 +63,7 @@ export async function castSwampyDuality(
   triggerRollNotification({
     type: result.isCritical ? "attack" : "dice",
     dieType: "d12",
-    label: `${label} — ${SWAMPY_OUTCOME_LABELS[result.outcome]}`,
+    label: `${label}, ${SWAMPY_OUTCOME_LABELS[result.outcome]}`,
     result: result.hopeDie + result.fearDie,
     modifier: result.modifier,
     total: result.total,
@@ -74,7 +73,7 @@ export async function castSwampyDuality(
   });
 
   // Settle the character's side of it. Failing to persist must not swallow the
-  // roll itself — the dice landed either way, so the result is still returned.
+  // roll itself, the dice landed either way, so the result is still returned.
   const patch: Record<string, number> = {};
   if (result.gainsHope) {
     patch.swampyHope = clampSwampyHope((character.swampyHope ?? 0) + 1);

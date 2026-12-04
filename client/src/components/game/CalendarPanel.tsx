@@ -5,7 +5,7 @@
  * you: what the date is now, which calendars this campaign has, and the shape
  * of the one in use.
  *
- * Players get the first two read-only — knowing what day it is and what the
+ * Players get the first two read-only, knowing what day it is and what the
  * months are called is table information, not GM information. Only the GM can
  * move the date or change a calendar, and when they do it lands on everyone's
  * screen without anybody refreshing.

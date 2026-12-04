@@ -449,10 +449,10 @@ export interface RulerMarker {
   userId: string;
   username: string;
   shape: RulerShape;
-  // Caster token center (world coords) — origin for cone/line, distance-line anchor for square/circle
+  // Caster token center (world coords), origin for cone/line, distance-line anchor for square/circle
   casterX: number;
   casterY: number;
-  // Target point (world coords) — direction for cone/line, center for square/circle
+  // Target point (world coords), direction for cone/line, center for square/circle
   targetX: number;
   targetY: number;
   // Dimensions in feet (per-shape)
@@ -632,7 +632,7 @@ interface HoldMenuOption {
 // A tool button whose first option is a fixed default that always fires on
 // a normal click. Pressing and holding (without releasing) reveals every
 // option to the right; picking one performs it once, and the menu closes
-// back to the plain default button — nothing about the default itself ever
+// back to the plain default button, nothing about the default itself ever
 // changes. Holding never fires the default; only a release before the hold
 // threshold does.
 function HoldMenuButton({ options, testId, holdMs = 250, forceOpen = false }: {
@@ -680,7 +680,7 @@ function HoldMenuButton({ options, testId, holdMs = 250, forceOpen = false }: {
         }}
         onPointerUp={(e) => {
           e.stopPropagation();
-          // A hold already opened the menu — releasing on the main button
+          // A hold already opened the menu, releasing on the main button
           // itself must not also fire the default action.
           if (holdTimerRef.current) {
             clearHoldTimer();
@@ -718,7 +718,7 @@ function HoldMenuButton({ options, testId, holdMs = 250, forceOpen = false }: {
                       e.stopPropagation();
                       if (opt.disabled) return;
                       opt.onSelect();
-                      // One-time use — back to the plain default button.
+                      // One-time use, back to the plain default button.
                       setHoldOpen(false);
                     }}
                     style={{ touchAction: 'manipulation' }}
@@ -1060,7 +1060,7 @@ function CampaignMapPinMarker({ pin, xPx, yPx, isRevealed, isGM, pinMoveMode, sn
 }
 
 // Renders a single ruler/AOE measurement marker as SVG inside the world-coord
-// motion.div (coords offset by +9000 like tokens). Pure measurement — no damage.
+// motion.div (coords offset by +9000 like tokens). Pure measurement, no damage.
 // Grid scale is fixed at 5 ft per square.
 function RulerShapeSvg({ marker, gridSize, isPreview = false }: { marker: RulerMarker; gridSize: number; isPreview?: boolean }) {
   const OFFSET = 9000;
@@ -1222,7 +1222,7 @@ function isPointInAoeMarker(px: number, py: number, marker: RulerMarker, gridSiz
 }
 
 // Which grid cells (grid-index coords, not world coords) a marker covers at
-// least `MIN_COVERAGE` of — approximated by sampling a small grid of points
+// least `MIN_COVERAGE` of, approximated by sampling a small grid of points
 // within each candidate cell rather than computing exact shape/rectangle
 // intersection areas per shape (circle, cone and line all have non-trivial
 // intersection-area formulas; this is simpler and fast enough at this scale).
@@ -1242,7 +1242,7 @@ function computeAoeAffectedCells(marker: RulerMarker, gridSize: number): { x: nu
     minY = marker.targetY - half; maxY = marker.targetY + half;
   } else {
     // Cone/line both reach at most `length` feet from the caster in any
-    // direction — a caster-centered square is a safe (if loose) superset.
+    // direction, a caster-centered square is a safe (if loose) superset.
     const lengthFeet = marker.length ?? (marker.shape === 'cone' ? 15 : 30);
     const r = lengthFeet * pxPerFoot;
     minX = marker.casterX - r; maxX = marker.casterX + r;
@@ -1253,7 +1253,7 @@ function computeAoeAffectedCells(marker: RulerMarker, gridSize: number): { x: nu
   const gMaxX = Math.ceil(maxX / gridSize);
   const gMinY = Math.floor(minY / gridSize);
   const gMaxY = Math.ceil(maxY / gridSize);
-  // Safety cap for pathologically large AOEs — skip highlighting rather than
+  // Safety cap for pathologically large AOEs, skip highlighting rather than
   // hang the frame.
   if ((gMaxX - gMinX + 1) * (gMaxY - gMinY + 1) > 2000) return [];
 
@@ -1444,7 +1444,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
     }
   }, [gmSeeAllVision, campaignId]);
 
-  // Agnostic: a note-backed token is controlled — and followed — by whoever
+  // Agnostic: a note-backed token is controlled, and followed, by whoever
   // the sheet is assigned to.
   const agCtx = useAgMaybe();
   /**
@@ -1571,7 +1571,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
   const [tokenDragPath, setTokenDragPath] = useState<{ x: number; y: number }[] | null>(null);
 
   // Diagonal-preferring grid walk from one cell to another, exclusive of
-  // `from` — fills in the cells between two waypoints recorded on
+  // `from`, fills in the cells between two waypoints recorded on
   // consecutive pointermove frames (which can be more than one cell apart
   // if the pointer moved quickly), and is the fallback used to reconstruct
   // a route for a remote move that arrived with no real path attached.
@@ -2387,7 +2387,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
       
       // Ending back on the exact starting grid cell cancels the move
       // entirely (no commit, no network send) rather than re-sending an
-      // unchanged position — this is how a drag gets aborted.
+      // unchanged position, this is how a drag gets aborted.
       const gridEnabled = scene?.gridEnabled !== undefined ? scene.gridEnabled : true;
       const startSnappedX = gridEnabled ? Math.round(draggingToken.startX / effectiveGridSize) * effectiveGridSize : draggingToken.startX;
       const startSnappedY = gridEnabled ? Math.round(draggingToken.startY / effectiveGridSize) * effectiveGridSize : draggingToken.startY;
@@ -2398,7 +2398,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
           // Only the primary dragged token has a recorded path (tokens
           // moving alongside it in a multi-select drag follow a fixed
           // offset from it, not an independently-tracked route), and only
-          // in 'path' mode — other viewers fall back to a reconstructed
+          // in 'path' mode, other viewers fall back to a reconstructed
           // route otherwise.
           const path = tokenMovementMode === 'path' && t.id === draggingToken.id ? (tokenDragPath ?? undefined) : undefined;
           onMoveToken(t.id, t.visualX, t.visualY, true, path);
@@ -2916,8 +2916,8 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
   }, [tokens, isGM, gmSeeAsPlayer, scene?.fogEnabled, visionPolygons, gridSize, multiLevel, tokenLevelId, viewLevelId, canControl]);
 
   // A sheet's Size decides how many squares its token takes: Large 2x2,
-  // Huge 3x3. Read from the sheet so it is live — change Size and the token
-  // changes for everyone — and falling back to the older species row for
+  // Huge 3x3. Read from the sheet so it is live, change Size and the token
+  // changes for everyone, and falling back to the older species row for
   // tokens that aren't sheet-backed.
   const agSizes = useAgTokenSizes();
   const sizeOf = useCallback((token: any, speciesSize?: string) =>
@@ -2940,7 +2940,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
           // The same rule click-to-place uses, from the one place it lives
           // (see lib/mapGrid). This used to round to the nearest grid line,
           // which put the token a square over from the drop for any point
-          // past a square's own midpoint — wrong on each axis about half the
+          // past a square's own midpoint, wrong on each axis about half the
           // time, so right about a quarter of the time.
           const at = screenToCell(
             e.clientX - rect.left, e.clientY - rect.top,
@@ -3161,7 +3161,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
               options={tokenOptions}
               forceOpen={tutorialForceOpenHoldMenu === 'tokenOptions'}
             />
-            {/* Levels moved into Scene Settings — it is a thing about the
+            {/* Levels moved into Scene Settings, it is a thing about the
                 scene, not a tool you reach for while playing. The panel is
                 still opened from here through levelsPanelToggleRef, so the
                 keyboard shortcut and Scene Settings both work. A scene with
@@ -3853,7 +3853,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
                     clickData.lastClickTime = now;
                     
                     if (clickData.count === 2 && (token as any).agnosticNoteId) {
-                      // Agnostic sheet token: nothing waits on a third click — open its sheet now.
+                      // Agnostic sheet token: nothing waits on a third click, open its sheet now.
                       onTokenDoubleClick && onTokenDoubleClick(token);
                     } else if (clickData.count === 2) {
                       // Double-click detected - start 667ms timer to wait for possible third click
@@ -3933,7 +3933,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
               tabIndex={0}
             >
               <img src={tokenImage} alt="token" className="w-full h-full object-cover pointer-events-none rounded-xl" decoding="sync" loading="eager" style={{ imageRendering: 'auto' }} />
-              {/* Agnostic: the token stands for a note — its live portrait, name and the GM-chosen bars. */}
+              {/* Agnostic: the token stands for a note, its live portrait, name and the GM-chosen bars. */}
               {(token as any).agnosticNoteId && renderTokenOverlay ? renderTokenOverlay(token, tokenSize) : null}
 
               {/* Levels: elevation badge (and which level, when it's not the one you're viewing). */}
@@ -4106,7 +4106,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
                   V3: HP horizontal at the bottom + combined Energy/Mana split bar above it.
                   The split bar has energy on the left half (anchored at the left edge,
                   filling toward the center) and mana on the right half (anchored at the
-                  right edge, filling toward the center) — full bars meet in the middle.
+                  right edge, filling toward the center), full bars meet in the middle.
                   The V3 showBars toggle (per-player, local-only) can hide all bars.
 
                   ── PRESERVED ORIGINAL V3 SIDE-BAR LAYOUT (revert by replacing the V3 branch below) ──
@@ -4172,7 +4172,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
                           style={{ bottom: showHp ? '10px' : '2px' }}
                           data-testid={`bar-combined-${token.id}`}
                         >
-                          {/* Left half: Energy — left-aligned so it fills from the left edge toward the center (full = meets the middle) */}
+                          {/* Left half: Energy, left-aligned so it fills from the left edge toward the center (full = meets the middle) */}
                           <div className="relative flex-1 h-full overflow-hidden flex justify-start">
                             {showEnergy && energyPercent !== null && (
                               <>
@@ -4191,7 +4191,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
                           </div>
                           {/* 1px center divider */}
                           <div className="w-px h-full bg-black/60 flex-shrink-0" />
-                          {/* Right half: Mana — right-aligned so it fills from the right edge toward the center (full = meets the middle) */}
+                          {/* Right half: Mana, right-aligned so it fills from the right edge toward the center (full = meets the middle) */}
                           <div className="relative flex-1 h-full overflow-hidden flex justify-end">
                             {showMana && manaPercent !== null && (
                               <>
@@ -5851,7 +5851,7 @@ const BattleMapHotbarSlotInner = function BattleMapHotbarSlot({ hotbar, slotInde
 
   const handlePointerDown = (e: React.PointerEvent) => {
     isLongPressRef.current = false;
-    // AA V3 crafted spells never open the long-press info panel — a tap opens
+    // AA V3 crafted spells never open the long-press info panel, a tap opens
     // the detail/roll dialog instead, and holding should do nothing.
     if (hotbar?.v3SpellId) return;
     longPressTimerRef.current = setTimeout(() => {
@@ -6243,7 +6243,7 @@ const BattleMapHotbarSlotInner = function BattleMapHotbarSlot({ hotbar, slotInde
     
     const exhaustionLevel = character.exhaustion || 0;
     // V3 has no attack rolls, so the level-3 "Disadvantage on Attack Rolls"
-    // effect (and its forced-disadvantage) does not apply — it's "Only 1 Action
+    // effect (and its forced-disadvantage) does not apply, it's "Only 1 Action
     // per turn" instead. V2/V1 keep the attack-roll disadvantage at level 3.
     const exhaustionForcesDis = exhaustionLevel >= 3 && campaignSystem !== 'aa-v3';
     let optAdv = options?.advantage || false;
@@ -6941,7 +6941,7 @@ const BattleMapHotbarSlotInner = function BattleMapHotbarSlot({ hotbar, slotInde
       return;
     }
 
-    // AA V2: traits track uses only — no dice roll, just decrement.
+    // AA V2: traits track uses only, no dice roll, just decrement.
     if ((campaignSystem === 'aa-v2' || campaignSystem === 'aa-v3')) {
       try {
         await api.useCharacterTrait(character.id, traitData.id);
@@ -7051,7 +7051,7 @@ const BattleMapHotbarSlotInner = function BattleMapHotbarSlot({ hotbar, slotInde
   const isTraitClickable = !!traitData;
   const isMagicItemClickable = !!itemData && campaignSystem === 'aa-v3' && (itemData.itemType === 'spellbook' || itemData.itemType === 'scroll');
   // AA V3: any plain item on a hotbar (not a spellbook/scroll, not a crafted
-  // spell) opens the full item sheet on tap — same dialog as the inventory.
+  // spell) opens the full item sheet on tap, same dialog as the inventory.
   const isV3ItemSheetClickable = campaignSystem === 'aa-v3' && !!hotbar?.itemId && !!itemData && !isMagicItemClickable && !hotbar?.v3SpellId;
   const isClickable = isWeaponClickable || isDamagingConsumableClickable || isDetonatableClickable || isSkillClickable || isSpellClickable || isTraitClickable || isMagicItemClickable || isV3ItemSheetClickable;
 
@@ -8524,7 +8524,7 @@ const BattleMapHotbarSlotInner = function BattleMapHotbarSlot({ hotbar, slotInde
 
     if (!rollEntry.diceFormula && !isAttackRoll) return;
 
-    // Consume required items now — energy and mana have already been
+    // Consume required items now, energy and mana have already been
     // checked + spent above, so we mirror that same "committed once gating
     // passes" semantic. Range/attack-resolution failures past this point
     // still consume, matching how energy/mana are handled.
@@ -9949,7 +9949,7 @@ const BattleMapHotbarsInner = function BattleMapHotbars({ character, tokens, tar
   };
 
   const equippedArmorBonus = calculateArmorBonus();
-  // The wound systems don't derive DC from size/armor/feats — it's a direct
+  // The wound systems don't derive DC from size/armor/feats, it's a direct
   // GM-set number (the Overview tab's DC field, riding on the naturalArmor column).
   const totalDC = isWoundSystem(campaignSystem)
     ? (character?.naturalArmor ?? 5)
@@ -12145,8 +12145,7 @@ function PinnedRosterChip({ testId, portraitSrc, displayName, character, campaig
        {cardAura && <AuraCurrentField {...cardAura} />}
        {compact ? (
         <>
-          {/* Portrait and name on one row, then the bars full width beneath —
-              at 100px there is no room to put them side by side and still have
+          {/* Portrait and name on one row, then the bars full width beneath,               at 100px there is no room to put them side by side and still have
               a bar worth reading. */}
           <div className="flex items-center gap-1">
             <div className="relative w-6 h-6 rounded overflow-hidden bg-stone-800 shrink-0">
@@ -17026,8 +17025,7 @@ function DeleteQuantityDialog({ open, onOpenChange, item, onDelete }: DeleteQuan
 
 // AA V3 only: a single read-only rune indicator shown at the bottom of an
 // inventory item row. Hovering (desktop) or pressing-and-holding (touch) opens
-// a small popup with the rune's name, description, and stat-effect badges —
-// reusing the same label/badge formatting as the item sheet's rune panel.
+// a small popup with the rune's name, description, and stat-effect badges, // reusing the same label/badge formatting as the item sheet's rune panel.
 function V3InventoryRuneIndicator({ rune }: { rune: V3SocketedRune }) {
   const [open, setOpen] = useState(false);
   const pressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -17444,7 +17442,7 @@ function InventoryItemRow({ item, depth, expandedContainers, toggleContainer, se
             </div>
           </div>
           
-          {/* Action buttons — grouped so they wrap together onto their own line on narrow screens */}
+          {/* Action buttons, grouped so they wrap together onto their own line on narrow screens */}
           <div className="flex items-center gap-1 shrink-0 ml-auto">
           {/* Equip/unequip toggle - AA V3, or C.A. (wounds system) */}
           {(isAAV3 || isCA) && canEdit && onEquip && (
@@ -18980,7 +18978,7 @@ function V3AttrsAndSkillsTab({
           })}
         </div>
 
-        {/* Skills — single alphabetical list across all attributes */}
+        {/* Skills, single alphabetical list across all attributes */}
         <Card className="bg-stone-900 border-stone-600" data-testid="card-v3-skills">
           <CardHeader className="pb-2">
             <CardTitle className="text-green-400 text-sm font-medium flex items-center gap-2">
@@ -18998,7 +18996,7 @@ function V3AttrsAndSkillsTab({
               // Scroll boost (Task #198): a permanent free per-skill bonus that
               // raises the modifier AND the allocation cap by X (can exceed +5).
               const skillScrollBoost = Number(liveCharacter.v3SkillBoosts?.[skill.key] || 0);
-              // The species-granted portion of the boost is permanent — GM
+              // The species-granted portion of the boost is permanent, GM
               // -1/Clear buttons only apply to the excess above it.
               const skillSpeciesFloor = Math.min(skillScrollBoost, Math.max(0, Number(speciesSkillBonuses[skill.key]) || 0));
               const skillRemovableBoost = skillScrollBoost - skillSpeciesFloor;
@@ -19107,12 +19105,12 @@ function V3AttrsAndSkillsTab({
 }
 
 // =============================================================
-// Wound-system Attributes + Skills tab — forked from V3AttrsAndSkillsTab and
+// Wound-system Attributes + Skills tab, forked from V3AttrsAndSkillsTab and
 // shared by C.A. and Swampy. Same point-budget/roll/skill-boost machinery
 // (reusing the same v3Skills/v3SkillBoosts columns and adjustV3SkillBoost
 // endpoint), reading the attribute and skill lists from whichever of
 // shared/ca.ts / shared/swampy.ts the campaign's system owns. No
-// species-attribute-bonus or armor-boost machinery — out of scope for both
+// species-attribute-bonus or armor-boost machinery, out of scope for both
 // systems for now.
 // =============================================================
 function CAAttrsAndSkillsTab({
@@ -19384,7 +19382,7 @@ function CAAttrsAndSkillsTab({
           })}
         </div>
 
-        {/* Skills — single alphabetical list across all attributes */}
+        {/* Skills, single alphabetical list across all attributes */}
         <CaDivider />
 
         <CaSection icon={<Zap className="h-3.5 w-3.5" />} title="Skills" testId="card-ca-skills">
@@ -19509,7 +19507,7 @@ function CAAttrsAndSkillsTab({
 }
 
 // =============================================================
-// V3 Action Tokens Section — shown in Overview tab for V3 chars
+// V3 Action Tokens Section, shown in Overview tab for V3 chars
 // =============================================================
 interface V3ActionTokensSectionProps {
   characterId: string;
@@ -19991,7 +19989,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
   // C.A. doesn't compute DC from size/armor/feats like v1/v2/v3 do, it's
   // just a direct GM-set number, so the column is repurposed wholesale.
 
-  // Energy Pool — a standalone number above the Energy bar, just a closed
+  // Energy Pool, a standalone number above the Energy bar, just a closed
   // display until double-clicked (matches the desktop double-click /
   // mobile long-press convention quickPressHandlers uses), which opens an
   // inline editor; Save writes it back and returns to the plain display.
@@ -20022,7 +20020,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
   const [caExpandedTraitId, setCaExpandedTraitId] = useState<string | null>(null);
 
   // C.A. wounds: a freeform pin on the body diagram rather than a fixed
-  // grid — "Add Wound" arms placement mode, the next click on the diagram
+  // grid, "Add Wound" arms placement mode, the next click on the diagram
   // drops a marker there and opens it for editing in the list on the right.
   // Routed through queueCharacterUpdate (defined below) rather than the
   // onUpdate prop directly: queueCharacterUpdate reads/writes a ref that's
@@ -20031,12 +20029,12 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
   // computing its "updated wounds" array from a stale pre-click snapshot
   // and clobbering the others.
   const [isPlacingCAWound, setIsPlacingCAWound] = useState(false);
-  // Which wound's marker/card is highlighted — set by clicking either a
+  // Which wound's marker/card is highlighted, set by clicking either a
   // marker on the body diagram or a wound's card in the list, purely
   // cosmetic (a ring on both), independent of edit state.
   const [selectedCAWoundId, setSelectedCAWoundId] = useState<string | null>(null);
   // Which wound is currently open for editing, and a local draft of its
-  // fields — nothing is written back to the character until Save. Only one
+  // fields, nothing is written back to the character until Save. Only one
   // wound can be in edit mode at a time; the rest render as a compact,
   // read-only summary (name, description, effect bullets).
   const [editingCAWoundId, setEditingCAWoundId] = useState<string | null>(null);
@@ -20118,7 +20116,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
     if (editingCAWoundId === id) cancelEditingCAWound();
   };
 
-  // Treating a wound heals it — there's no "treated but still listed" state,
+  // Treating a wound heals it, there's no "treated but still listed" state,
   // it just removes the wound entirely. That's a one-way action, so it goes
   // through a confirmation dialog (below) rather than firing immediately;
   // this tracks which wound the confirmation is pending for.
@@ -20135,7 +20133,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
   
   // Live character data state (for real-time updates)
   const [liveCharacter, setLiveCharacter] = useState(character);
-  // Physique overload — the pool being over what the body is built to carry.
+  // Physique overload, the pool being over what the body is built to carry.
   // The effects hung off it are GM-set and only bite while the pool is
   // actually over, so they come and go on their own as the pool moves.
   const caPhysique = caPhysiqueState(liveCharacter as any);
@@ -20328,7 +20326,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
   // State for trait management
   const [showAddTrait, setShowAddTrait] = useState(false);
   const [editingTrait, setEditingTrait] = useState<CharacterTrait | null>(null);
-  // AA V3 Traits tab collapsible sections — only Traits open by default.
+  // AA V3 Traits tab collapsible sections, only Traits open by default.
   const [v3TraitsOpen, setV3TraitsOpen] = useState(true);
   const [v3KnowledgeOpen, setV3KnowledgeOpen] = useState(false);
   const [v3TechniquesOpen, setV3TechniquesOpen] = useState(false);
@@ -20683,7 +20681,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
 
   const handleRaceChange = (raceName: string) => {
     // V3: changing species on an existing character replaces its species-sourced
-    // attribute bonuses, custom skills, and traits — confirm before applying.
+    // attribute bonuses, custom skills, and traits, confirm before applying.
     if (isAAV3 && liveCharacter.race && raceName !== liveCharacter.race) {
       setPendingV3RaceChange(raceName);
       return;
@@ -20696,7 +20694,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
 
   // C.A. race change: same species auto-fill idea as applyRaceChange, but
   // only touches the fundamentals draft (size/naturalArmor/speed/flySpeed/
-  // swimSpeed) — no hp/energy, since C.A. doesn't derive those from species.
+  // swimSpeed), no hp/energy, since C.A. doesn't derive those from species.
   // C.A. has no edit mode on any tab. Every value is its own inline editor,
   // opened by double-clicking it (or long-pressing on touch) - the same
   // gesture the Energy Pool and the stat bars already used. The machinery
@@ -20854,7 +20852,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
     if (!selectedSpell) return;
     if (!rollEntry.diceFormula && !rollEntry.noRoll) return;
 
-    // Item Cost gating — block before any roll/notification fires.
+    // Item Cost gating, block before any roll/notification fires.
     const spellCostCheck = checkRollItemCosts(rollEntry, items);
     if (!spellCostCheck.ok) {
       const haveStr = spellCostCheck.available.length > 0
@@ -21543,7 +21541,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
   // attribute/skill target. Applied to the V3 Attrs & Skills tab.
   const equippedV3ArmorBoosts = useMemo(() => {
     // V3 equip system: boosts come from items flagged isEquipped (the hotbar
-    // system no longer exists in V3 — equipping happens from the inventory).
+    // system no longer exists in V3, equipping happens from the inventory).
     const armorItems = items.filter((it: any) => it.itemType === 'armor' && it.isEquipped);
     return computeV3ArmorBoosts(armorItems as any);
   }, [items]);
@@ -21662,7 +21660,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
     }
   });
 
-  // Stable handlers for the memoized skill/trait edit forms — keeps parent
+  // Stable handlers for the memoized skill/trait edit forms, keeps parent
   // re-renders (live WS updates, etc.) from re-rendering the forms mid-typing.
   const existingCustomSkillIds = useMemo(
     () => characterCustomSkills.map((cs: CharacterCustomSkill) => cs.systemSkillId).filter(Boolean),
@@ -21723,7 +21721,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
     }
   });
 
-  // C.A. only: executes a per-character trait's roll-builder entries — same
+  // C.A. only: executes a per-character trait's roll-builder entries, same
   // dice-formula + flat mod + (optionally) linked-skill mod shape as item
   // rolls, via the shared resolveRollAttrAndSkillMod helper, but without the
   // item-specific energy/mana/item-cost gating (not requested for traits).
@@ -21915,7 +21913,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
     );
   };
 
-  // AA V3 equip/unequip — server enforces one-per-armor-slot and returns any
+  // AA V3 equip/unequip, server enforces one-per-armor-slot and returns any
   // auto-unequipped sibling ids; the query invalidation picks everything up.
   const equipItemMutation = useMutation({
     mutationFn: ({ id, equipped }: { id: string; equipped: boolean }) => api.equipItem(id, equipped),
@@ -22116,7 +22114,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
       if (myCounter === mutationCounterRef.current) {
         pendingMutationRef.current = false;
         // Don't overwrite local state while a debounced stepper update is still
-        // pending (user is mid-click-burst) — the queued PATCH will reconcile.
+        // pending (user is mid-click-burst), the queued PATCH will reconcile.
         if (updatedChar && !debouncedCharTimerRef.current) {
           setLiveCharacter(updatedChar);
         }
@@ -22146,7 +22144,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
   // stale render value), applies locally right away, and debounces a single
   // PATCH with the final value so out-of-order server responses can't snap
   // the UI back. The debounce only exists to coalesce a burst of clicks into
-  // one request — correctness comes from the ref, not from the delay — so
+  // one request, correctness comes from the ref, not from the delay, so
   // it's kept short: other viewers' HP-equivalent bars (which read the
   // server-synced character, not this component's own instantly-updated
   // local state) don't start moving until the debounced PATCH round-trips.
@@ -22326,7 +22324,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
   const stackItems = (items: any[]) => {
     const stacks = new Map<string, any>();
     for (const item of items) {
-      // Items with socketed runes are treated as distinct — build a stable
+      // Items with socketed runes are treated as distinct, build a stable
       // signature from their rune loadout so they never merge with plain copies
       // or copies that carry different runes (aa-v3 only, no-op for V2).
       const runeSignature = Array.isArray(item.socketedRunes) && item.socketedRunes.length > 0
@@ -23096,7 +23094,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
                         testId="text-ca-age"
                         {...caEdit.pressHandlers('caAge', (liveCharacter as any).caAge == null ? '' : String((liveCharacter as any).caAge))}
                       >
-                        {(liveCharacter as any).caAge ?? '—'}
+                        {(liveCharacter as any).caAge ?? 'None'}
                       </CaChipCell>
                     )}
                     {caEdit.field === 'caBirthday' ? (
@@ -23111,7 +23109,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
                         testId="text-ca-birthday"
                         {...caEdit.pressHandlers('caBirthday', (liveCharacter as any).caBirthday || '')}
                       >
-                        {(liveCharacter as any).caBirthday || '—'}
+                        {(liveCharacter as any).caBirthday || 'None'}
                       </CaChipCell>
                     )}
                     {caEdit.field === 'caLanguages' ? (
@@ -23126,7 +23124,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
                         testId="text-ca-languages"
                         {...caEdit.pressHandlers('caLanguages', (liveCharacter as any).caLanguages || '')}
                       >
-                        {(liveCharacter as any).caLanguages || '—'}
+                        {(liveCharacter as any).caLanguages || 'None'}
                       </CaChipCell>
                     )}
                     {caEdit.field === 'aura' ? (
@@ -23195,7 +23193,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
 
                   <CaDivider />
 
-                  {/* Rank — read straight off the Energy Pool, never set by
+                  {/* Rank: read straight off the Energy Pool, never set by
                       hand, so the info button opens the whole ladder rather
                       than leaving a player to guess what the next rung costs. */}
                   <CaSection
@@ -23207,7 +23205,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
 
                   <CaDivider />
 
-                  {/* Health — replaces Wound Capacity as the real vitality
+                  {/* Health: replaces Wound Capacity as the real vitality
                       bar. Max is formula-derived from Rank (see caMaxHp) and
                       kept in sync automatically; current HP depletes/heals
                       manually like every other system's HP. */}
@@ -23234,13 +23232,13 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
                     {quickEditPanel('hp')}
                     <Progress value={Math.min(100, Math.round((liveCharacter.hp / Math.max(1, effectiveMaxHp)) * 100))} className="h-2 [&>div]:bg-rose-500" data-testid="progress-ca-hp" />
                     <p className="text-[10px] text-stone-500" data-testid="text-ca-hp-formula">
-                      20 base, +5 per star, +10 per rank — scales with Rank above.
+                      20 base, +5 per star, +10 per rank, scales with Rank above.
                     </p>
                   </CaSection>
 
                   <CaDivider />
 
-                  {/* Physique — how much energy the body is built to carry.
+                  {/* Physique: how much energy the body is built to carry.
                       It doesn't cap the pool; going over it is what arms the
                       overload effects below. */}
                   <CaSection
@@ -23391,7 +23389,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
                     }
                   >
                     <p className="text-[10px] text-stone-500 -mt-1" data-testid="text-ca-usable-energy">
-                      Usable Energy {caUsableEnergy(woundRules.energyPoolOf(liveCharacter)).toLocaleString()} — half the pool
+                      Usable Energy {caUsableEnergy(woundRules.energyPoolOf(liveCharacter)).toLocaleString()}, half the pool
                     </p>
 
                     {/* C.A. has no HP and no mana; Energy is the only bar. */}
@@ -23422,7 +23420,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
 
                   <CaDivider />
 
-                  {/* Focus — spent by the attacker (or the GM, for a monster)
+                  {/* Focus: spent by the attacker (or the GM, for a monster)
                       to choose where a wound lands, which is theirs to choose
                       when the attack beats the DC by 5 or more. Nothing deducts
                       it automatically; it's a plain spendable number, same as
@@ -23467,10 +23465,10 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
 
                   <CaDivider />
 
-                  {/* Wounds — replaces HP entirely for C.A. Freeform: "Add
+                  {/* Wounds: replaces HP entirely for C.A. Freeform: "Add
                       Wound" arms placement mode, the next click on the body
                       diagram drops a marker there. Wounds are a side effect
-                      on top of HP, not a capacity spend — they're purely
+                      on top of HP, not a capacity spend, they're purely
                       descriptive (name/location/severity/description/effect
                       lines) and stay until treated or healed, however many
                       there are. */}
@@ -23541,7 +23539,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
                                 draggable={false}
                                 data-testid="img-ca-wound-body"
                               />
-                              {/* Body-type switch — intentionally understated: a
+                              {/* Body-type switch: intentionally understated: a
                                   small corner glyph, not a labeled control. It
                                   used to appear only while the Overview tab was
                                   in edit mode; there is no such mode any more,
@@ -23584,7 +23582,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
                             ) : sortedWounds.map((w) => {
                               const isEditing = editingCAWoundId === w.id;
                               const isSelected = selectedCAWoundId === w.id;
-                              // Editing reads/writes the local draft only — nothing hits the
+                              // Editing reads/writes the local draft only, nothing hits the
                               // character until Save.
                               if (isEditing && caWoundDraft) {
                                 return (
@@ -23707,7 +23705,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
                                   </div>
                                 );
                               }
-                              // Read-only summary — the resting state for every wound: name,
+                              // Read-only summary, the resting state for every wound: name,
                               // description, and effect bullets, no editable fields until
                               // Edit is pressed.
                               return (
@@ -25459,7 +25457,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
                         );
                       }
                       
-                      // AA V2: custom skills are just level trackers — click opens
+                      // AA V2: custom skills are just level trackers, click opens
                       // a description panel; no rolls, no long-press, no double-click.
                       if (isAAV2) {
                         return (
@@ -25703,7 +25701,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {characterTraits.map((trait: CharacterTrait) => {
                       const parentAttr = trait.parentAttribute || 'wit';
-                      // V3 traits have no parent attribute — no attr mod on rolls.
+                      // V3 traits have no parent attribute, no attr mod on rolls.
                       const attrValue = !isAAV3 && typeof liveCharacter[parentAttr as keyof typeof liveCharacter] === 'number' 
                         ? (liveCharacter[parentAttr as keyof typeof liveCharacter] as number) 
                         : 0;
@@ -26335,7 +26333,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
             </CaSheetFrame>
           </TabsContent>
 
-          {/* TRAITS TAB — C.A. only */}
+          {/* TRAITS TAB, C.A. only */}
           {isCA && (
           <TabsContent value="traits" className="space-y-4 mt-0" data-testid="content-traits">
             {isSwampy ? (
@@ -26486,7 +26484,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
           </TabsContent>
           )}
 
-          {/* MAGIC TAB — V2 only (V3 uses the Spellbook item) */}
+          {/* MAGIC TAB, V2 only (V3 uses the Spellbook item) */}
           {!isAAV3 && !isCA && (
           <TabsContent value="magic" className="space-y-4 mt-0" data-testid="content-magic">
             <Card className="bg-stone-800 border-stone-700">
@@ -26647,7 +26645,7 @@ export const CharacterSheet = React.memo(function CharacterSheet({ character, is
                                     <>
                                       <span className="text-stone-500">|</span>
                                       <span className="text-yellow-400 font-medium">
-                                        DC {spell.saveDc || '—'} {spell.saveAttribute ? spell.saveAttribute.charAt(0).toUpperCase() + spell.saveAttribute.slice(1) : ''} Save
+                                        DC {spell.saveDc || 'None'} {spell.saveAttribute ? spell.saveAttribute.charAt(0).toUpperCase() + spell.saveAttribute.slice(1) : ''} Save
                                       </span>
                                     </>
                                   )}
@@ -30212,7 +30210,7 @@ function ClassSkillTreeViewer({ classId, characterId, characterClass, canEdit, o
 }
 
 // Quantity picker extracted into its own component so that clicking +/- only
-// re-renders this small component — not AddItemDialog or its FloatingPanel.
+// re-renders this small component, not AddItemDialog or its FloatingPanel.
 function AddItemQuantityDialog({ template, onConfirm, onCancel }: {
   template: any;
   onConfirm: (qty: number) => void;
@@ -30317,8 +30315,8 @@ function AddItemDialog({ open, onOpenChange, onSave, onCreateNew, isGM, campaign
   // Combine items from either source - campaign templates ("My Library") or
   // admin-published system items ("Admin"). De-dup in two passes to avoid
   // showing the same item twice when both sources are shown together:
-  //   Pass 1 — exact id: the same template record can appear in both lists; keep it once.
-  //   Pass 2 — name+system composite: a system item re-published as a campaign template
+  //   Pass 1, exact id: the same template record can appear in both lists; keep it once.
+  //   Pass 2, name+system composite: a system item re-published as a campaign template
   //     (possible with older data, before the server fix) produces two distinct IDs for
   //     the same concept; prefer the campaign entry, suppress the system duplicate.
   const rawSystemItems = campaignId ? (templateSummaries?.systemItems || []) : (systemItemSummaries || []);
@@ -30565,7 +30563,7 @@ function AddItemDialog({ open, onOpenChange, onSave, onCreateNew, isGM, campaign
                 </div>
               )}
               
-              {/* Quantity Picker Dialog — own component so +/- never re-renders AddItemDialog */}
+              {/* Quantity Picker Dialog, own component so +/- never re-renders AddItemDialog */}
               <AddItemQuantityDialog
                 template={quantityPickerTemplate}
                 onConfirm={handleConfirmQuantity}
@@ -30944,9 +30942,9 @@ interface ItemDetailDialogProps {
 
 // AA V3 rune socketing surface (Task #198). Shows the host item's rune slots
 // (count by rarity), lets the owner socket an owned rune into the next free slot
-// (consuming it) and remove a removable rune (permanent — the rune is destroyed,
+// (consuming it) and remove a removable rune (permanent, the rune is destroyed,
 // no durability cost), and exposes each socketed rune's skill-check action.
-// V3-only — callers gate this behind campaignSystem === 'aa-v3'.
+// V3-only, callers gate this behind campaignSystem === 'aa-v3'.
 function V3RuneSocketPanel({ item, character, items, canEdit }: { item: any; character: any; items: any[]; canEdit: boolean }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -31189,7 +31187,7 @@ function V3RuneSocketPanel({ item, character, items, canEdit }: { item: any; cha
 
 // AA V3 consumable usage surface: shows the configured HP/Mana/Energy "use
 // effect" + description and a Use button that applies the deltas to the
-// character and consumes one of the item. V3-only — callers gate this behind
+// character and consumes one of the item. V3-only, callers gate this behind
 // campaignSystem === 'aa-v3'.
 function V3ConsumableUsePanel({ item, character, canUse }: { item: any; character: any; canUse: boolean }) {
   const queryClient = useQueryClient();
@@ -31582,7 +31580,7 @@ function V3UnlockedTechniquesList({ character, canManage = false }: { character:
 // granted by the technique groups assigned to the weapon (locked ones show an
 // Unlock button that spends a class skill point). Rendered inside the weapon
 // ItemDetailDialog and the battlemap hotbar info panel.
-// V3-only — callers gate this behind campaignSystem === 'aa-v3'.
+// V3-only, callers gate this behind campaignSystem === 'aa-v3'.
 function V3WeaponUsePanel({ item, character, items, hideSyncButton = false, canManage = false }: { item: any; character: any; items: any[]; hideSyncButton?: boolean; canManage?: boolean }) {
   const queryClient = useQueryClient();
   const [level, setLevel] = useState(1);
@@ -32820,7 +32818,7 @@ export function ItemDetailDialog({ item, open, onOpenChange, isGM, isOwner, char
   });
 
   const executeRoll = async (rollEntry: any) => {
-    // Item Cost gating — block before any resource cost or roll fires.
+    // Item Cost gating, block before any resource cost or roll fires.
     const rollCostCheck = checkRollItemCosts(rollEntry, items);
     if (!rollCostCheck.ok) {
       const haveStr = rollCostCheck.available.length > 0
@@ -32868,7 +32866,7 @@ export function ItemDetailDialog({ item, open, onOpenChange, isGM, isOwner, char
       return;
     }
 
-    // All sufficiency gating passed — consume any required items now.
+    // All sufficiency gating passed, consume any required items now.
     // Soundscape: the roll's sound (else the item's "sound on use") plays for the whole table.
     triggerSound(rollEntry.soundId || item?.useSoundId);
     if (rollEntry.hasItemCost) {

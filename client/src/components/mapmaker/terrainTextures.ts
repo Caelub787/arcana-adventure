@@ -1,10 +1,10 @@
 // Placeholder tileable terrain textures for the Map Maker's Land/Water
-// brush. Real hand-painted textures are the eventual replacement — these
+// brush. Real hand-painted textures are the eventual replacement, these
 // are procedurally speckled swatches (a base color plus scattered grain)
 // so painted terrain reads as an actual material rather than a flat
 // color fill. Grain is scattered independently of any large-scale
 // pattern, so unlike true Perlin-style noise it needs no seam-matching to
-// tile convincingly — fine texture doesn't show repeat boundaries.
+// tile convincingly, fine texture doesn't show repeat boundaries.
 export type TerrainKind = 'grass' | 'forest' | 'sand' | 'water' | 'stone' | 'snow' | 'road';
 
 export const TERRAIN_KINDS: { kind: TerrainKind; label: string }[] = [
@@ -117,12 +117,11 @@ export function getTerrainPattern(ctx: CanvasRenderingContext2D, kind: TerrainKi
   return ctx.createPattern(getTerrainTextureCanvas(kind), 'repeat')!;
 }
 
-// A single, large, already-tiled source image per (kind, size, scale) —
-// generated once and cached, not regenerated per brush dab. Every tool
+// A single, large, already-tiled source image per (kind, size, scale), // generated once and cached, not regenerated per brush dab. Every tool
 // (brush, land shape, river/road, bucket) reads from this SAME static
 // canvas at world-aligned coordinates, so no matter how strokes overlap
 // or which tool touched an area, the grain is always the one continuous
-// image — there's no "stamp" boundary to see, because nothing is ever
+// image, there's no "stamp" boundary to see, because nothing is ever
 // stamped twice from independent copies of the tile.
 const fullTextureCache = new Map<string, HTMLCanvasElement>();
 
@@ -158,8 +157,8 @@ export function getFullSizeTerrainTexture(kind: TerrainKind, width: number, heig
 // Bucket/paint-fill: flood-fills the region connected to (startX, startY)
 // with the given terrain texture. Textures are speckled (not flat color),
 // so this compares each pixel to the STARTING pixel's color within a
-// tolerance — the same technique paint programs use for a "magic wand"
-// selection on noisy/textured source images — rather than requiring exact
+// tolerance, the same technique paint programs use for a "magic wand"
+// selection on noisy/textured source images, rather than requiring exact
 // color matches, which would leak through every fleck of grain.
 export function floodFillTerrain(ctx: CanvasRenderingContext2D, startX: number, startY: number, fillKind: TerrainKind, scale = 1, tolerance = 60) {
   const canvas = ctx.canvas;
@@ -177,7 +176,7 @@ export function floodFillTerrain(ctx: CanvasRenderingContext2D, startX: number, 
   const fillData = getFullSizeTerrainTexture(fillKind, w, h, scale).getContext('2d')!.getImageData(0, 0, w, h).data;
 
   // Each pixel is marked visited (and painted) the moment it's pushed, not
-  // when it's popped — so it can only ever be pushed once, which bounds
+  // when it's popped, so it can only ever be pushed once, which bounds
   // the stack to exactly w*h coordinate pairs with no risk of overflow.
   const visited = new Uint8Array(w * h);
   const stack = new Int32Array(w * h * 2);
@@ -214,7 +213,7 @@ export function floodFillTerrain(ctx: CanvasRenderingContext2D, startX: number, 
 }
 
 // --- soft (feathered) painting -------------------------------------------
-// Inkarnate's own docs call out brush "softness" as a core control — a
+// Inkarnate's own docs call out brush "softness" as a core control, a
 // hard-edged dab reads as pixelated/cutout, a soft one blends into
 // whatever's underneath. softness is 0 (hard circle) to 100 (very feathered).
 const softMaskCache = new Map<string, HTMLCanvasElement>();
@@ -248,11 +247,11 @@ function getSoftMask(diameter: number, softness: number): HTMLCanvasElement {
 }
 
 // Reveals one feathered dab's worth of the SAME big source texture at its
-// world-aligned position — not a freshly-stamped tile copy. Because every
+// world-aligned position, not a freshly-stamped tile copy. Because every
 // dab (and every other tool) reads from the identical static source image,
 // two overlapping or adjacent dabs always show the exact same underlying
 // pixels in their overlap, so there's no seam, no repeated-tile look, and
-// no visible "stamp" — it reads as one continuous painted material, the
+// no visible "stamp", it reads as one continuous painted material, the
 // same way revealing a mask over a single background image would.
 export function paintSoftDab(mainCtx: CanvasRenderingContext2D, x: number, y: number, diameter: number, sourceTexture: HTMLCanvasElement, softness: number, scratch: HTMLCanvasElement) {
   const d = Math.max(4, Math.round(diameter));
@@ -268,7 +267,7 @@ export function paintSoftDab(mainCtx: CanvasRenderingContext2D, x: number, y: nu
   mainCtx.drawImage(scratch, sx, sy);
 }
 
-// Plain soft-alpha dab with no texture — used to build a coverage MASK (the
+// Plain soft-alpha dab with no texture, used to build a coverage MASK (the
 // Land Brush tool paints freehand into one of these, then traces its
 // coverage into an actual landmass shape) rather than to paint final
 // pixels. Overlapping dabs accumulate toward full opacity in the core via
@@ -281,7 +280,7 @@ export function paintSoftMaskDab(maskCtx: CanvasRenderingContext2D, x: number, y
 
 // --- feathered shape/path fills ------------------------------------------
 // Fills a smoothed closed (land shape) or open (river/road) path with soft
-// edges plus a thin blurred ink line for depth — the "shadow where waves
+// edges plus a thin blurred ink line for depth, the "shadow where waves
 // meet rocks" darkening Inkarnate's coastline guide describes, done here as
 // a blurred multiply-ish stroke rather than a hard outline. Bounded to the
 // path's own bounding box (not the whole map) so it stays cheap regardless

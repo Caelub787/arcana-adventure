@@ -3,8 +3,8 @@
  * looking at it on.
  *
  * A phone used to get a flat 80% and everything else full size, so on a fold
- * the cover screen showed the whole party and the big screen — the one with
- * more room — made you scroll for it. The cards are sized to the room there
+ * the cover screen showed the whole party and the big screen, the one with
+ * more room, made you scroll for it. The cards are sized to the room there
  * actually is now, so five fit either way.
  */
 import { describe, it, expect } from "vitest";

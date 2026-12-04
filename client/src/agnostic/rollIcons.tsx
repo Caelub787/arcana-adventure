@@ -93,7 +93,7 @@ export function IconChooser({ value, onPick, onClose }: { value: string | null |
             <span className="h-8 w-8 grid place-items-center rounded bg-stone-800 text-stone-200">{parsed ? <RollIcon icon={parsed} size={18} /> : null}</span>
             <button type="button" disabled={!parsed} onClick={() => parsed && onPick(parsed)} className="h-8 px-3 rounded bg-amber-600 hover:bg-amber-500 text-white text-xs disabled:opacity-40" data-testid="ag-rollicon-use">Use</button>
           </div>
-          <div className="text-[10px] text-stone-500 mt-1">Copy an icon's HTML from fontawesome.com and paste it here. Free icons show; Pro-only ones (some dice, like d12) show blank — use the drawn dice above for those.</div>
+          <div className="text-[10px] text-stone-500 mt-1">Copy an icon's HTML from fontawesome.com and paste it here. Free icons show; Pro-only ones (some dice, like d12) show blank, use the drawn dice above for those.</div>
         </div>
         <div>
           <div className="text-[11px] text-stone-400 mb-1">More icons</div>

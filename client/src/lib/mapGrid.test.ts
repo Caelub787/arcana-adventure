@@ -2,7 +2,7 @@
  * Dropping a token on the square you dropped it on.
  *
  * The old rule rounded to the nearest grid LINE. A point past a square's own
- * midpoint then snapped to the next square over — wrong about half the time
+ * midpoint then snapped to the next square over, wrong about half the time
  * on each axis, so right about a quarter of the time, which is what "rarely
  * goes where I drop it" is. These pin the floor, and pin that a point
  * anywhere inside a square lands in that square.
@@ -47,7 +47,7 @@ describe("snapping to a square", () => {
     expect(snapToCell({ x: 50, y: 50 }, GRID, true)).toEqual({ x: 50, y: 50 });
   });
 
-  it("does not jump a square past the midpoint — the whole bug", () => {
+  it("does not jump a square past the midpoint, the whole bug", () => {
     // Rounding sent every one of these to the next square along.
     expect(snapToCell({ x: 26, y: 26 }, GRID, true)).toEqual({ x: 0, y: 0 });
     expect(snapToCell({ x: 30, y: 45 }, GRID, true)).toEqual({ x: 0, y: 0 });

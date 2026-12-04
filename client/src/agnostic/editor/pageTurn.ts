@@ -3,8 +3,7 @@
  * you.
  *
  * Its own file so it can be tested. The block that uses it is a React node
- * view, and reaching that pulls in the whole editor and its stylesheets —
- * which is a lot to load to ask "what is 3 plus 2".
+ * view, and reaching that pulls in the whole editor and its stylesheets, * which is a lot to load to ask "what is 3 plus 2".
  */
 
 /**
@@ -20,7 +19,7 @@ export function pagesAcross(width: number, mode: string): number {
 /**
  * The pages on show.
  *
- * Two at a time is a proper spread — 1-2, 3-4, 5-6 — rather than a window
+ * Two at a time is a proper spread, 1-2, 3-4, 5-6, rather than a window
  * that slides. A sliding one would put page 2 on the left after turning once,
  * which no book does, and means a page you just read is still in front of you.
  */

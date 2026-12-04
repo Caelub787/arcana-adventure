@@ -87,7 +87,7 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
     const templateName = String(s?.template ?? "");
     const name = String(s?.name ?? "").trim().slice(0, 200);
     const template = findTemplate(store, templateName);
-    if (!template) { failed.push(`No template called "${templateName}" — nothing made for "${name}".`); continue; }
+    if (!template) { failed.push(`No template called "${templateName}": nothing made for "${name}".`); continue; }
     if (!name) { failed.push(`A sheet from "${templateName}" had no name, so it was skipped.`); continue; }
 
     const pairs: { key: string; value: string }[] = Array.isArray(s?.values) ? s.values : [];
@@ -200,7 +200,7 @@ async function runPictures(store: ScopeStore, wants: Wanted[]): Promise<{ made: 
       await store.run(async (cs) => { await store.putNote({ ...note, portrait: url }, cs); });
       made.push({
         id: note.id, name: note.name, type: note.type, template: "",
-        note: `${w?.note ? `${String(w.note).slice(0, 200)} — ` : ""}picture: ${best.pic.caption}`,
+        note: `${w?.note ? `${String(w.note).slice(0, 200)}, ` : ""}picture: ${best.pic.caption}`,
         ignored: [],
       });
     } catch (e: any) {
@@ -276,7 +276,7 @@ async function runTune(store: ScopeStore, tunings: Tuning[]): Promise<{ made: Dr
     const action = findRoll(store, note.id, t?.roll);
     if (!action) {
       const has = store.actionsOf(note.id).filter((a) => a.options?.roll).map((a) => a.name);
-      failed.push(`"${note.name}" has no roll called "${t?.roll}"${has.length ? ` — it has: ${has.join(", ")}` : " at all"}.`);
+      failed.push(`"${note.name}" has no roll called "${t?.roll}"${has.length ? `: it has: ${has.join(", ")}` : " at all"}.`);
       continue;
     }
 
@@ -336,7 +336,7 @@ async function runTune(store: ScopeStore, tunings: Tuning[]): Promise<{ made: Dr
       });
       made.push({
         id: note.id, name: note.name, type: note.type, template: "",
-        note: `${t?.note ? `${String(t.note).slice(0, 250)} — ` : ""}${action.name}: ${changed.join(", ")}`,
+        note: `${t?.note ? `${String(t.note).slice(0, 250)}, ` : ""}${action.name}: ${changed.join(", ")}`,
         ignored: [],
       });
     } catch (e: any) {
@@ -386,7 +386,7 @@ export function findSheet(store: ScopeStore, who: string): { note?: AgNote; why?
   ]) {
     if (match.length === 1) return { note: match[0] };
     if (match.length > 1) {
-      return { why: `"${want}" is the name of ${match.length} sheets — say which by id: ${match.slice(0, 6).map((n) => `${n.name} (${n.id})`).join(", ")}` };
+      return { why: `"${want}" is the name of ${match.length} sheets, say which by id: ${match.slice(0, 6).map((n) => `${n.name} (${n.id})`).join(", ")}` };
     }
   }
   const near = real.filter((n) => loose(n.name).includes(loose(want))).slice(0, 4);
@@ -416,11 +416,11 @@ async function runGive(store: ScopeStore, act: Acting, gifts: Gift[]): Promise<{
       const out = await runOp({ store, viewer: act.viewer, host: act.host }, {
         op: "note.attach", hostNoteId: who.note.id, noteId: what.note.id, qty: n,
       } as any) as any;
-      const how = out?.already ? "was already there" : out?.how === "stacked" ? `stacked — now ×${out.qty}`
+      const how = out?.already ? "was already there" : out?.how === "stacked" ? `stacked: now ×${out.qty}`
         : out?.how === "moved" ? "moved there" : out?.how === "copied" ? "a copy of it" : "added";
       made.push({
         id: String(out?.noteId || what.note.id), name: what.note.name, type: what.note.type,
-        template: "", note: `${g?.note ? `${String(g.note).slice(0, 250)} — ` : ""}on ${who.note.name}${n > 1 ? ` ×${n}` : ""} (${how})`,
+        template: "", note: `${g?.note ? `${String(g.note).slice(0, 250)}, ` : ""}on ${who.note.name}${n > 1 ? ` ×${n}` : ""} (${how})`,
         ignored: [],
       });
     } catch (e: any) {
@@ -436,10 +436,10 @@ async function runGive(store: ScopeStore, act: Acting, gifts: Gift[]): Promise<{
 function resultText(made: DraftResult[], failed: string[]): string {
   const lines: string[] = [];
   for (const m of made) {
-    lines.push(`Done: "${m.name}" (id ${m.id})${m.ignored.length ? ` — these keys aren't on that template and were dropped: ${m.ignored.join(", ")}` : ""}`);
+    lines.push(`Done: "${m.name}" (id ${m.id})${m.ignored.length ? `: these keys aren't on that template and were dropped: ${m.ignored.join(", ")}` : ""}`);
   }
   for (const f of failed) lines.push(`Not done: ${f}`);
-  if (!lines.length) lines.push("Nothing was made — the call listed no sheets.");
+  if (!lines.length) lines.push("Nothing was made: the call listed no sheets.");
   return lines.join("\n");
 }
 
@@ -585,13 +585,13 @@ markdown fence. This exact shape:
 Rules:
 
 - "reply" is always there. "make", "change", "tune", "picture" and "give" are
-  [] when there is nothing to do — which is the right answer when you need to ask the GM
+  [] when there is nothing to do, which is the right answer when you need to ask the GM
   something first. Ask in "reply" and leave all three empty.
 - Put EVERY sheet the GM asked for in the one "make" list.
 - "change" is only ever for sheets already waiting for review. You cannot
   touch anything else, and trying is dropped.
 - "picture" finds a picture in the GM's library and puts it on a sheet. Say
-  what the picture should be OF, in plain words — never a filename. The files
+  what the picture should be OF, in plain words, never a filename. The files
   are not reliably named and you have not seen them; every picture has been
   looked at and described, and your words are matched against those
   descriptions.
@@ -600,11 +600,11 @@ Rules:
   live there, not among the values, so setting a value cannot reach them.
   Leave "die", "count" or "bonus" as "" to leave that part alone, and leave
   "costs" out entirely to leave the cost alone. Like "change", it only works
-  on a sheet still waiting for review — so tune BEFORE you give.
+  on a sheet still waiting for review, so tune BEFORE you give.
 - "give" puts a sheet onto another sheet: an item into a character's
   inventory, an ability onto a character, a trait onto a species. Use it
   whenever the GM asks for something to be added to, given to or put on a
-  sheet. You do NOT say where on the sheet it goes — that is worked out from
+  sheet. You do NOT say where on the sheet it goes, that is worked out from
   the receiving sheet's own lists.
 - You can make a thing, tune its roll, give it a picture and hand it over all
   in one answer: name it in "make", then by the same name in "tune", in

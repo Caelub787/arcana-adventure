@@ -200,7 +200,7 @@ describe("roll notifications reach chat", () => {
       type: "roll_notification",
       campaignId,
       notification: {
-        type: "dice", dieType: "d12", label: "Agility — Success with Hope",
+        type: "dice", dieType: "d12", label: "Agility: Success with Hope",
         result: 13, modifier: 2, total: 15, characterName: "Mara",
       },
     }));

@@ -83,7 +83,7 @@ export function DocumentPane({ paneId, nodeId }: Props) {
     e.preventDefault();
     e.stopPropagation();
     // Both "center" (replace) and edge (split) map to splitAtPane against THIS
-    // pane's id deterministically — avoids the async-focus race that previously
+    // pane's id deterministically, avoids the async-focus race that previously
     // could replace the wrong pane when dropping on a non-focused one.
     splitAtPane(paneId, edge, payload.nodeId);
     // After a center replace, the user expects the now-replaced pane to gain

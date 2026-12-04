@@ -347,7 +347,7 @@ function mockCampaignLinkedWorld(
 // receive entity_link_* broadcasts when those links are created/updated/deleted
 // through the world-scoped routes. This is the core live-collaboration path.
 // ---------------------------------------------------------------------------
-describe("standalone world live sync — entity-link broadcasts", () => {
+describe("standalone world live sync, entity-link broadcasts", () => {
   const worldId = "world1";
   const owner = "owner1";
   const collaborator = "collab1";
@@ -490,7 +490,7 @@ describe("standalone world live sync — entity-link broadcasts", () => {
 // joined to the same standalone world — so a future route reverting to a
 // campaign-only broadcast would break standalone-world collaboration loudly.
 // ---------------------------------------------------------------------------
-describe("standalone world live sync — world map broadcasts", () => {
+describe("standalone world live sync, world map broadcasts", () => {
   const worldId = "worldMap";
   const owner = "ownerMap";
   const collaborator = "collabMap";
@@ -652,7 +652,7 @@ describe("standalone world live sync — world map broadcasts", () => {
   });
 });
 
-describe("standalone world live sync — calendar broadcasts", () => {
+describe("standalone world live sync, calendar broadcasts", () => {
   const worldId = "worldCal";
   const owner = "ownerCal";
   const collaborator = "collabCal";
@@ -739,7 +739,7 @@ describe("standalone world live sync — calendar broadcasts", () => {
   });
 });
 
-describe("standalone world live sync — timeline event broadcasts", () => {
+describe("standalone world live sync, timeline event broadcasts", () => {
   const worldId = "worldTl";
   const owner = "ownerTl";
   const collaborator = "collabTl";
@@ -829,7 +829,7 @@ describe("standalone world live sync — timeline event broadcasts", () => {
 // ---------------------------------------------------------------------------
 // Access control + room lifecycle for join_world.
 // ---------------------------------------------------------------------------
-describe("standalone world live sync — join_world authorization", () => {
+describe("standalone world live sync, join_world authorization", () => {
   const worldId = "worldZ";
   const owner = "ownerZ";
 
@@ -949,7 +949,7 @@ describe("standalone world live sync — join_world authorization", () => {
 // broadcastWorldContent so the AA V2 unified-wiki live sync can't silently
 // regress.
 // ---------------------------------------------------------------------------
-describe("campaign-linked world live sync — dual fan-out", () => {
+describe("campaign-linked world live sync, dual fan-out", () => {
   const worldId = "worldC";
   const owner = "ownerC";
   const campaignId = "campC";

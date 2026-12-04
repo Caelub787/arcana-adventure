@@ -170,7 +170,7 @@ const SIMPLE_COMP: V3SpellComposition = {
 // Crafting into a FULL spellbook must be rejected BEFORE any resource is spent:
 // no spell row is created and neither mana nor a token is consumed.
 // ---------------------------------------------------------------------------
-describe("POST /api/v3/spells/craft — spellbook capacity", () => {
+describe("POST /api/v3/spells/craft: spellbook capacity", () => {
   const characterId = "char1";
   const owner = "owner1";
   const campaignId = "camp1";
@@ -262,7 +262,7 @@ describe("POST /api/v3/spells/craft — spellbook capacity", () => {
 // Pre-loading a spell directly into a (library/template) spellbook enforces the
 // same cap and requires a name.
 // ---------------------------------------------------------------------------
-describe("POST /api/v3/spellbooks/:itemId/spells — pre-load capacity + name", () => {
+describe("POST /api/v3/spellbooks/:itemId/spells: pre-load capacity + name", () => {
   const creator = "creator1";
   const campaignId = "camp2";
   const bookId = "book2";
@@ -349,7 +349,7 @@ describe("POST /api/v3/spellbooks/:itemId/spells — pre-load capacity + name", 
 // Granting a spellbook from a library item clones its pre-loaded v3_spells onto
 // the new character-owned item, attributed to the receiving character.
 // ---------------------------------------------------------------------------
-describe("POST /api/characters/:characterId/items — clones pre-loaded spells on grant", () => {
+describe("POST /api/characters/:characterId/items: clones pre-loaded spells on grant", () => {
   const characterId = "charG";
   const owner = "ownerG";
   const campaignId = "campG";

@@ -6,7 +6,7 @@
  * Why this needs to exist
  * -----------------------
  * The sheet editor is a collaborative document, so undo is Yjs's UndoManager
- * rather than a plain stack — it has to put back *your* change without
+ * rather than a plain stack, it has to put back *your* change without
  * stamping on what everyone else has done since. That part was already right.
  * Three things around it were not:
  *
@@ -63,7 +63,7 @@ export function undoManagerFor(doc: Y.Doc, types: Y.AbstractType<any>[], opts: C
   // it follows the item onto the redo stack and back again.
   //
   // Both events matter. Yjs folds changes made close together into one stack
-  // item — typing a word is one undo, which is right — and a fold raises no
+  // item, typing a word is one undo, which is right, and a fold raises no
   // "added", only "updated". Numbering on "added" alone would leave that
   // item wearing the number of the first keystroke in it, so a document
   // someone is still typing in would sort behind one they had finished with,
@@ -109,7 +109,7 @@ export function redoLast(): boolean {
 export const canUndo = () => !!newest(topUndo);
 export const canRedo = () => !!newest(topRedo);
 
-/** Ordinary text boxes keep the browser's own undo — ours would be a surprise there. */
+/** Ordinary text boxes keep the browser's own undo, ours would be a surprise there. */
 function typingSomewhereElse(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   if (!el || !el.closest) return false;
@@ -122,7 +122,7 @@ function onKey(e: KeyboardEvent) {
   const k = e.key.toLowerCase();
   const redo = k === "y" || (k === "z" && e.shiftKey);
   if (k !== "z" && !redo) return;
-  // ProseMirror had focus and has already done it — anything more would undo twice.
+  // ProseMirror had focus and has already done it, anything more would undo twice.
   if (e.defaultPrevented) return;
   if (typingSomewhereElse(e.target)) return;
   if (redo ? redoLast() : undoLast()) e.preventDefault();

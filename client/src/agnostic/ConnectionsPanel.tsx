@@ -1,5 +1,5 @@
 // Connections between sheets (an item's "owner", a character's "items", a
-// location's "occupants"…) and modifiers — values this sheet changes on the
+// location's "occupants"…) and modifiers, values this sheet changes on the
 // sheets it's connected to (a ring that adds +1 strength while equipped).
 import React, { useState } from "react";
 import { Plus, Trash2, ArrowRight, Link2, Wand2 } from "lucide-react";
@@ -40,7 +40,7 @@ export function ConnectionsPanel({ noteId }: { noteId: string }) {
     <div className="p-3 space-y-4" data-testid="ag-connections-panel">
       <section className="space-y-2">
         <div className="text-xs uppercase tracking-wide text-amber-400/90 flex items-center gap-1"><Link2 className="h-3.5 w-3.5" /> Connections</div>
-        <div className="text-[11px] text-stone-500">Formulas reach through these by name — e.g. <span className="font-mono">@owner.str</span>, <span className="font-mono">sum(@items.weight)</span>.</div>
+        <div className="text-[11px] text-stone-500">Formulas reach through these by name, e.g. <span className="font-mono">@owner.str</span>, <span className="font-mono">sum(@items.weight)</span>.</div>
         <div className="space-y-1">
           {links.map((l) => {
             const outgoing = l.fromNoteId === noteId;

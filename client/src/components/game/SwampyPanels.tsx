@@ -52,7 +52,7 @@ export function SwampyConditionBadge({ condition }: { condition: string }) {
   );
 }
 
-/** A row of pips — Hope, Strain and Armour Slots are all counted, not measured. */
+/** A row of pips, Hope, Strain and Armour Slots are all counted, not measured. */
 function PipTrack({
   value, max, onChange, filledClass, label, testId,
 }: {
@@ -93,7 +93,7 @@ function PipTrack({
 }
 
 // ===========================================================================
-// Character resources — HP behind thresholds, Armour Slots, Strain, Hope
+// Character resources, HP behind thresholds, Armour Slots, Strain, Hope
 // ===========================================================================
 
 export function SwampyResourcesCard({
@@ -125,7 +125,7 @@ export function SwampyResourcesCard({
           >
             <ShieldAlert className="h-4 w-4 text-rose-400 shrink-0" />
             <span className="text-xs text-rose-300">
-              <span className="font-bold">Vulnerable.</span> Strain is full — further forced Strain becomes HP damage.
+              <span className="font-bold">Vulnerable.</span> Strain is full: further forced Strain becomes HP damage.
             </span>
           </div>
         )}
@@ -230,7 +230,7 @@ export function SwampyResourcesCard({
 /**
  * Type in the damage taken and read off what it actually costs. The threshold
  * maths is the fiddliest part of a hit at the table, and getting it wrong is
- * silent — so the sheet does it rather than the players.
+ * silent, so the sheet does it rather than the players.
  */
 function SwampyDamageHelper({ major, severe, armour }: { major: number; severe: number; armour: number }) {
   const [damage, setDamage] = useState("");
@@ -251,7 +251,7 @@ function SwampyDamageHelper({ major, severe, armour }: { major: number; severe: 
       />
       {valid && (
         <span className="text-[10px] text-stone-300" data-testid="text-swampy-damage-result">
-          {swampyThresholdLabel(dmg, thresholds)} —{" "}
+          {swampyThresholdLabel(dmg, thresholds)}{": "}
           <span className="font-bold text-red-400">
             {swampyHpCostForDamage(dmg, thresholds, armour)} HP
           </span>
@@ -263,7 +263,7 @@ function SwampyDamageHelper({ major, severe, armour }: { major: number; severe: 
 }
 
 // ===========================================================================
-// Overview — who they are, and everything a hit needs to resolve against
+// Overview, who they are, and everything a hit needs to resolve against
 // ===========================================================================
 
 export function SwampyOverviewTab({
@@ -306,7 +306,7 @@ export function SwampyOverviewTab({
                     data-testid="input-swampy-race"
                   />
                 ) : (
-                  <div className="text-xs text-stone-200">{character?.race || "—"}</div>
+                  <div className="text-xs text-stone-200">{character?.race || "None"}</div>
                 )}
               </label>
               <label className="text-[10px] text-stone-400">
@@ -334,7 +334,7 @@ export function SwampyOverviewTab({
 }
 
 // ===========================================================================
-// Traits & Experiences — and the Duality roll itself
+// Traits & Experiences, and the Duality roll itself
 // ===========================================================================
 
 export function SwampyTraitsTab({
@@ -564,7 +564,7 @@ export function SwampyTraitsTab({
 }
 
 // ===========================================================================
-// Drawing — the Warrens a character can reach, and the rules for using them
+// Drawing, the Warrens a character can reach, and the rules for using them
 // ===========================================================================
 
 export function SwampyDrawingTab({
@@ -595,7 +595,7 @@ export function SwampyDrawingTab({
           </div>
           {mine.length === 0 ? (
             <div className="text-xs text-stone-500">
-              None yet. Access is the first of the four checks — without a Warren you can open, there is nothing to Draw from.
+              None yet. Access is the first of the four checks, without a Warren you can open, there is nothing to Draw from.
             </div>
           ) : (
             mine.map((w) => (
@@ -951,7 +951,7 @@ export function SwampyDeckPanel({ campaignId }: { campaignId: string }) {
 
       <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2">
         <p className="text-[10px] text-stone-500">
-          A reading does not set the future. It reveals movement and pressure — and can make you visible to
+          A reading does not set the future. It reveals movement and pressure, and can make you visible to
           powerful forces interested in the role you are beginning to fulfil.
         </p>
         {!reading ? (
@@ -982,7 +982,7 @@ export function SwampyDeckPanel({ campaignId }: { campaignId: string }) {
 }
 
 // ===========================================================================
-// Fear — the GM's half of the Duality Dice
+// Fear, the GM's half of the Duality Dice
 // ===========================================================================
 
 export function SwampyFearTrack({

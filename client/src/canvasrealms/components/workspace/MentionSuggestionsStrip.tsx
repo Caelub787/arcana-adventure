@@ -17,7 +17,7 @@ export interface ApplyMentionDetail {
   /**
    * The text we expected to find at `text.slice(start, end)` when the
    * suggestion was generated. The listener verifies the slice still
-   * matches before applying — protects against stale events landing on
+   * matches before applying, protects against stale events landing on
    * a span the user has since edited (e.g. typed more text before the
    * match, deleted around it, etc.).
    */
@@ -35,7 +35,7 @@ export function dispatchApplyMention(detail: ApplyMentionDetail) {
 /**
  * Payload of the `reborn:apply-mentions-batch` CustomEvent used by
  * "Apply all" actions. Each batch targets ONE block and contains all
- * the edits to apply atomically — the listener splices from end to
+ * the edits to apply atomically, the listener splices from end to
  * start in a single `applyEdit` call so earlier edits never invalidate
  * later positions and the user sees one undoable change.
  */

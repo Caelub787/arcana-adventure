@@ -12,14 +12,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
  *   <textarea ref={(el) => { myRef.current = el; setAutoGrowEl(el); }} />
  *
  * Using a callback ref (rather than a `useRef` object) means the hook
- * re-binds and re-measures whenever the textarea unmounts/remounts —
- * which happens any time the surrounding block is collapsed and
+ * re-binds and re-measures whenever the textarea unmounts/remounts, * which happens any time the surrounding block is collapsed and
  * re-expanded, the editor switches between nodes, etc. Tying everything
  * to `useState` instead of `useRef` is what makes the listener effect
  * actually re-run on those transitions.
  *
  * `minRows` reserves a minimum visible height even when empty. There is
- * no maximum — the textarea grows as tall as its content needs, and the
+ * no maximum, the textarea grows as tall as its content needs, and the
  * surrounding container handles overflow scrolling.
  */
 export function useAutoGrowTextarea(
@@ -78,7 +77,7 @@ export function useAutoGrowTextarea(
   // bridge in `lib/yTextarea.ts` rewriting `el.value` and dispatching a
   // synthetic `input` event for remote edits) keep the size in sync even
   // though React's controlled `value` hasn't changed. Window resize can
-  // change wrapping, which changes required height — re-measure there too.
+  // change wrapping, which changes required height, re-measure there too.
   useEffect(() => {
     if (!el) return;
     const handler = () => resize(el);

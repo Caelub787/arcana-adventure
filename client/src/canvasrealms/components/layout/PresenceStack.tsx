@@ -11,7 +11,7 @@ export function PresenceStack() {
   const ctx = useRealtime();
   if (!ctx) return null;
 
-  // De-dupe peers by userId — one user may have multiple tabs open.
+  // De-dupe peers by userId, one user may have multiple tabs open.
   const seen = new Set<string>();
   const uniquePeers = ctx.peers.filter((p) => {
     if (seen.has(p.userId)) return false;

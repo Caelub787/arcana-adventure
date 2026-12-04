@@ -1,6 +1,6 @@
 // Admin-only stamp asset library. A "stamp asset" is a logical placeable
 // (e.g. "Carriage") with one or more image variants (e.g. "Normal", "On
-// Fire") — see shared/schema.ts's maps/stampAssets/stampAssetVariants
+// Fire"), see shared/schema.ts's maps/stampAssets/stampAssetVariants
 // comments for how a map's activeVariantIndex uses these variants to swap
 // every placed instance's look at once without touching position/size.
 import React, { useState } from "react";

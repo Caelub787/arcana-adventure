@@ -274,7 +274,7 @@ function Field({ name, schema, value, readOnly, onChange }: FieldProps) {
           onChange={(e) => onChange(e.target.value || null)}
           className="w-full h-8 bg-background/60 border border-border rounded-md px-2 text-sm"
         >
-          <option value="">—</option>
+          <option value="">None</option>
           {schema.enum.map((opt) => (
             <option key={String(opt)} value={String(opt)}>
               {String(opt)}
@@ -321,7 +321,7 @@ function Field({ name, schema, value, readOnly, onChange }: FieldProps) {
     );
   }
 
-  // Strings (and any unknown leaf shape) — use textarea for long descriptions.
+  // Strings (and any unknown leaf shape), use textarea for long descriptions.
   const isLong =
     name.toLowerCase().includes("description") ||
     name.toLowerCase().includes("notes") ||

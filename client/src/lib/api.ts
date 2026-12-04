@@ -344,7 +344,7 @@ export interface Item {
   detonateAoeShape?: string;
   detonateAoeRange?: number;
   isDamaging?: boolean;
-  // AA V3 consumable "use effect" — signed HP/Mana/Energy deltas + description.
+  // AA V3 consumable "use effect", signed HP/Mana/Energy deltas + description.
   consumableHpChange?: number;
   consumableManaChange?: number;
   consumableEnergyChange?: number;
@@ -945,7 +945,7 @@ class ApiClient {
 
   private async request<T>(url: string, options?: RequestInit): Promise<T> {
     // Propagate spectator scope so the server returns player-only data for
-    // every API call made from a spectator tab — even if the user is the GM.
+    // every API call made from a spectator tab, even if the user is the GM.
     // Derive directly from the URL so initial requests can't race a setter.
     const isSpectator =
       typeof window !== 'undefined' &&
@@ -1459,7 +1459,7 @@ class ApiClient {
     });
   }
 
-  // C.A.'s own rune attaching — independent of the AA V3 pair above, and
+  // C.A.'s own rune attaching, independent of the AA V3 pair above, and
   // uncapped: any number of runes can be attached to one item.
   async caSocketRune(characterId: string, hostItemId: string, runeItemId: string): Promise<Item> {
     return this.request(`/characters/${characterId}/items/${hostItemId}/ca-socket-rune`, {
@@ -2755,7 +2755,7 @@ class ApiClient {
 
   /**
    * `turns` moves the campaign's clock: +1 for a turn taken, -1 for one
-   * stepped back. How long a turn is, is the server's business — a client
+   * stepped back. How long a turn is, is the server's business, a client
    * that could name the number could move the date by a century by calling
    * "next turn".
    */
@@ -3604,7 +3604,7 @@ class ApiClient {
   }
 
   // Unlock a technique for a character by spending 1 class skill point (GMs
-  // unlock for free). Unlocks are global per character — the technique becomes
+  // unlock for free). Unlocks are global per character, the technique becomes
   // usable from every weapon that grants it.
   async unlockV3Technique(
     techniqueId: string,
@@ -4004,7 +4004,7 @@ export class GameWebSocket {
     };
   }
 
-  // connectWorld — join a world room for live world-scoped updates in the
+  // connectWorld, join a world room for live world-scoped updates in the
   // standalone /worldbuilder page (worlds with no linked campaign have no
   // campaign room to broadcast through).
   connectWorld(worldId: string) {
@@ -4094,7 +4094,7 @@ export class GameWebSocket {
     this.messageHandlers.clear();
   }
 
-  // disconnectWorld — leave the current world room and close the world
+  // disconnectWorld, leave the current world room and close the world
   // connection without nuking registered message handlers (handlers are owned
   // by React hooks that unsubscribe themselves).
   disconnectWorld() {
@@ -4115,7 +4115,7 @@ export class GameWebSocket {
     this.pendingMessages = [];
   }
 
-  // sendWorldCursor — broadcast this user's live cursor position (normalized
+  // sendWorldCursor, broadcast this user's live cursor position (normalized
   // {x, y} within the active section) so standalone-world collaborators can
   // render each other's cursors in the Canvas/Graph editors. Passing a null
   // cursor signals the pointer has left the collaborative surface.

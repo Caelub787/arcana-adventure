@@ -64,8 +64,7 @@ export const createInitialAoeState = (): AoeTargetState => ({
 });
 
 /**
- * How many squares a creature takes up. The rule lives in shared/tokenSize —
- * it was written out here, in the battlemap and in the server's collision
+ * How many squares a creature takes up. The rule lives in shared/tokenSize, * it was written out here, in the battlemap and in the server's collision
  * check, and all three said Large was one square.
  */
 export function getTokenGridSpan(size: string | undefined): number {

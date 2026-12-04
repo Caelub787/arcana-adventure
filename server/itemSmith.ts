@@ -136,7 +136,7 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
   {
     name: "draft",
     description:
-      "Make one or more sheets and put them in the GM's review folder. Use this once you know what to make — " +
+      "Make one or more sheets and put them in the GM's review folder. Use this once you know what to make, " +
       "put every sheet the GM asked for in a single call, not one call each. Nothing is final: the GM approves, " +
       "edits or discards each one afterwards.",
     input_schema: {
@@ -168,7 +168,7 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
     description:
       "Change a roll on a sheet that is still waiting for review: its die, how many dice, its flat bonus, and what " +
       "it costs to use. This is how a weapon gets the right damage die and an ability aspect gets the right energy " +
-      "cost — those live on the roll, not among the sheet's values, so setting a value cannot reach them. " +
+      "cost: those live on the roll, not among the sheet's values, so setting a value cannot reach them. " +
       "Only the parts you name are changed. Do this BEFORE giving the sheet to anybody: handing it over approves " +
       "it, and an approved sheet's rolls are out of reach here.",
     input_schema: {
@@ -181,7 +181,7 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
             type: "object",
             properties: {
               sheet: { type: "string", description: "The sheet, by its exact name or its id. It must still be waiting for review." },
-              roll: { type: "string", description: "Which roll, by the name on the button — \"Damage\", \"Attack\", \"Use\"." },
+              roll: { type: "string", description: "Which roll, by the name on the button, \"Damage\", \"Attack\", \"Use\"." },
               die: { type: "string", description: "Die size as digits: \"6\" for a d6, \"20\" for a d20. Empty to leave it." },
               count: { type: "string", description: "How many dice, as digits. Empty to leave it." },
               bonus: { type: "string", description: "A flat bonus: digits, or the key of a value on this sheet. Empty to leave it." },
@@ -214,7 +214,7 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
     name: "picture",
     description:
       "Find a picture in the GM's image library and put it on a sheet. Say what you want a picture OF, in plain " +
-      "words — \"a steel spear\", \"a glass vial of red liquid\" — never a filename: the files are not reliably " +
+      "words: \"a steel spear\", \"a glass vial of red liquid\": never a filename: the files are not reliably " +
       "named and you have not seen them. Every picture has been looked at and described, and your words are " +
       "matched against those descriptions. Use it whenever the GM asks for pictures.",
     input_schema: {
@@ -244,7 +244,7 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
     name: "give",
     description:
       "Put a sheet onto another sheet: an item into a character's inventory, an ability onto a character, a trait " +
-      "onto a species. Use this when the GM asks for something to be added to, given to, or put on a sheet — " +
+      "onto a species. Use this when the GM asks for something to be added to, given to, or put on a sheet, " +
       "including a sheet you have only just made. Say which sheet and which sheet it goes on, by name; where " +
       "exactly it lands is worked out from the receiving sheet's own lists, so you do not choose that. " +
       "Unlike draft and revise, this changes the campaign itself.",

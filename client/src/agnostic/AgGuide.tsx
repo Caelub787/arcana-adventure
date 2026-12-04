@@ -123,7 +123,7 @@ function ExampleComponentsButton() {
       try {
         for (const e of missing) await ag.request({ op: "component.upsert", component: { name: e.name, params: e.params, layout: e.layout } });
         setDone(true);
-        toast({ title: "Examples added", description: `${missing.map((e) => e.name).join(", ")} — open Components at the top of Sheets to see how they're built.` });
+        toast({ title: "Examples added", description: `${missing.map((e) => e.name).join(", ")}, open Components at the top of Sheets to see how they're built.` });
       } catch (err: any) { toast({ title: "Couldn't add them", description: err.message, variant: "destructive" }); }
       finally { setBusy(false); }
     }} className="h-9 px-3 rounded bg-amber-600 hover:bg-amber-500 text-white text-xs inline-flex items-center gap-1.5 disabled:opacity-60" data-testid="ag-guide-examples">
@@ -153,9 +153,9 @@ const TOPICS: Topic[] = [
         <Steps>
           <li>In the Sheets panel open <Ui>Characters</Ui> → <Ui>New</Ui> (or right-click the list), tick <Ui>Make this a template</Ui>, pick <Ui>Character</Ui> and call it “Hero”.</li>
           <li>On the template, open the <Ui>Values</Ui> tab. It already has <Code>hp</Code> and <Code>hp_max</Code>. Press <Ui>Add value</Ui> to add more: “Strength” (Number), “Class” (Text)…</li>
-          <li>Go back to the <Ui>Sheet</Ui> tab. Press <Ui>+ Insert</Ui> → <Ui>Component</Ui> → <Ui>HP bar</Ui> → <Ui>Insert</Ui>. Leave its parameters empty — it shows the sheet's own HP.</li>
+          <li>Go back to the <Ui>Sheet</Ui> tab. Press <Ui>+ Insert</Ui> → <Ui>Component</Ui> → <Ui>HP bar</Ui> → <Ui>Insert</Ui>. Leave its parameters empty, it shows the sheet's own HP.</li>
           <li>Hover the bar and drag its right edge to make it wider, or its bottom edge to make it thicker. Press ⚙ → <Ui>Look & size</Ui> for colours, text and style.</li>
-          <li><Ui>+ Insert</Ui> → <Ui>Value block</Ui> → pick <Ui>Strength</Ui>. Type text around it like any document — headings, lists, tables.</li>
+          <li><Ui>+ Insert</Ui> → <Ui>Value block</Ui> → pick <Ui>Strength</Ui>. Type text around it like any document, headings, lists, tables.</li>
           <li><Ui>+ Insert</Ui> → <Ui>Button / roll</Ui> → <Ui>New action…</Ui>: add a <Ui>Roll</Ui> step with <Code>1d20 + str</Code>, call it “Attack”, save, insert.</li>
           <li>Back in the Sheets panel, <Ui>Characters</Ui> → <Ui>New</Ui>, leave the template box unticked, choose the <Ui>Hero</Ui> template, pick the player as owner.</li>
           <li>Right-click the new sheet in the list (or press its <Ui>⋮</Ui>) → <Ui>Add to player tracker</Ui>. Its card already has the HP bar.</li>
@@ -164,7 +164,7 @@ const TOPICS: Topic[] = [
         </Steps>
         <Tip>Everything is live. When anyone changes HP (on the sheet, the player tracker card or the token) every screen updates at once.</Tip>
         <H>GM view and Player view</H>
-        <P>The button under Search on the left of the map — or <Ui>Ctrl+K</Ui> (<Ui>⌘K</Ui> on a Mac) — switches between them (just for you, in this campaign).</P>
+        <P>The button under Search on the left of the map, or <Ui>Ctrl+K</Ui> (<Ui>⌘K</Ui> on a Mac): switches between them (just for you, in this campaign).</P>
         <Bullets>
           <li><b>GM view</b> (hammer): build. Edit the pages, insert and resize things, and use Values, Links, Settings, Templates and Components. GMs start here.</li>
           <li><b>Player view</b> (controller): play. Pages are locked and the building tools are hidden, but values, bars, buttons, items and wounds still work. Players start here; a player who owns a sheet can switch to edit its layout if the GM allows it.</li>
@@ -173,9 +173,9 @@ const TOPICS: Topic[] = [
         <H>Where things are</H>
         <Bullets>
           <li><b>Sheets panel</b>: the <Ui>Characters</Ui>, <Ui>Abilities</Ui>, <Ui>Items</Ui> and <Ui>Beasts</Ui> tabs with your folders in them, the <Ui>Components</Ui> and import/export buttons, <Ui>Bring sheets in</Ui> and <Ui>Design the player tracker</Ui>. Notes have a panel of their own.</li>
-          <li><b>Folders</b>: the folder button next to <Ui>Search</Ui> makes one, and so does a right-click on the list. Drag sheets onto a folder to file them, and folders onto each other to nest them — a folder of weapons with a folder of weapon templates inside it, say. Drop a sheet on the empty space below the list to take it out again.</li>
+          <li><b>Folders</b>: the folder button next to <Ui>Search</Ui> makes one, and so does a right-click on the list. Drag sheets onto a folder to file them, and folders onto each other to nest them, a folder of weapons with a folder of weapon templates inside it, say. Drop a sheet on the empty space below the list to take it out again.</li>
           <li><b>A sheet</b>: the <Ui>Sheet</Ui> page, the <Ui>Values</Ui> tab and, for the GM, <Ui>Links</Ui> (connections) and <Ui>Settings</Ui> (who sees it, owners, token bars, buttons, template, history).</li>
-          <li><b>Admin → Agnostic</b>: the system's master copy of its Characters, Items and Species, kept apart from every other system. There is no personal library any more — bring things straight into a campaign instead.</li>
+          <li><b>Admin → Agnostic</b>: the system's master copy of its Characters, Items and Species, kept apart from every other system. There is no personal library any more, bring things straight into a campaign instead.</li>
         </Bullets>
       </>
     ),
@@ -238,7 +238,7 @@ const TOPICS: Topic[] = [
           ["Dice", <>A dice expression stored on the sheet, e.g. <Code>1d8 + str</Code>, for buttons to roll.</>],
           ["Image", "A picture that's part of the data (a weapon's art, a map)."],
         ]} />
-        <P><b>Double-click any value on the page</b> to change it right there — even an empty one, which shows a faint dash. Click a value in the Values tab to change its settings and <b>who can see / change it</b>. That permission protects the value everywhere it appears.</P>
+        <P><b>Double-click any value on the page</b> to change it right there, even an empty one, which shows a faint dash. Click a value in the Values tab to change its settings and <b>who can see / change it</b>. That permission protects the value everywhere it appears.</P>
         <Tip>New Character and NPC sheets start with <Code>hp</Code> and <Code>hp_max</Code>, which is what the built-in <b>HP bar</b>, <b>HP</b> and <b>Max HP</b> components and the default token bar use. Rename or delete them if your game doesn't use HP.</Tip>
         <P>Formulas are explained in <Go to="formulas">Formula cheat sheet</Go>.</P>
       </>
@@ -262,7 +262,7 @@ const TOPICS: Topic[] = [
           ["Width / Align", "How much of the line it takes and whether it sits left, centre or right."],
           ["Thickness / size / height", "Bar thickness, pip size, dial size, chart or table height, button height."],
           ["Colours", "Fill, the empty part of bars, text, label, border, and a background and outline around the whole block."],
-          ["Text", "Size (6–72px), bold, italic."],
+          ["Text", "Size (6 to 72px), bold, italic."],
           ["Label", "Above, left, right, below, inside the bar, or hidden."],
           ["Numbers", "Current / max, current only, percent, or none."],
           ["Bar style", "Solid, shaded, striped, segments (one notch per point), glowing."],
@@ -283,7 +283,7 @@ const TOPICS: Topic[] = [
         <P>The insert window shows a live preview and has the same <Ui>Look & size</Ui> panel, so you can style something before it goes on the page.</P>
         <H>Player tracker cards, components and tokens</H>
         <Bullets>
-          <li>In the layout editor (canvas, player tracker card, component), select an item and open <Ui>Look — colours, text, label, style</Ui>. The item's box sets its size.</li>
+          <li>In the layout editor (canvas, player tracker card, component), select an item and open <Ui>Look: colours, text, label, style</Ui>. The item's box sets its size.</li>
           <li>Token bars: in <Ui>Design the player tracker</Ui> (defaults per kind) or a sheet's <Ui>Settings → Bars on the battlemap</Ui>, press the 🖌 next to a bar for thickness, width, colours, style and numbers.</li>
         </Bullets>
         <Tip>Want the same look in many places? Make it a <Go to="components">component</Go>, style it once, and every copy follows.</Tip>
@@ -370,7 +370,7 @@ const TOPICS: Topic[] = [
         </Bullets>
         <P>Either way, values players have entered are kept, and every sheet is snapshotted first so it can be restored. Tick <Ui>Remove values the template no longer has</Ui> to tidy up old ones.</P>
         <H>Switching a sheet's template</H>
-        <P><b>Window size:</b> resize a template's window and that size is saved — every sheet made from it (already made, or made later) opens at that size, for everyone.</P>
+        <P><b>Window size:</b> resize a template's window and that size is saved, every sheet made from it (already made, or made later) opens at that size, for everyone.</P>
         <P><Ui>Settings → Template → Change template…</Ui> asks first, clears the sheet and rebuilds it from the new template. You can undo it (the ↶ button or <Ui>Ctrl+Z</Ui>) or restore from <Ui>Version history</Ui>.</P>
         <H>Version history</H>
         <P>Every sheet keeps its past versions (template switches, template updates, restores, and any you make with <Ui>Save a version now</Ui>). Open <Ui>Settings → Version history</Ui> to restore one.</P>
@@ -401,9 +401,9 @@ const TOPICS: Topic[] = [
           <li>Name it, add steps, choose its colour and who can see and press it.</li>
           <li>Save and insert. Buttons also go on canvases, player tracker cards and components.</li>
         </Steps>
-        <P><b>The hotbar</b> (bottom of the screen) holds sheets and buttons: press an empty slot to pick any sheet you can see (press it: open the sheet) or any of its rolls and buttons (press it: use it). The GM can also make a <Ui>New function…</Ui> right there — a button with steps, kept on a GM-only “Hotbar functions” sheet or on any sheet. Players make their own with <Ui>New function…</Ui> too: a roll for one of their own sheets — its dice (or one of their attribute dice), a value of theirs it adds, a bonus, and what it spends — which only they (and the GM) can change; the pencil beside it changes it later. Hold or right-click a slot for roll options or to remove it; the number keys 1–0 press slots, H + a number switches loadouts.</P>
-        <P><b>Hold a roll</b> (or right-click it) for <Ui>Advantage</Ui> (roll twice, keep the higher), <Ui>Disadvantage</Ui> (keep the lower) or a temporary modifier for that one roll, then <Ui>Roll</Ui>. Every roll button works this way. A roll with <b>Damage Die</b> ticked (in its boxes) asks first how many dice to roll: each extra die costs a set step more than the last (paid from the value you choose, e.g. Energy). A roll that <b>uses up an item</b> (ammunition) needs a matching one in the roller's inventory — same value as this sheet's (Ammo: Arrow), and equipped if the roll says so — and takes one off each roll; the last one leaves the inventory. <Ui>Join initiative</Ui> rolls and puts the sheet (or the character it belongs to) into the campaign's initiative order. The <Ui>Rolls</Ui> insert builds rolls from boxes instead of steps — dice, die, an added value, a bonus, costs, an icon (dice, themed icons, or any Font Awesome icon pasted in) — and chooses which show on the character sheet.</P>
-        <P><Ui>Stop here</Ui> ends the button early — give it an <Ui>Only if</Ui> (after a message saying why), e.g. stop when <Code>@holder.energy &lt; energy_cost</Code>. A roll's “Shown as” can use <Code>{"{name}"}</Code> and other values. A roll made from an item or ability counts as its character's roll (it shows on their player tracker card).</P>
+        <P><b>The hotbar</b> (bottom of the screen) holds sheets and buttons: press an empty slot to pick any sheet you can see (press it: open the sheet) or any of its rolls and buttons (press it: use it). The GM can also make a <Ui>New function…</Ui> right there: a button with steps, kept on a GM-only “Hotbar functions” sheet or on any sheet. Players make their own with <Ui>New function…</Ui> too: a roll for one of their own sheets, its dice (or one of their attribute dice), a value of theirs it adds, a bonus, and what it spends, which only they (and the GM) can change; the pencil beside it changes it later. Hold or right-click a slot for roll options or to remove it; the number keys 1 to 0 press slots, H + a number switches loadouts.</P>
+        <P><b>Hold a roll</b> (or right-click it) for <Ui>Advantage</Ui> (roll twice, keep the higher), <Ui>Disadvantage</Ui> (keep the lower) or a temporary modifier for that one roll, then <Ui>Roll</Ui>. Every roll button works this way. A roll with <b>Damage Die</b> ticked (in its boxes) asks first how many dice to roll: each extra die costs a set step more than the last (paid from the value you choose, e.g. Energy). A roll that <b>uses up an item</b> (ammunition) needs a matching one in the roller's inventory: same value as this sheet's (Ammo: Arrow), and equipped if the roll says so, and takes one off each roll; the last one leaves the inventory. <Ui>Join initiative</Ui> rolls and puts the sheet (or the character it belongs to) into the campaign's initiative order. The <Ui>Rolls</Ui> insert builds rolls from boxes instead of steps, dice, die, an added value, a bonus, costs, an icon (dice, themed icons, or any Font Awesome icon pasted in), and chooses which show on the character sheet.</P>
+        <P><Ui>Stop here</Ui> ends the button early, give it an <Ui>Only if</Ui> (after a message saying why), e.g. stop when <Code>@holder.energy &lt; energy_cost</Code>. A roll's “Shown as” can use <Code>{"{name}"}</Code> and other values. A roll made from an item or ability counts as its character's roll (it shows on their player tracker card).</P>
         <Tip><Code>@target</Code> means the token(s) currently targeted on the battlemap, so one “Attack” button can roll and take HP off whatever is targeted.</Tip>
       </>
     ),
@@ -439,12 +439,12 @@ const TOPICS: Topic[] = [
         <H>Through other sheets</H>
         <Bullets>
           <li>A connection can be a <b>path</b>: <Code>abilities.aspects</Code> lists every aspect of every ability this sheet has. Its <Ui>Add</Ui> asks which ability first; remove takes a row off the sheet it hangs from.</li>
-          <li>A column shown as <Ui>Sheets it's connected to (tags)</Ui> names a connection of each row (e.g. <Code>ability</Code>) and shows those sheets as tags — click one to open it. Filter chips and edge colours can use it too.</li>
+          <li>A column shown as <Ui>Sheets it's connected to (tags)</Ui> names a connection of each row (e.g. <Code>ability</Code>) and shows those sheets as tags, click one to open it. Filter chips and edge colours can use it too.</li>
           <li>Tags are coloured by the connected sheet's colour value: a text value with <Ui>It's a colour</Ui> ticked in Values (edited with a colour picker).</li>
-          <li><Code>*</Code> after a connection follows it as far as it goes: <Code>ability.holder*</Code> is its ability's holder — and if that's another ability, its holder, up to the character. <Code>+</Code> takes every sheet along the way: <Code>abilities+.aspects</Code> is the aspects of a character's abilities and of the abilities inside them.</li>
+          <li><Code>*</Code> after a connection follows it as far as it goes: <Code>ability.holder*</Code> is its ability's holder: and if that's another ability, its holder, up to the character. <Code>+</Code> takes every sheet along the way: <Code>abilities+.aspects</Code> is the aspects of a character's abilities and of the abilities inside them.</li>
           <li>Paths work everywhere a connection goes: a Rolls block's <Ui>Who rolls</Ui> (<Code>ability.holder</Code> on an aspect), an Effects block, and formulas (<Code>@ability.holder.arcana_bonus</Code>).</li>
         </Bullets>
-        <Tip>Drag a sheet from the sidebar onto an open sheet to put it in that sheet's list for its kind — an item into the inventory, a trait into the traits. It's connected the way that list's <Ui>Add</Ui> would. Drag a card from one sheet's list onto another sheet to move it there (off the first).</Tip>
+        <Tip>Drag a sheet from the sidebar onto an open sheet to put it in that sheet's list for its kind, an item into the inventory, a trait into the traits. It's connected the way that list's <Ui>Add</Ui> would. Drag a card from one sheet's list onto another sheet to move it there (off the first).</Tip>
         <Tip>A list's <Ui>Add</Ui> → <Ui>Give this sheet its own copy</Ui>: an original added there (picked or dragged) becomes this sheet's own copy, kept in the folder you name, and the original stays as it is. A copy added somewhere else moves; taken off, it stays in that folder. Whoever owns the sheet sees its copies and uses their buttons (they're its <b>users</b>); only a copy's owners can change it.</Tip>
         <Tip>Players only see <Ui>Add</Ui> templates that have <Ui>Settings → Players can add this</Ui> ticked. Everything else stays GM-only.</Tip>
         <H>Totals and bonuses</H>
@@ -464,7 +464,7 @@ const TOPICS: Topic[] = [
         <P>A starter kit drops a complete, ready-to-play game into the campaign, built from ordinary Agnostic pieces, so every part of it can be opened, changed or copied. Find kits at the bottom of the <Ui>Characters</Ui> tab (GM only).</P>
         <H>Cultivator's Adventure</H>
         <Table rows={[
-          [<b>CA Character</b>, "Tabs for Overview, Skills, Ability, Inventory and Traits. Rank, Max HP, Focus and Lifespan come from the Energy Pool by themselves. Attributes take one each of +3, +2, +1, 0, −1 and −2; six skills are picked for +2, one for +4 and one for −2, and a skill's bonus is its attribute plus its pick. Neither moves with rank — only items do."],
+          [<b>CA Character</b>, "Tabs for Overview, Skills, Ability, Inventory and Traits. Rank, Max HP, Focus and Lifespan come from the Energy Pool by themselves. Attributes take one each of +3, +2, +1, 0, −1 and −2; six skills are picked for +2, one for +4 and one for −2, and a skill's bonus is its attribute plus its pick. Neither moves with rank, only items do."],
           [<b>CA items</b>, "Weapon (Attack, Damage), Ranged Weapon (Attack uses up one equipped ammo of its type, Damage), Armor (adds to DC while equipped), Consumable (Heal HP, Heal a wound), Rune, Container (adds carry weight), Currency, Ammunition, Miscellaneous."],
           [<b>Wound</b>, "Severity, location and effects. Its effects are modifiers on the bearer (−2 Athletics…) that end when it's treated or healed."],
           [<b>Trait</b>, "A named trait with a summary."],
@@ -473,20 +473,20 @@ const TOPICS: Topic[] = [
         <Bullets>
           <li>Rank: <Code>tier(energy_pool, 0, 10, 20, …)</Code> finds the Pillar on the ladder (nine ranks, Mortal to Paragon, of nine Pillars); <Code>choose(floor(rank_index / 9), 50, 100, …)</Code> reads Max HP off a list, one per rank.</li>
           <li>Skill rolls: <Code>roll(1, 20) + athletics_bonus</Code>, where <Code>athletics_bonus</Code> is <Code>might + athletics</Code>. Double-clicking a bonus opens the attribute and the pick behind it.</li>
-          <li>The Skills table is a <b>Skills</b> block (Insert → Skills), not a table typed out by hand: it lists every value that says which attribute it hangs off, so <Ui>Add a skill</Ui> can put a new one on the sheet. Blacksmithing, Alchemy, Rune Making and Orb Hunting are there to add — nobody starts with them — and once added each is an ordinary skill like the rest: a number of its own, a bonus that adds its attribute, and a d20 roll button. A crafting number also keeps its 1–4 range and its name, so the forge and the cauldron read it as they always have.</li>
+          <li>The Skills table is a <b>Skills</b> block (Insert → Skills), not a table typed out by hand: it lists every value that says which attribute it hangs off, so <Ui>Add a skill</Ui> can put a new one on the sheet. Blacksmithing, Alchemy, Rune Making and Orb Hunting are there to add, nobody starts with them, and once added each is an ordinary skill like the rest: a number of its own, a bonus that adds its attribute, and a d20 roll button. A crafting number also keeps its 1 to 4 range and its name, so the forge and the cauldron read it as they always have.</li>
           <li>The array and the picks are counted with <Code>base(athletics)</Code>, so a wound's −2 doesn't look like a mis-spent pick.</li>
-          <li><b>Abilities</b> (<b>CA Ability</b>) are sets — gravity control, ember arts — each with a tag colour; their single uses are <b>Ability Aspects</b> (<b>CA Ability Aspect</b>). Open an ability to see its aspects and <Ui>Add</Ui> new ones. The character's Ability tab lists the abilities, then every aspect of every ability, tagged with (and filterable by) its ability. Each aspect has <b>Rolls</b>: as many as you like (an attack and its damage, two with different costs…), each with its own name, dice, die, a value it adds (a skill’s bonus), a bonus and an Energy / Focus cost. Pressing one spends the cost first — or says why it can't. Tick <Ui>Button on the character sheet</Ui> for the ones that show on the Ability tab. The character who has its ability rolls and pays (<Code>ability.holder</Code>). Items have the same Rolls (a weapon starts with Attack and Damage). There are two aspect templates: <b>CA Ability Aspect</b> for a normal use (one <b>Use</b> roll, 1d20) and <b>CA Attack Aspect</b> for one that deals damage (an <b>Attack</b> roll, 1d20, and a <b>Damage</b> roll with a Damage Die: spend Energy on it to roll more dice).</li>
-          <li>Usable Energy is <Code>choose(rank_index, …)</Code> — the floor of the Pillar you're on, so it only rises on a breakthrough. Each rank up adds 1 Max Focus, and within a rank Max Focus rises on Pillars 3, 5, 7 and 9 (<Code>focus_max</Code>). Attributes and skills don’t move with rank at all.</li>
-          <li><b>Ranged weapons</b> (<b>CA Ranged Weapon</b>): their <Ui>Attack</Ui> uses up one <b>CA Ammunition</b> the owner has <b>equipped</b>, of the weapon's Ammo category (Arrow, Bolt, Dart, Pistol Round, Rifle Round) — none of that category equipped, no attack.</li>
-          <li><b>Damage Die</b>: a weapon's Damage roll (and any roll you tick it on) lets the wielder spend Energy to roll more of its die — the 1st extra die costs the step (d6 20, d8 25, d10 30, d12 35), the 2nd twice that, the 3rd three times… Daggers d6, Short Swords d8, Longswords d10, Warhammers d12; Bows d8, Longbows d10, Warbows d12.</li>
-          <li>Items' <b>Rank</b> is their rarity — Unranked, or a rank name (Mortal … Paragon), never a Pillar. It colours the item's card. Anything crafted takes the rank of what its recipe makes. Rank has nothing to do with runes: what limits those is the room left on the item.</li>
-          <li><b>CA Training Item</b> (manuals, pills, elixirs): pick what it <b>Raises</b> and by how much, and/or the points it grants. <Ui>Use</Ui> raises that value for good on its owner (with a matching bonus point, so earned points aren't used up), adds granted points to <Code>bonus_attr_points</Code> / <Code>bonus_skill_points</Code>, and uses one up. Its “Change a value” step targets <Code>@owner.{"{raise_key}"}</Code> — a target worked out from the sheet, which any button can use.</li>
-          <li>HP, Energy and Focus <b>go up with</b> their maximum (a value setting): a rank up adds its extra HP to your current HP instead of refilling it. HP's <b>temporary points</b> are Temp HP — taken first, shown in green on the bar (and on the token).</li>
-          <li><b>Abilities inside abilities.</b> An ability's page has <Ui>Abilities within</Ui>: add (or drag) abilities into it — a trapped creature's powers inside "Soul Prison". Their aspects show on the character's Ability Aspects list and are rolled and paid by the character. Unlink one and all its aspects go with it.</li>
-          <li><b>Each character's own copies.</b> An item, ability or trait given to a character (picked with <Ui>Add</Ui>, or dragged from the sidebar onto their sheet) is their own copy — its own notes, its own wear — kept in the <b>Player Owned Copies</b> folder; the original stays as it is, to give again. Whoever has the character sees what's on it and uses its buttons and rolls — but can't change it unless you make them its owner (the sheet's Settings → Owners). Drag a copy (from the sidebar, or its card on one sheet) onto another character to move it there. The remove button puts it away (still in Player Owned Copies, notes and all) to give again later. An ability's copy brings its aspects.</li>
-          <li>Wounds, traits, items and abilities have an <b>Effects</b> box: pick a value of the sheet they're on (Athletics, Speed…) and how much — it really changes it, shown as the red / green number beside it. Items' effects count while equipped.</li>
+          <li><b>Abilities</b> (<b>CA Ability</b>) are sets: gravity control, ember arts, each with a tag colour; their single uses are <b>Ability Aspects</b> (<b>CA Ability Aspect</b>). Open an ability to see its aspects and <Ui>Add</Ui> new ones. The character's Ability tab lists the abilities, then every aspect of every ability, tagged with (and filterable by) its ability. Each aspect has <b>Rolls</b>: as many as you like (an attack and its damage, two with different costs…), each with its own name, dice, die, a value it adds (a skill’s bonus), a bonus and an Energy / Focus cost. Pressing one spends the cost first, or says why it can't. Tick <Ui>Button on the character sheet</Ui> for the ones that show on the Ability tab. The character who has its ability rolls and pays (<Code>ability.holder</Code>). Items have the same Rolls (a weapon starts with Attack and Damage). There are two aspect templates: <b>CA Ability Aspect</b> for a normal use (one <b>Use</b> roll, 1d20) and <b>CA Attack Aspect</b> for one that deals damage (an <b>Attack</b> roll, 1d20, and a <b>Damage</b> roll with a Damage Die: spend Energy on it to roll more dice).</li>
+          <li>Usable Energy is <Code>choose(rank_index, …)</Code>: the floor of the Pillar you're on, so it only rises on a breakthrough. Each rank up adds 1 Max Focus, and within a rank Max Focus rises on Pillars 3, 5, 7 and 9 (<Code>focus_max</Code>). Attributes and skills don’t move with rank at all.</li>
+          <li><b>Ranged weapons</b> (<b>CA Ranged Weapon</b>): their <Ui>Attack</Ui> uses up one <b>CA Ammunition</b> the owner has <b>equipped</b>, of the weapon's Ammo category (Arrow, Bolt, Dart, Pistol Round, Rifle Round), none of that category equipped, no attack.</li>
+          <li><b>Damage Die</b>: a weapon's Damage roll (and any roll you tick it on) lets the wielder spend Energy to roll more of its die, the 1st extra die costs the step (d6 20, d8 25, d10 30, d12 35), the 2nd twice that, the 3rd three times… Daggers d6, Short Swords d8, Longswords d10, Warhammers d12; Bows d8, Longbows d10, Warbows d12.</li>
+          <li>Items' <b>Rank</b> is their rarity: Unranked, or a rank name (Mortal … Paragon), never a Pillar. It colours the item's card. Anything crafted takes the rank of what its recipe makes. Rank has nothing to do with runes: what limits those is the room left on the item.</li>
+          <li><b>CA Training Item</b> (manuals, pills, elixirs): pick what it <b>Raises</b> and by how much, and/or the points it grants. <Ui>Use</Ui> raises that value for good on its owner (with a matching bonus point, so earned points aren't used up), adds granted points to <Code>bonus_attr_points</Code> / <Code>bonus_skill_points</Code>, and uses one up. Its “Change a value” step targets <Code>@owner.{"{raise_key}"}</Code>: a target worked out from the sheet, which any button can use.</li>
+          <li>HP, Energy and Focus <b>go up with</b> their maximum (a value setting): a rank up adds its extra HP to your current HP instead of refilling it. HP's <b>temporary points</b> are Temp HP: taken first, shown in green on the bar (and on the token).</li>
+          <li><b>Abilities inside abilities.</b> An ability's page has <Ui>Abilities within</Ui>: add (or drag) abilities into it, a trapped creature's powers inside "Soul Prison". Their aspects show on the character's Ability Aspects list and are rolled and paid by the character. Unlink one and all its aspects go with it.</li>
+          <li><b>Each character's own copies.</b> An item, ability or trait given to a character (picked with <Ui>Add</Ui>, or dragged from the sidebar onto their sheet) is their own copy, its own notes, its own wear, kept in the <b>Player Owned Copies</b> folder; the original stays as it is, to give again. Whoever has the character sees what's on it and uses its buttons and rolls, but can't change it unless you make them its owner (the sheet's Settings → Owners). Drag a copy (from the sidebar, or its card on one sheet) onto another character to move it there. The remove button puts it away (still in Player Owned Copies, notes and all) to give again later. An ability's copy brings its aspects.</li>
+          <li>Wounds, traits, items and abilities have an <b>Effects</b> box: pick a value of the sheet they're on (Athletics, Speed…) and how much, it really changes it, shown as the red / green number beside it. Items' effects count while equipped.</li>
           <li><Ui>Roll initiative</Ui> on the Overview rolls <Code>1d20 + finesse</Code> and puts the character into the Initiative list (the <Ui>Join initiative</Ui> step).</li>
-          <li>New sheets start hidden from players — use <Ui>Share</Ui> (on the sheet, or right-click it in the list) to give them out.</li>
+          <li>New sheets start hidden from players, use <Ui>Share</Ui> (on the sheet, or right-click it in the list) to give them out.</li>
           <li>Heal a wound: <Ui>Choose a sheet</Ui> from <Code>@owner.wounds</Code> filtered by severity, then <Ui>Remove a sheet</Ui> <Code>$wound</Code> (the pick), then take one off <Code>qty</Code> and remove the potion when it's at 0.</li>
         </Bullets>
         <H>Adding more ranks later</H>
@@ -498,7 +498,7 @@ const TOPICS: Topic[] = [
           <li>Rank's <Ui>Tooltip</Ui> (same row): add a <Code>## Name · Health … · Lifespan … · Absorbs …</Code> heading and a table line per Pillar, like the ones above it. Items' <Code>rank_tag</Code>: add the name to its choices.</li>
           <li><Ui>Settings → Save as new version</Ui>, then apply it to the sheets that use the template. Rank, Max HP, Focus and Lifespan follow on every sheet.</li>
         </Steps>
-        <Tip>The example character, “Example Cultivator”, shows everything working: open it, its abilities, trait and wounds. Items, blueprints and recipes start empty — make them from the templates (CA Weapon, CA Ranged Weapon, CA Ammunition, CA Forge, CA Blueprint…).</Tip>
+        <Tip>The example character, “Example Cultivator”, shows everything working: open it, its abilities, trait and wounds. Items, blueprints and recipes start empty, make them from the templates (CA Weapon, CA Ranged Weapon, CA Ammunition, CA Forge, CA Blueprint…).</Tip>
       </>
     ),
   },
@@ -525,20 +525,20 @@ const TOPICS: Topic[] = [
     id: "shapeshift", title: "Shapeshifting", icon: <Shuffle className="h-4 w-4" />, words: "shapeshift shift form forms wild shape werewolf transform beast change into druid polymorph",
     body: (
       <>
-        <P>A druid who becomes a bear isn't one sheet with a bear mode — the bear has its own health, its own values, its own rolls. So each shape is an ordinary sheet, and an ability ties them together.</P>
+        <P>A druid who becomes a bear isn't one sheet with a bear mode, the bear has its own health, its own values, its own rolls. So each shape is an ordinary sheet, and an ability ties them together.</P>
         <Steps>
-          <li>Make the ability (“Wild Shape”) and put it on the character. On its page, under <Ui>Shapeshifting</Ui>, tick <Ui>This ability shapeshifts</Ui> and give the creature a <b>number</b> — any number but 0.</li>
+          <li>Make the ability (“Wild Shape”) and put it on the character. On its page, under <Ui>Shapeshifting</Ui>, tick <Ui>This ability shapeshifts</Ui> and give the creature a <b>number</b>: any number but 0.</li>
           <li>Put an ability with <b>the same number</b> on every other shape: a character, an NPC or a beast. Nothing else connects them; the number is the whole of it.</li>
           <li>Each shape now lists the others, on the ability and on any of its aspects. Click one to open it; press <Ui>Shift</Ui> to become it.</li>
         </Steps>
         <H>What a shift does</H>
         <Bullets>
           <li><b>The state of the creature carries</b>, as a share rather than a number: at 1 of 10 health you arrive at 10 of 100, just as badly hurt. Health, Energy and Focus all travel that way.</li>
-          <li><b>The token changes with you</b> — same square, new sheet, new face, new bars — and so do your place in the turn order and your card on the player tracker.</li>
+          <li><b>The token changes with you</b>: same square, new sheet, new face, new bars, and so do your place in the turn order and your card on the player tracker.</li>
           <li><b>The new shape is yours to play</b> and the old one is let go, so the creature is in one place at a time. A shape somebody else is in can't be taken.</li>
           <li>Whoever plays one shape can open and change <b>all</b> of them while the numbers match. Change a number, or take the ability off a sheet, and that shape is a stranger again.</li>
         </Bullets>
-        <Tip>Any sheet can hold the block: <Ui>+ Insert</Ui> → <Ui>Shapeshifting</Ui>. Numbers are just labels — 1 for the druid, 2 for the vampire — and two creatures that share a number would become one, so give each its own.</Tip>
+        <Tip>Any sheet can hold the block: <Ui>+ Insert</Ui> → <Ui>Shapeshifting</Ui>. Numbers are just labels, 1 for the druid, 2 for the vampire, and two creatures that share a number would become one, so give each its own.</Tip>
       </>
     ),
   },
@@ -553,7 +553,7 @@ const TOPICS: Topic[] = [
           <li>Edit the card design with the layout editor: portrait, name, bars, values, buttons, last roll, components. Make several cards and choose which kind of sheet (or which sheet) uses which.</li>
         </Steps>
         <P>Clicking a card opens the sheet; bars and buttons on the card work directly.</P>
-        <P><b>It's the dice tray.</b> Every roll made as that sheet — its buttons, its items' and abilities' buttons, its owner's own rolls — slides out from its card, tumbles, settles on the total and tucks away. Hover the card to see the last roll again; click the roll for the recent ones. Each roll's working (the dice, what was added, the total) is in chat and in the roll history (click the roll; in CA Agnostic also the tracker card's <Ui>Roll history</Ui> button). Turn the tray off in <Ui>Design the player tracker</Ui> → <Ui>Dice tray</Ui>.</P>
+        <P><b>It's the dice tray.</b> Every roll made as that sheet, its buttons, its items' and abilities' buttons, its owner's own rolls: slides out from its card, tumbles, settles on the total and tucks away. Hover the card to see the last roll again; click the roll for the recent ones. Each roll's working (the dice, what was added, the total) is in chat and in the roll history (click the roll; in CA Agnostic also the tracker card's <Ui>Roll history</Ui> button). Turn the tray off in <Ui>Design the player tracker</Ui> → <Ui>Dice tray</Ui>.</P>
         <H>Tokens</H>
         <Bullets>
           <li>Drag a sheet from the list onto the map, or right-click it → <Ui>Place on battlemap</Ui>. Any sheet can be a token; double-click a token to open its sheet.</li>
@@ -569,7 +569,7 @@ const TOPICS: Topic[] = [
       <>
         <Bullets>
           <li><b>Admin → Agnostic</b>: the site-wide master copy. To reuse something of your own, bring it straight in from another campaign you run.</li>
-          <li>In a campaign, <Ui>Bring sheets in</Ui> copies sheets or whole sections in — from the admin library of any Agnostic system, or from another campaign you run. What a sheet holds comes with it (an ability's aspects, a species' traits), along with the components it uses. Every one is a copy and nothing is linked back: editing it never touches where it came from, and it warns you first if the two campaigns are on different systems.</li>
+          <li>In a campaign, <Ui>Bring sheets in</Ui> copies sheets or whole sections in, from the admin library of any Agnostic system, or from another campaign you run. What a sheet holds comes with it (an ability's aspects, a species' traits), along with the components it uses. Every one is a copy and nothing is linked back: editing it never touches where it came from, and it warns you first if the two campaigns are on different systems.</li>
           <li>The import/export button (⬇ next to the tabs) shares templates, components and player tracker cards as a file between campaigns or with friends.</li>
           <li>Agnostic content is completely separate from the other systems, and everything the GM edits stays in the campaign it was made in.</li>
         </Bullets>

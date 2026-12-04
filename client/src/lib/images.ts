@@ -1,7 +1,7 @@
 /**
  * Put a picture somewhere and give back a link to it.
  *
- * A picture picked off disk arrives as a `data:` URL — the whole image spelled
+ * A picture picked off disk arrives as a `data:` URL, the whole image spelled
  * out in the string. That is fine to show straight away, but it is no good to
  * keep: the string gets written into every row that wants the picture, and a
  * single photo off a phone is a few megabytes of it. Saving it once and

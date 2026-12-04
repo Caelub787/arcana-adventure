@@ -3,7 +3,7 @@
  *
  * A scrollbar lives just inside the right edge and is about a dozen pixels
  * wide, so a six-pixel resize strip over it meant reaching for the scrollbar
- * and starting a resize instead — every time, because the scrollbar is where
+ * and starting a resize instead, every time, because the scrollbar is where
  * your hand goes.
  */
 import { describe, it, expect } from "vitest";
@@ -45,7 +45,7 @@ describe("the resize edges", () => {
 
   it("doesn't let the side strips run into the big corner", () => {
     // Overlapping handles means the one declared last wins, which would be
-    // the side — and the corner would be unreachable along its own height.
+    // the side, and the corner would be unreachable along its own height.
     const handles = source.slice(source.indexOf("{!isMinimized && resizable &&"));
     expect((handles.match(/bottom: grabCorner/g) ?? []).length).toBe(2);
     expect(handles).toContain("right: grabCorner");

@@ -2599,7 +2599,7 @@ export function CanvasEditor({
                         <SelectItem value="end">Arrow at end →</SelectItem>
                         <SelectItem value="start">Arrow at start ←</SelectItem>
                         <SelectItem value="both">Both ends ↔</SelectItem>
-                        <SelectItem value="none">No arrow —</SelectItem>
+                        <SelectItem value="none">No arrow</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

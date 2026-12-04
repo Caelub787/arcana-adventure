@@ -64,7 +64,7 @@ export function toolEffectsOn(state: ScopeState, itemId: string | null | undefin
 /**
  * The hand at the work: the craft's skill with the tools' points added in. A good
  * set lends a point or two and a makeshift one costs them, so the same crafter is
- * steadier with better kit. Kept inside 0–4, which is what the minigames read.
+ * steadier with better kit. Kept inside 04, which is what the minigames read.
  */
 export function craftHand(state: ScopeState, characterId: string, skillKey: string, tools: Array<string | null | undefined>): { skill: number; own: number; tool: number } {
   const own = Math.floor(numOf(valueOn(state, characterId, skillKey)));

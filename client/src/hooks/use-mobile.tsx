@@ -8,7 +8,7 @@ const MOBILE_BREAKPOINT = 768
  * A width of 0 is not an answer. iOS drops a home-screen app that has been in
  * the background and relaunches it when you come back, and for a frame or two
  * of that relaunch window.innerWidth reads 0. Nothing is 0 wide, so that is
- * the browser saying "not yet", not "phone" — taking it at face value is how
+ * the browser saying "not yet", not "phone", taking it at face value is how
  * a tablet came back from the background as a phone.
  */
 function read(prev: boolean): boolean {

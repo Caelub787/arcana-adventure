@@ -11750,7 +11750,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // The opened item MUST be an inventory copy belonging to this character.
       // Library templates (characterId null) are not craftable directly.
       if (!crafter.characterId) {
-        return res.status(403).json({ error: "Cannot craft from a library template — open the inventory copy" });
+        return res.status(403).json({ error: "Cannot craft from a library template, open the inventory copy" });
       }
       if (crafter.characterId !== characterId) {
         return res.status(403).json({ error: "Crafter item does not belong to this character" });
@@ -11780,7 +11780,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // they must never run through the craft path (enforced server-side, not
       // just in the UI). Use POST /api/items/:itemId/repair instead.
       if ((recipe as any).isRepairRecipe) {
-        return res.status(400).json({ error: "This is a repair recipe — use the repair action instead of crafting." });
+        return res.status(400).json({ error: "This is a repair recipe, use the repair action instead of crafting." });
       }
       // V3 crafting never requires a roll — it always auto-succeeds. Coerce
       // here so even older recipes saved with noRoll=false skip the roll.
@@ -12143,7 +12143,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Owner-only: the crafter must be this character's inventory copy.
       if (!crafter.characterId) {
-        return res.status(403).json({ error: "Cannot repair from a library template — open the inventory copy" });
+        return res.status(403).json({ error: "Cannot repair from a library template, open the inventory copy" });
       }
       if (crafter.characterId !== characterId) {
         return res.status(403).json({ error: "Crafter item does not belong to this character" });
@@ -18343,7 +18343,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // The master copy of each system: everybody's, and read-only in effect
       // since bringing something in only ever copies.
       const libraries = AGNOSTIC_SYSTEM_SLUGS.map((system) => ({
-        kind: "admin" as const, id: "", system, name: `${systemLabel(system)} — admin library`,
+        kind: "admin" as const, id: "", system, name: `${systemLabel(system)}, admin library`,
       }));
       res.json({ sources: [...libraries, ...mine] });
     } catch (e: any) {

@@ -4,16 +4,16 @@
 // Concepts
 // --------
 // Each roll has:
-//   - `priority` (int, default 1) — lower = higher up
-//   - `sortOrder` (int) — manual reorder tiebreak inside the same priority bucket
-//   - `folder` (string|null) — optional visual grouping
+//   - `priority` (int, default 1), lower = higher up
+//   - `sortOrder` (int), manual reorder tiebreak inside the same priority bucket
+//   - `folder` (string|null), optional visual grouping
 //
 // Inherited rolls (those with `fromTemplateRollId`) are decorated server-side
 // with `templateOwnerKey`, `templatePriority`, and `templateUseOwnOrder`.
 // When a template has `templateUseOwnOrder=true`, ALL its inherited rolls on
 // this owner render as one contiguous block, anchored at `templatePriority`,
 // internally ordered by their own per-roll priorities and folder structure.
-// When false, inherited rolls behave like native rolls — they participate in
+// When false, inherited rolls behave like native rolls, they participate in
 // the owner's overall priority sort.
 //
 // Folders are emergent: rolls with the same `folder` string get a folder
@@ -103,9 +103,9 @@ function buildFolderedList<R extends RollLike>(rolls: R[]): Array<
  * Sort and group an owner's roll list for display.
  *
  * Returns a flat ordered list of nodes:
- *  - `roll`           — a single bare roll (no folder, not in an isolated template group)
- *  - `folder`         — a folder header containing one or more rolls (sorted internally)
- *  - `template-group` — a contiguous block of inherited rolls from a template that
+ *  - `roll`, a single bare roll (no folder, not in an isolated template group)
+ *  - `folder`, a folder header containing one or more rolls (sorted internally)
+ *  - `template-group`, a contiguous block of inherited rolls from a template that
  *                      has `templateUseOwnOrder=true`. The block contains its own
  *                      ordered roll/folder children (folders inside the template
  *                      are preserved). The block is positioned at the template's

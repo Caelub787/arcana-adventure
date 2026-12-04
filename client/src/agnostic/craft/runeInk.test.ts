@@ -4,7 +4,7 @@
  * which, so the crafter changes pens part-way through drawing it. The rule that
  * makes that work is simple and easy to get wrong: a stroke is inked as it is
  * finished, and changing pens afterwards must not reach back and recolour what
- * is already on the item — the way real ink behaves.
+ * is already on the item, the way real ink behaves.
  */
 import { describe, it, expect } from "vitest";
 import { traceAccuracyInk, sigilRing, sigilLine, itemMatches } from "@shared/agnostic/crafting";
@@ -125,8 +125,8 @@ describe("what the inks are worth at the end", () => {
 });
 
 /**
- * A rune is a mark cut into a surface. Whatever comes of the attempt — a clean
- * trace, a shaky one, or one where the pens never changed — the mark is on the
+ * A rune is a mark cut into a surface. Whatever comes of the attempt, a clean
+ * trace, a shaky one, or one where the pens never changed, the mark is on the
  * item afterwards, taking its room, and only the GM takes it off again.
  */
 describe("a rune that went wrong", () => {

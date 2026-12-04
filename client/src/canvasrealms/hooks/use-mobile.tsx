@@ -2,8 +2,8 @@ import * as React from "react"
 
 // Treat anything narrower than 1024px (tablets in portrait and most
 // landscape tablets) as "mobile" so the app uses its touch-first
-// layout — fullscreen Compass, drawer library, single-pane workspace,
-// larger tap targets — instead of the desktop layout, which feels
+// layout, fullscreen Compass, drawer library, single-pane workspace,
+// larger tap targets, instead of the desktop layout, which feels
 // cramped and triggers gesture conflicts on tablets.
 const MOBILE_BREAKPOINT = 1024
 

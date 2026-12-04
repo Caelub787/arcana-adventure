@@ -346,8 +346,7 @@ function setRatio(tree: PaneTree, splitId: string, ratio: number): PaneTree {
     // No-op guard: bail out if the ratio hasn't meaningfully changed. Without
     // this, every onLayout pass from `react-resizable-panels` (including the
     // ones triggered by sibling re-renders) would build a brand-new tree
-    // object, re-trigger a layout pass, and feed back into another write —
-    // causing visible jumping/flicker when 3+ panes are open.
+    // object, re-trigger a layout pass, and feed back into another write, // causing visible jumping/flicker when 3+ panes are open.
     if (Math.abs(tree.ratio - ratio) < 0.001) return tree;
     return { ...tree, ratio };
   }
@@ -602,7 +601,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const openNodeIds = useMemo(() => collectOpenNodeIds(paneTree), [paneTree]);
 
-  // The "currently selected" node — the nodeId in the focused leaf pane.
+  // The "currently selected" node, the nodeId in the focused leaf pane.
   // Used by Compass so prompts like "rewrite this" can target whatever the
   // user is actively viewing, without them naming the node explicitly.
   const currentNodeId = useMemo(() => {
@@ -633,7 +632,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (nodeId: string) => {
       if (!activeRealmId) return;
       // Opening a (potentially different) node while a node is focused
-      // exits focus mode — the user explicitly asked to look at something
+      // exits focus mode, the user explicitly asked to look at something
       // else, so dropping them back into the regular multi-pane layout
       // is the least surprising behavior.
       setFocusedFullscreenByRealm((p) => ({ ...p, [activeRealmId]: null }));
@@ -700,7 +699,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return leaf;
         }
         const next = splitAtLeaf(prev, targetPaneId, edge, nodeId);
-        // Focus the newly created leaf — find a leaf with this nodeId not present before
+        // Focus the newly created leaf, find a leaf with this nodeId not present before
         const beforeIds = new Set(collectLeaves(prev).map((l) => l.id));
         const newLeaf = collectLeaves(next).find((l) => !beforeIds.has(l.id));
         if (newLeaf) {

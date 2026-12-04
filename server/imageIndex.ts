@@ -90,7 +90,7 @@ async function remember(pic: Pic): Promise<void> {
 
 const CAPTION_ASK = `Say in one short sentence what this picture shows, for someone searching a tabletop RPG art library.
 
-Name the thing plainly first — "a spear", "a leather bracer", "a glass vial of red liquid" — then two or three words on its look: material, colour, style. Then any other words somebody might search for it by.
+Name the thing plainly first, "a spear", "a leather bracer", "a glass vial of red liquid": then two or three words on its look: material, colour, style. Then any other words somebody might search for it by.
 
 No preamble, no "this image shows", no markdown. One sentence, under 30 words. If it is not of anything in particular, say what it looks like anyway.`;
 

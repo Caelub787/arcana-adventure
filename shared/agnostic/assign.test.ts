@@ -25,7 +25,7 @@ describe("who may play a sheet", () => {
     expect(mayPlayNote(sheet(["aria", "bram"]), "bram")).toBe(true);
   });
 
-  it("lets someone carrying it use it — an item lent to them", () => {
+  it("lets someone carrying it use it, an item lent to them", () => {
     expect(mayPlayNote(sheet(["aria"], ["bram"]), "bram")).toBe(true);
   });
 
@@ -33,7 +33,7 @@ describe("who may play a sheet", () => {
     expect(mayPlayNote(sheet(["aria"]), "bram")).toBe(false);
   });
 
-  it("says no for a sheet nobody has been given — a monster is the GM's", () => {
+  it("says no for a sheet nobody has been given, a monster is the GM's", () => {
     expect(mayPlayNote(sheet([]), "aria")).toBe(false);
   });
 
@@ -71,7 +71,7 @@ describe("my token on the map", () => {
     expect(findMyToken(gmMap, { userId: "gm", noteOf })?.id).toBe("t9");
   });
 
-  it("finds the one lent to someone — it's theirs to carry", () => {
+  it("finds the one lent to someone, it's theirs to carry", () => {
     const lent = [{ id: "t9", characterId: null, agnosticNoteId: "lantern" }];
     expect(findMyToken(lent, { userId: "bram", noteOf })?.id).toBe("t9");
   });
@@ -84,7 +84,7 @@ describe("my token on the map", () => {
     expect(findMyToken(map, { userId: "nobody", noteOf })).toBeNull();
   });
 
-  it("finds nothing where there are no sheets to ask — no crash, just none", () => {
+  it("finds nothing where there are no sheets to ask, no crash, just none", () => {
     expect(findMyToken(map, { userId: "aria" })).toBeNull();
   });
 

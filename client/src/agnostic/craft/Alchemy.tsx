@@ -1,5 +1,5 @@
-// Alchemy: follow a recipe step by step over a bubbling cauldron — stir, dice,
-// heat, add at the right moment, grind to the beat, strain, rest — each step
+// Alchemy: follow a recipe step by step over a bubbling cauldron, stir, dice,
+// heat, add at the right moment, grind to the beat, strain, rest, each step
 // scored; or experiment freely and let the GM decide what comes of it.
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { FlaskConical, Play, ArrowLeft, Plus, Minus, FlaskRound, Wand2 } from "lucide-react";
@@ -58,7 +58,7 @@ function Plan({ characterId, defs, s, set, start, playing, stationId }: { charac
             sub={d.here ? `${d.config.steps.length} steps` : <NotHere station={stationNameOf(state, stationId)} />} />
         ))}
       </DefStrip>
-      {!defs.length && <NoneKnown what="recipes" extra="You don't need one to experiment, though — and you may discover one." />}
+      {!defs.length && <NoneKnown what="recipes" extra="You don't need one to experiment, though, and you may discover one." />}
       {!recipe && !s.experiment && defs.length > 0 && <div className="text-[11px] text-stone-400">Pick a recipe you know for a guided brew, or Experiment.</div>}
       {recipe && !s.experiment && (
         <div className="rounded-lg border border-stone-700 bg-stone-900/60 p-2.5 grid sm:grid-cols-2 gap-x-4 gap-y-2">
@@ -110,7 +110,7 @@ const stepText = (st: AlchemyStep) => {
     case "dice": return `Dice ${st.ingredient ?? "it"} into ${(st.amount ?? 3) + 1} pieces`;
     case "heat": return `Heat to ${st.amount ?? 60}°`;
     case "add": return `Add ${st.ingredient ?? "the ingredient"} at the right moment`;
-    case "grind": return `Grind ${st.ingredient ?? ""} — ${st.amount ?? 5} strokes`.replace("  ", " ");
+    case "grind": return `Grind ${st.ingredient ?? ""}, ${st.amount ?? 5} strokes`.replace("  ", " ");
     case "strain": return "Strain it";
     case "rest": return `Let it rest ${st.amount ?? 6}s`;
   }
@@ -131,7 +131,7 @@ function Brewing({ characterId, recipe, s, set, playing, stationId }: { characte
   const finishStep = (score: number, detail: string) => {
     const sc = Math.max(0, Math.min(100, Math.round(score)));
     if (s.experiment) set({ free: undefined, st: {}, log: [...(s.log ?? []), detail], steps: [...(s.steps ?? []), step!.type] });
-    else set({ step: idx + 1, scores: [...scores, sc], st: {}, log: [...(s.log ?? []), `${detail} — ${sc}%`] });
+    else set({ step: idx + 1, scores: [...scores, sc], st: {}, log: [...(s.log ?? []), `${detail}, ${sc}%`] });
   };
   const bottle = async () => {
     setBusy(true);
@@ -149,7 +149,7 @@ function Brewing({ characterId, recipe, s, set, playing, stationId }: { characte
       <div className="flex flex-wrap items-center gap-2">
         {playing && <button type="button" onClick={() => set({ stage: "plan", free: undefined, st: {} })} className="h-8 px-2 rounded-md border border-stone-700 text-xs text-stone-300 inline-flex items-center gap-1 hover:border-stone-500" data-testid="alchemy-back"><ArrowLeft className="h-3.5 w-3.5" /> Back</button>}
         <div className="min-w-0">
-          <div className="text-sm font-semibold text-stone-100 truncate">{s.experiment ? "Experiment" : recipe?.name}{step ? ` — ${stepText(step)}` : done ? " — ready to bottle" : ""}</div>
+          <div className="text-sm font-semibold text-stone-100 truncate">{s.experiment ? "Experiment" : recipe?.name}{step ? `: ${stepText(step)}` : done ? ": ready to bottle" : ""}</div>
           {!s.experiment && <div className="flex gap-1 mt-0.5">{steps.map((st, k) => <span key={st.id} title={stepText(st)} className="h-1.5 w-6 rounded-sm" style={{ background: k < idx ? TIER_COLOR[accuracyTier(scores[k] ?? 0)] : k === idx ? "#d97706" : "#292524" }} />)}</div>}
         </div>
         {!playing && <span className="ml-auto text-[10px] px-2 py-0.5 rounded-full bg-stone-900 text-stone-300 border border-stone-700">Watching live</span>}

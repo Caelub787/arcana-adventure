@@ -80,7 +80,7 @@ export function RefPicker({ noteId, value, onChange, params, placeholder = "Pick
   const options = useRefOptions(noteId).filter((o) => !allowTypes || allowTypes.includes(o.type));
   const items = useMemo<SelItem[]>(() => {
     const out: SelItem[] = [];
-    for (const p of params ?? []) out.push({ id: `$${p}`, name: `$${p}`, mono: true, group: "Parameters", icon: <Puzzle className="h-4 w-4 text-sky-300" />, sub: `Parameter — left unconnected it uses the sheet's “${p}”` });
+    for (const p of params ?? []) out.push({ id: `$${p}`, name: `$${p}`, mono: true, group: "Parameters", icon: <Puzzle className="h-4 w-4 text-sky-300" />, sub: `Parameter: left unconnected it uses the sheet's “${p}”` });
     for (const o of options) out.push({ id: o.ref, name: o.label, sub: o.ref, badge: o.type, group: o.via ? "Connected" : "This sheet", words: o.ref, icon: <Hash className="h-4 w-4" /> });
     for (const f of Array.from(state.fields.values())) {
       if (f.noteId === noteId || (allowTypes && !allowTypes.includes(f.type))) continue;
@@ -91,13 +91,13 @@ export function RefPicker({ noteId, value, onChange, params, placeholder = "Pick
     return out;
   }, [options, params, state, noteId, allowTypes]);
   const absolute = value ? /^@\{([^}]+)\}\.(.+)$/.exec(value) : null;
-  const absLabel = absolute ? (() => { const n = state.notes.get(absolute[1]); const f = Array.from(state.fields.values()).find((x) => x.noteId === absolute[1] && x.key === absolute[2]); return n ? `${f?.label ?? absolute[2]} — ${n.name}` : null; })() : null;
+  const absLabel = absolute ? (() => { const n = state.notes.get(absolute[1]); const f = Array.from(state.fields.values()).find((x) => x.noteId === absolute[1] && x.key === absolute[2]); return n ? `${f?.label ?? absolute[2]}, ${n.name}` : null; })() : null;
   return (
     <PickField
       value={value ?? ""} items={items} onChange={onChange} title="Choose a value" placeholder={placeholder} display={absLabel ?? value}
       freeText={(q) => (/^[@$]/.test(q) ? q.toLowerCase() : null)}
       hint={<>Or type a reference and press Enter, e.g. <span className="font-mono text-sky-300">@owner.hp</span> or <span className="font-mono text-sky-300">@target.hp</span>.</>}
-      emptyText="No values yet — add some in the sheet's Values tab."
+      emptyText="No values yet: add some in the sheet's Values tab."
       testId="ag-ref-picker"
     />
   );
@@ -127,7 +127,7 @@ export function ComponentPicker({ value, onChange, testId = "ag-component-picker
     id: c.id, name: c.name, icon: <Puzzle className="h-4 w-4" />, words: c.params.join(" "),
     sub: c.params.length ? c.params.map((p) => `$${p}`).join("  ") : "No parameters",
   })), [state.components]);
-  return <PickField value={value} items={items} onChange={onChange} title="Choose a component" placeholder="Choose a component…" emptyText="No components yet — make one with the Components button at the top of Sheets." testId={testId} />;
+  return <PickField value={value} items={items} onChange={onChange} title="Choose a component" placeholder="Choose a component…" emptyText="No components yet: make one with the Components button at the top of Sheets." testId={testId} />;
 }
 
 export function noteItems(notes: AgNote[]): SelItem[] {

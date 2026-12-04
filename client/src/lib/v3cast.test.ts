@@ -103,7 +103,7 @@ describe("v3ReachExtraMana", () => {
 // gameWs.sendCombatMana. We pin Math.random so the dice roll never trips the
 // "Not Enough Mana" guard via some unrelated path.
 // ---------------------------------------------------------------------------
-describe("castV3Spell — mana deduction with a reach override", () => {
+describe("castV3Spell: mana deduction with a reach override", () => {
   beforeEach(() => {
     sendCombatMana.mockReset();
     triggerRollNotification.mockReset();

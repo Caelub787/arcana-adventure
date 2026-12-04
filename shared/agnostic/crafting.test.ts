@@ -582,7 +582,7 @@ describe("making a sigil", () => {
     expect(parseSigil(null)).toEqual([]);
   });
 
-  it("is still traceable after being built this way — the game reads it the same", () => {
+  it("is still traceable after being built this way, the game reads it the same", () => {
     // What matters downstream: a built sigil scores against itself like any other.
     const built = fitSigil([sigilRing(50, 50, 30), sigilLine([50, 20], [50, 80])]);
     expect(traceAccuracy(built, built)).toBe(100);

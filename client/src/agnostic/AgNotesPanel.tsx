@@ -2,7 +2,7 @@
 //
 // Notes are sheets like everything else here, so this is the sheet browser
 // pinned to its Notes tab: the same search, the same folders, the same sharing,
-// and a note's page is a full sheet page — words, values, tables, images and a
+// and a note's page is a full sheet page, words, values, tables, images and a
 // free canvas, whatever the writer wants on it.
 //
 // Players make their own, and a note somebody makes is theirs until they share

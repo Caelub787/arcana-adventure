@@ -1,4 +1,4 @@
-// Connections tables — everything connected to a sheet by one name ("items",
+// Connections tables, everything connected to a sheet by one name ("items",
 // "wounds", "traits"…), shown as a table or as item cards, with search, sort,
 // filter chips, inline-editable columns, and Add / Remove. Configured right,
 // this is a whole inventory: the rows are real sheets (open one to see it in
@@ -39,7 +39,7 @@ export function noteColor(state: State, noteId: string): string | undefined {
 function ConnectionTags({ noteId, label, color }: { noteId: string; label: string; color?: string }) {
   const { state, openNote } = useAg();
   const ids = follow(state, noteId, label);
-  if (!ids.length) return <span className="text-stone-600">—</span>;
+  if (!ids.length) return <span className="text-stone-600">None</span>;
   return (
     <span className="inline-flex flex-wrap gap-1" data-no-open>
       {ids.map((id) => {
@@ -140,7 +140,7 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
           items.push({
             id: `n:${n.id}`, name: n.name || "Untitled", image: n.portrait,
             group: copyList ? (n.copyOf ? "Copies (move here)" : "Originals (give a copy)") : "Existing sheets",
-            sub: copyList ? (n.copyOf ? `Move it here${holdersOf(n.id) ? ` from ${holdersOf(n.id)}` : ""}, notes and all` : "Give a copy — the original stays as it is") : `Connect this ${agTypeLabel(n.type).toLowerCase()}`,
+            sub: copyList ? (n.copyOf ? `Move it here${holdersOf(n.id) ? ` from ${holdersOf(n.id)}` : ""}, notes and all` : "Give a copy: the original stays as it is") : `Connect this ${agTypeLabel(n.type).toLowerCase()}`,
             badge: agTypeLabel(n.type),
           });
         }
@@ -163,10 +163,10 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
         const q = Array.from(state.fields.values()).find((f) => f.noteId === made.noteId && f.key === "qty");
         if (q) await request({ op: "field.set", id: q.id, value: qty });
       }
-      toast({ title: made.how === "stacked" ? `${name} ×${qty ?? 1} added — now ×${made.qty}` : `Added${qty && qty !== 1 ? ` ${qty} ×` : ""} ${name}` });
+      toast({ title: made.how === "stacked" ? `${name} ×${qty ?? 1} added, now ×${made.qty}` : `Added${qty && qty !== 1 ? ` ${qty} ×` : ""} ${name}` });
     } catch (e: any) { toast({ title: "Couldn't add it", description: e.message, variant: "destructive" }); }
   };
-  const holdHint = config.add?.copy ? "Click to add one — hold (or right-click) to choose how many. This window stays open so you can add several." : "Click to add; this window stays open so you can add several.";
+  const holdHint = config.add?.copy ? "Click to add one, hold (or right-click) to choose how many. This window stays open so you can add several." : "Click to add; this window stays open so you can add several.";
   const qtyUi = howMany && <QtyPicker title={`How many ${howMany.name}?`} onPick={(n) => void pick(howMany.id, n)} onClose={() => setHowMany(null)} />;
   const remove = (id: string) => {
     const n = state.notes.get(id);
@@ -224,7 +224,7 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
       return a ? <span data-no-open><ActionButton actionId={a.id} label={c.label || a.name} look={{ height: compact ? 28 : 30, fontSize: 12, color: c.color }} /></span> : null;
     }
     const f = fieldOf(id, c.ref);
-    if (!f) return <span className="text-stone-600">—</span>;
+    if (!f) return <span className="text-stone-600">None</span>;
     const display = c.display ?? "input";
     if (display === "bar") {
       const m = c.maxRef ? fieldOf(id, c.maxRef) : undefined;
@@ -249,7 +249,7 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
     return <span className="inline-flex items-center gap-1"><FieldInput field={f} />{c.suffix ? <span className="text-stone-500 text-[11px]">{c.suffix}</span> : null}</span>;
   };
 
-  // Right-click a row for the same things its buttons do — and on a phone, a
+  // Right-click a row for the same things its buttons do, and on a phone, a
   // long press is a right-click.
   const [rowMenu, setRowMenu] = useState<null | { id: string; x: number; y: number }>(null);
   const rowMenuProps = (id: string) => ({
@@ -279,7 +279,7 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
       <div className="space-y-1.5" style={fontStyle} data-testid="ag-links">
         <IconsList noteId={noteId} label={label} rows={rows} columns={columns} config={config} look={look} cell={cell} fieldOf={fieldOf} accentOf={accentOf}
           dragRow={dragRow} removeBtn={removeBtn} mayAdd={mayAdd} onAdd={() => (viaPath ? openAddPath() : openAdd())} search={config.search ? { q, setQ } : null} empty={!rows.length ? empty : null} />
-        {adding && <AgSelector title={`Add to ${viaPath ? state.notes.get(addHost)?.name ?? lastLabel : label.replace(/_/g, " ")}`} items={adding} onPick={(id) => void pick(id)} onHold={config.add?.copy ? (id) => setHowMany(adding.find((i) => i.id === id) ?? null) : undefined} onClose={() => setAdding(null)} keepOpen hint={holdHint} emptyText="Nothing to add yet — the GM makes templates for these." testId="ag-links-add-selector" />}
+        {adding && <AgSelector title={`Add to ${viaPath ? state.notes.get(addHost)?.name ?? lastLabel : label.replace(/_/g, " ")}`} items={adding} onPick={(id) => void pick(id)} onHold={config.add?.copy ? (id) => setHowMany(adding.find((i) => i.id === id) ?? null) : undefined} onClose={() => setAdding(null)} keepOpen hint={holdHint} emptyText="Nothing to add yet, the GM makes templates for these." testId="ag-links-add-selector" />}
         {qtyUi}
         {pickingHost && <AgSelector title="Add to which one?" items={pickingHost} onPick={(id) => { setPickingHost(null); setAddHost(id); void openAdd(id); }} onClose={() => setPickingHost(null)} testId="ag-links-add-host" />}
       </div>
@@ -330,7 +330,7 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
           );
         })}
         {!rows.length && empty}
-        {adding && <AgSelector title={`Add to ${viaPath ? state.notes.get(addHost)?.name ?? lastLabel : label.replace(/_/g, " ")}`} items={adding} onPick={(id) => void pick(id)} onHold={config.add?.copy ? (id) => setHowMany(adding.find((i) => i.id === id) ?? null) : undefined} onClose={() => setAdding(null)} keepOpen hint={holdHint} emptyText="Nothing to add yet — the GM makes templates for these." testId="ag-links-add-selector" />}
+        {adding && <AgSelector title={`Add to ${viaPath ? state.notes.get(addHost)?.name ?? lastLabel : label.replace(/_/g, " ")}`} items={adding} onPick={(id) => void pick(id)} onHold={config.add?.copy ? (id) => setHowMany(adding.find((i) => i.id === id) ?? null) : undefined} onClose={() => setAdding(null)} keepOpen hint={holdHint} emptyText="Nothing to add yet, the GM makes templates for these." testId="ag-links-add-selector" />}
         {qtyUi}
         {pickingHost && <AgSelector title="Add to which one?" items={pickingHost} onPick={(id) => { setPickingHost(null); setAddHost(id); void openAdd(id); }} onClose={() => setPickingHost(null)} testId="ag-links-add-host" />}
         {rowMenuEl}
@@ -365,7 +365,7 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
           </tbody>
         </table>
       </div>
-      {adding && <AgSelector title={`Add to ${viaPath ? state.notes.get(addHost)?.name ?? lastLabel : label.replace(/_/g, " ")}`} items={adding} onPick={(id) => void pick(id)} onHold={config.add?.copy ? (id) => setHowMany(adding.find((i) => i.id === id) ?? null) : undefined} onClose={() => setAdding(null)} keepOpen hint={holdHint} emptyText="Nothing to add yet — the GM makes templates for these." testId="ag-links-add-selector" />}
+      {adding && <AgSelector title={`Add to ${viaPath ? state.notes.get(addHost)?.name ?? lastLabel : label.replace(/_/g, " ")}`} items={adding} onPick={(id) => void pick(id)} onHold={config.add?.copy ? (id) => setHowMany(adding.find((i) => i.id === id) ?? null) : undefined} onClose={() => setAdding(null)} keepOpen hint={holdHint} emptyText="Nothing to add yet, the GM makes templates for these." testId="ag-links-add-selector" />}
         {qtyUi}
       {pickingHost && <AgSelector title="Add to which one?" items={pickingHost} onPick={(id) => { setPickingHost(null); setAddHost(id); void openAdd(id); }} onClose={() => setPickingHost(null)} testId="ag-links-add-host" />}
       {rowMenuEl}
@@ -375,7 +375,7 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
 
 // --------------------------------------------------------------------------- icons
 // Each connected sheet as a small picture. Hover it (tap on a phone) for what it
-// does — its columns, with working rolls; click it (double-tap or hold on a
+// does, its columns, with working rolls; click it (double-tap or hold on a
 // phone) to open it. "Show all" lays every one out in full; that choice is each
 // viewer's own, remembered on their device.
 const expandedKey = (noteId: string, label: string) => `ag-links-open:${noteId}:${label}`;
@@ -398,7 +398,7 @@ function useExpanded(k: string): [boolean, (on: boolean) => void] {
 
 const initialsOf = (name: string) => (name.trim().split(/\s+/).slice(0, 2).map((w) => w[0] ?? "").join("") || "?").toUpperCase();
 
-/** A sheet's picture as a small square — its initials on its colour when it has none. */
+/** A sheet's picture as a small square, its initials on its colour when it has none. */
 function IconFace({ note, size, accent }: { note: AgNote; size: number; accent?: string }) {
   const { state } = useAg();
   if (note.portrait) return <Portrait note={note} size={size} radius={Math.round(size / 5)} />;
@@ -651,7 +651,7 @@ export function LinksConfigEditor({ noteId, value, onChange }: { noteId: string;
         </span>
       ))}
       {cfg.layout === "icons" && <>
-        <div className="text-[10px] text-stone-500">A small picture per sheet (its initials when it has none). Hover one — tap on a phone — for its columns below, rolls and all; click it (double-tap or hold on a phone) to open it. <b>Show all</b> lays them out in full, for each viewer on their own device.</div>
+        <div className="text-[10px] text-stone-500">A small picture per sheet (its initials when it has none). Hover one: tap on a phone, for its columns below, rolls and all; click it (double-tap or hold on a phone) to open it. <b>Show all</b> lays them out in full, for each viewer on their own device.</div>
         {row("Show all", (
           <select value={cfg.expand ?? "columns"} onChange={(e) => setCfg({ expand: e.target.value as "columns" | "page" })} className="h-7 bg-stone-900 border border-stone-700 rounded px-1 text-xs" data-testid="ag-links-expand-mode">
             <option value="columns">Their columns</option>

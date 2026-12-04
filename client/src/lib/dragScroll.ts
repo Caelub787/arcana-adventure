@@ -3,7 +3,7 @@
  *
  * A browser does not do this. While a drag is in progress the wheel and the
  * trackbar are both out of reach, so a list taller than its box can only be
- * dropped into as far as you can already see — and the folder you want is
+ * dropped into as far as you can already see, and the folder you want is
  * always the one just off the bottom. The only way out is to drop it
  * somewhere wrong and drag it again, which is not a way out.
  *
@@ -22,7 +22,7 @@ export const FASTEST = 16;
  * How far to scroll this frame, from where the pointer is.
  *
  * Negative is up. Zero anywhere but near an edge, so an ordinary drag across
- * the middle of a list does nothing at all — a list that crept while you were
+ * the middle of a list does nothing at all, a list that crept while you were
  * aiming would be worse than one that did not move.
  *
  * It ramps rather than switching on: right at the edge it is quick, a
@@ -55,8 +55,8 @@ export const canScroll = (el: { scrollTop: number; scrollHeight: number; clientH
  *
  * Driven by animation frames rather than by the dragover events themselves:
  * a browser fires those every few hundred milliseconds when the pointer is
- * still, so a drag held steady at the bottom edge — which is exactly how
- * somebody asks for "keep going" — would otherwise scroll in lurches and
+ * still, so a drag held steady at the bottom edge, which is exactly how
+ * somebody asks for "keep going", would otherwise scroll in lurches and
  * then stop.
  */
 export function useDragScroll(ref: RefObject<HTMLElement | null>): void {
@@ -92,8 +92,8 @@ export function useDragScroll(ref: RefObject<HTMLElement | null>): void {
     el.addEventListener("dragenter", follow);
     el.addEventListener("dragleave", stop);
     el.addEventListener("drop", stop);
-    // The drag can end anywhere — dropped on something else, or cancelled
-    // with Escape — and the list must not be left scrolling.
+    // The drag can end anywhere, dropped on something else, or cancelled
+    // with Escape, and the list must not be left scrolling.
     document.addEventListener("dragend", stop);
     document.addEventListener("drop", stop);
     return () => {

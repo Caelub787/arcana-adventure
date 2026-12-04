@@ -35,7 +35,7 @@ import { GuideButton, openGuide, AgGuideHost } from "./AgGuide";
 
 /**
  * The browser's tabs. A tab for each kind of thing a table keeps, and every
- * sheet lands on one of them — Items is the catch-all, so blueprints, recipes
+ * sheet lands on one of them, Items is the catch-all, so blueprints, recipes
  * and whatever kind a GM invents sit with the things. Inside a tab it's
  * folders: a folder you made and named says what's in it better than a row of
  * type chips did.
@@ -81,15 +81,15 @@ export interface BrowserOptions {
   showTrackerPin?: boolean;
   /** Offer importing from My Library / Admin (campaigns). */
   importSources?: boolean;
-  /** Only these tabs. One tab, and its row is hidden — there is nothing to choose. */
+  /** Only these tabs. One tab, and its row is hidden, there is nothing to choose. */
   tabs?: Tab[];
   /**
    * Show the GM's building tools (Smith, Guide, Parts, Import).
    *
    * Asked for rather than assumed, because this browser is also the Notes
    * panel, where a row of template tools has no business. It used to be
-   * hidden there by accident — the tools lived inside the tabs' row, which
-   * a one-tab browser hides — so moving them to a row of their own let them
+   * hidden there by accident, the tools lived inside the tabs' row, which
+   * a one-tab browser hides, so moving them to a row of their own let them
    * out. Saying which panels want them is the honest version of that.
    */
   tools?: boolean;
@@ -109,8 +109,8 @@ function useRememberedFolders(scopeKey: string): [string[], (next: string[]) => 
  * Which folders this person has shut, remembered on their own machine.
  *
  * Shutting a folder is how someone says "not this, not now", and having to
- * say it again after every refresh — and after every change of side-panel
- * tab, since the browser is remade then — makes a tidy sidebar not worth
+ * say it again after every refresh, and after every change of side-panel
+ * tab, since the browser is remade then, makes a tidy sidebar not worth
  * keeping tidy.
  *
  * Per person and per browser on purpose, not per campaign: whether a folder
@@ -118,7 +118,7 @@ function useRememberedFolders(scopeKey: string): [string[], (next: string[]) => 
  * have the same folder open and shut at once without either of them being
  * wrong. Stored under the scope so two campaigns don't share one answer, and
  * under the tab so a "Skills" folder in Sheets and one in Notes are two
- * folders rather than one — which is what the rest of the browser already
+ * folders rather than one, which is what the rest of the browser already
  * assumes about folder paths.
  */
 function useShutFolders(scopeKey: string, tab: string): [Set<string>, (path: string) => void] {
@@ -167,7 +167,7 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   const [mine, setMine] = useRememberedFolders(scopeKey);
 
   const fail = (e: any) => toast({ title: "Couldn't do that", description: e?.message, variant: "destructive" });
-  // A card on the player tracker is not a sheet you have — it never lists.
+  // A card on the player tracker is not a sheet you have, it never lists.
   const all = [...Array.from(state.notes.values())].filter((n) => !n.trackerOnly);
   const typeIds = useMemo(() => {
     const base = opts.types ?? AG_BUILTIN_TYPES.map((t) => t.id);
@@ -193,7 +193,7 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   const list = all
     .filter((n) => tabTypes.includes(n.type))
     // One of a kind of creature, out on the table: it belongs to its token.
-    // Leaving it out is the point — the only beast you can pick up is the
+    // Leaving it out is the point, the only beast you can pick up is the
     // original, with its own stats, not a copy halfway through a fight.
     .filter((n) => !n.spawnedFrom)
     .filter((n) => isGM || !n.isTemplate)
@@ -274,7 +274,7 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   return (
     <div className="h-full flex flex-col text-stone-200" data-testid="ag-browser">
       {/* The tabs share the row evenly rather than each being as wide as its
-          own word, so the strip reads as one control — and they have the row
+          own word, so the strip reads as one control, and they have the row
           to themselves, so every one of them can be read. */}
       {tabs.length > 1 && (
         <div className="flex items-center gap-1 px-2 pt-2 shrink-0" data-testid="ag-browser-tabs">
@@ -286,7 +286,7 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
       {/* The GM's building tools, on a row of their own.
           They used to share the tabs' row, which meant five tabs and four
           buttons fighting over a panel barely wide enough for the tabs
-          alone — so the tabs read "Ch…", "Sp…", "Abi…" and the buttons were
+          alone: so the tabs read "Ch…", "Sp…", "Abi…" and the buttons were
           four unlabelled squares. A row each: the tabs get the width they
           need, and the tools say what they are.
           Shown to the GM in Player view too. They are ways into the panel,
@@ -300,12 +300,12 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
         <div className="flex items-center gap-1 px-2 pt-1.5 shrink-0" data-testid="ag-browser-tools">
           {smithOk && scope.kind === "campaign" && (
             <ToolButton onClick={() => setSmith(true)} icon={<Wand2 className="h-3.5 w-3.5" />} label="Smith"
-              title="Item smith — describe what you want and have it made" testId="ag-item-smith-open" />
+              title="Item smith: describe what you want and have it made" testId="ag-item-smith-open" />
           )}
           <ToolButton onClick={() => openGuide("start")} icon={<HelpCircle className="h-3.5 w-3.5" />} label="Guide"
             title="How Agnostic works" testId="ag-guide-open-start" />
           <ToolButton onClick={() => setParts(true)} icon={<Blocks className="h-3.5 w-3.5" />} label="Parts"
-            title="Components — the pieces sheets are built from" testId="ag-components" />
+            title="Components: the pieces sheets are built from" testId="ag-components" />
           <ToolButton onClick={() => setIo(true)} icon={<Download className="h-3.5 w-3.5" />} label="Import"
             title="Import / export templates" testId="ag-io" />
           <AgGuideHost primary={false} />
@@ -336,7 +336,7 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
           else dropFolder(e.dataTransfer.getData(DND_FOLDER), "");
         }}>
         <FolderRows node={tree} {...folderProps} />
-        {!list.length && <div className="text-sm text-stone-500 p-3 text-center" data-testid="ag-browser-empty">{search ? "Nothing matches." : mayCreate ? "Nothing here yet — press New." : "Nothing has been shared with you yet."}</div>}
+        {!list.length && <div className="text-sm text-stone-500 p-3 text-center" data-testid="ag-browser-empty">{search ? "Nothing matches." : mayCreate ? "Nothing here yet: press New." : "Nothing has been shared with you yet."}</div>}
         {!all.length && isGM && <div className="text-center"><GuideButton label="New to Agnostic? Open the step-by-step guide" /></div>}
         {isGM && !play && !!starterTypes.length && !all.some((n) => n.isTemplate && tabTypes.includes(n.type)) && <StarterTemplates types={starterTypes} />}
         {isGM && !play && !opts.types && tab === "characters" && <StarterKits />}
@@ -445,7 +445,7 @@ function FolderBlock({ node, ...p }: { node: FolderNode<AgNote> } & FolderProps)
           { icon: <FolderPlus className="h-4 w-4" />, label: "New folder in here", run: () => p.onNewInside(node.path), testId: "new-inside" },
           "sep",
           { icon: <Pencil className="h-4 w-4" />, label: "Rename…", run: () => p.onRename(node.path), testId: "rename" },
-          // Nothing inside is deleted — it all moves up one level.
+          // Nothing inside is deleted, it all moves up one level.
           { icon: <Trash2 className="h-4 w-4" />, label: "Remove folder", danger: true, run: () => p.onDelete(node.path), testId: "delete" },
         ]} />
       )}
@@ -556,19 +556,19 @@ function NoteMenu({ note, opts, at, onOpen, onClose }: { note: AgNote; opts: Bro
   return <MenuAt at={at} title={note.name || "Untitled"} items={items} keep={["share", "rename", "assign", "play"]} testId="ag-row-menu" onClose={onClose} />;
 }
 
-/** Who sees a sheet, who owns it — in one place, from the list. */
+/** Who sees a sheet, who owns it, in one place, from the list. */
 /**
  * Who plays this sheet, and who may change it.
  *
  * Two different things, and they used to be one. Playing a sheet is taking
  * its name and its face: its token is yours to move, and what you type shows
  * over its head. You do that with one sheet at a time, because you can only
- * be one person at the table — picking a second takes you off the first.
+ * be one person at the table, picking a second takes you off the first.
  *
  * Being able to change a sheet is not that. A GM runs three NPCs, a player
  * keeps a spare: edit access goes to as many as you like. Picking somebody to
  * play a sheet gives them edit access too, since you can hardly play what you
- * cannot touch — but taking them off it leaves that alone, in case it was
+ * cannot touch, but taking them off it leaves that alone, in case it was
  * meant.
  */
 function AssignDialog({ note: initial, onClose }: { note: AgNote; onClose: () => void }) {
@@ -597,7 +597,7 @@ function AssignDialog({ note: initial, onClose }: { note: AgNote; onClose: () =>
       <div className="space-y-3 text-stone-200">
         <button type="button" onClick={() => assign(viewer.userId, !mine)}
           className={`w-full h-10 rounded-md border text-sm ${mine ? "border-amber-500 bg-amber-500/15 text-amber-200" : "border-stone-700 hover:border-amber-600"}`}
-          data-testid="ag-assign-me">{mine ? "You're playing this — stop" : "Play this one"}</button>
+          data-testid="ag-assign-me">{mine ? "You're playing this: stop" : "Play this one"}</button>
 
         <div className="space-y-1.5">
           <div className="text-[11px] uppercase tracking-wide text-amber-400/90">Playing it</div>
@@ -607,7 +607,7 @@ function AssignDialog({ note: initial, onClose }: { note: AgNote; onClose: () =>
               const other = alreadyOn(m.userId);
               return (
                 <button key={m.userId} type="button" onClick={() => assign(m.userId, !on)}
-                  title={other ? `${m.name} is playing ${other} — this takes them off it` : undefined}
+                  title={other ? `${m.name} is playing ${other}, this takes them off it` : undefined}
                   className={`h-8 px-2.5 rounded-full border text-xs ${on ? "border-amber-500 bg-amber-500/15 text-amber-200" : "border-stone-700 text-stone-300"}`}
                   data-testid={`ag-assign-${m.name}`}>{m.name}{m.role === "gm" ? " (GM)" : ""}</button>
               );
@@ -651,7 +651,7 @@ export function ShareDialog({ note: initial, onClose }: { note: AgNote; onClose:
   const { state, request } = useAg();
   const { toast } = useToast();
   const note = state.notes.get(initial.id) ?? initial;
-  // Everyone at the table can be given a sheet — a GM plays characters too.
+  // Everyone at the table can be given a sheet, a GM plays characters too.
   const players = state.members;
   const update = (patch: any) => request({ op: "note.update", id: note.id, patch }).catch((e: any) => toast({ title: "Couldn't save", description: e.message, variant: "destructive" }));
   const everyone = note.acl.view === "everyone";
@@ -671,7 +671,7 @@ export function ShareDialog({ note: initial, onClose }: { note: AgNote; onClose:
           <AclEditor acl={note.bodyAcl} onChange={(bodyAcl: AgAcl) => update({ bodyAcl })} />
         </div>
         <div className="space-y-1.5">
-          <div className="text-[11px] text-stone-400">Assigned to — who plays this sheet: moves its token, changes its values, uses its buttons, carries its things</div>
+          <div className="text-[11px] text-stone-400">Assigned to: who plays this sheet: moves its token, changes its values, uses its buttons, carries its things</div>
           <div className="flex flex-wrap gap-1.5">
             {players.map((m) => {
               const on = note.ownerIds.includes(m.userId);
@@ -747,7 +747,7 @@ function CreateDialog({ template: startTemplate, types, startType, folder, onClo
             <div>
               <div className="text-[11px] text-stone-400 mb-1">Template (locked once chosen)</div>
               <NotePicker value={templateId} onChange={setTemplateId} notes={templates} title={`${agTypeLabel(type)} templates`} noneLabel="Blank sheet" placeholder="Blank sheet" testId="ag-create-template" />
-              {!templates.length && <div className="text-[10px] text-stone-500 mt-1">No {agTypeLabel(type)} templates yet — tick the box above to make one.</div>}
+              {!templates.length && <div className="text-[10px] text-stone-500 mt-1">No {agTypeLabel(type)} templates yet, tick the box above to make one.</div>}
             </div>
           )}
           {!template && players.length > 0 && (
@@ -774,7 +774,7 @@ const scopeOf = (x: Source): AgScope => (x.kind === "admin" ? agLibraryScope("ad
  * Bringing sheets in from somewhere else.
  *
  * Any GM, from the admin library of any Agnostic system or any campaign they
- * run themselves — one place at a time or all of them at once. The same
+ * run themselves, one place at a time or all of them at once. The same
  * chooser as everywhere else in the app: search, a chip per category, a row
  * per sheet. The thing it adds is doing a whole category in one press, because
  * "all the item templates" is usually what somebody means and picking forty
@@ -785,7 +785,7 @@ const scopeOf = (x: Source): AgScope => (x.kind === "admin" ? agLibraryScope("ad
  *
  * Every one is a copy and nothing more. No template link, no owners, no trace
  * of where it came from, and connections rebuilt only among the sheets that
- * came along — so nothing can end up pointing into another campaign.
+ * came along, so nothing can end up pointing into another campaign.
  */
 function ImportFromLibraryDialog({ onClose }: { onClose: () => void }) {
   const { scope, system } = useAg();
@@ -851,7 +851,7 @@ function ImportFromLibraryDialog({ onClose }: { onClose: () => void }) {
       toast({
         title: `Brought in ${what}`,
         description: extra > 0
-          ? `${copied} sheets in all — ${extra} that these hold came along too. Copies: nothing is linked back.`
+          ? `${copied} sheets in all, ${extra} that these hold came along too. Copies: nothing is linked back.`
           : "Copies: nothing is linked back to where they came from.",
       });
     } catch (e: any) {
@@ -928,7 +928,7 @@ function ImportFromLibraryDialog({ onClose }: { onClose: () => void }) {
 }
 
 
-/** Ready-made game systems built from Agnostic parts — fully editable once added. */
+/** Ready-made game systems built from Agnostic parts, fully editable once added. */
 function StarterKits() {
   const { state, request } = useAg();
   const { toast } = useToast();
@@ -952,7 +952,7 @@ function StarterKits() {
       <div className="text-[10px] uppercase tracking-wide text-amber-400/90">Starter kits</div>
       <button type="button" disabled={busy} onClick={add} className="w-full flex items-center gap-3 p-2 rounded-lg bg-stone-800 border border-stone-700 hover:border-amber-700 text-left disabled:opacity-60" data-testid="ag-kit-ca">
         <span className="h-9 w-9 rounded bg-stone-900 border border-stone-700 grid place-items-center text-amber-400 shrink-0">{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flame className="h-4 w-4" />}</span>
-        <span className="min-w-0"><span className="block text-sm text-stone-100">Cultivator's Adventure (C.A.)</span><span className="block text-[11px] text-stone-400">The C.A. sheet, inventory, items, wounds and traits — built in Agnostic so you can change any of it.</span></span>
+        <span className="min-w-0"><span className="block text-sm text-stone-100">Cultivator's Adventure (C.A.)</span><span className="block text-[11px] text-stone-400">The C.A. sheet, inventory, items, wounds and traits, built in Agnostic so you can change any of it.</span></span>
       </button>
     </div>
   );

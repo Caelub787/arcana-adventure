@@ -1,4 +1,4 @@
-// Catmull-Rom-to-Bezier smoothing for a closed loop of points — turns the
+// Catmull-Rom-to-Bezier smoothing for a closed loop of points, turns the
 // jagged polygon you get from clicking points around a landmass into the
 // soft, hand-inked coastline look Inkarnate-style maps use. Traces the
 // smoothed path onto a canvas context; the caller fills/strokes it.
@@ -21,7 +21,7 @@ export function traceSmoothClosedPath(ctx: CanvasRenderingContext2D, points: Poi
   ctx.closePath();
 }
 
-// Same idea for an open path (rivers/roads) — no wraparound, ends stay put.
+// Same idea for an open path (rivers/roads), no wraparound, ends stay put.
 export function traceSmoothOpenPath(ctx: CanvasRenderingContext2D, points: Point[]) {
   const n = points.length;
   if (n < 2) return;

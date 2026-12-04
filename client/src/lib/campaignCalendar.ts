@@ -3,8 +3,8 @@
  *
  * One hook everything calendar-shaped reads from: the tracker along the top,
  * the editor, and the birthday picker on a character sheet. They all need the
- * same three things — which calendars exist, which one the table is keeping
- * time on, and what the date is — and they all need them to change the moment
+ * same three things, which calendars exist, which one the table is keeping
+ * time on, and what the date is, and they all need them to change the moment
  * the GM changes them, on everybody's screen, without anyone refreshing.
  *
  * The date lives on the calendar row rather than on the campaign, so each
@@ -77,7 +77,7 @@ export function useCampaignCalendars(campaignId: string | undefined) {
    * "it updated" and "it updated a moment later" when a GM is stepping
    * through combat six seconds at a time.
    *
-   * Then both queries are invalidated — not just the one that obviously
+   * Then both queries are invalidated, not just the one that obviously
    * changed. Which key holds a given fact has moved twice while this was
    * being built (the date used to live on the calendar row and now lives on
    * the campaign), and each time, one message type was left invalidating the
@@ -208,7 +208,7 @@ export function useCampaignCalendars(campaignId: string | undefined) {
    * Move the clock to an exact moment, minutes and all.
    *
    * saveDate goes through a GameDate, which only carries an hour, so it
-   * rounds the minutes off — fine when the GM is deliberately setting an
+   * rounds the minutes off, fine when the GM is deliberately setting an
    * hour, wrong for "let four hours pass" and very wrong for the six
    * seconds a combat turn adds.
    */
@@ -278,8 +278,7 @@ export function useCalendarEvents(campaignId: string | undefined) {
     const off = gameWs.onMessage((msg: any) => {
       // Not just "events changed": deleting a calendar takes its holidays
       // and orphans the events written on it, and switching calendars
-      // changes which ones are even showable. Same reasoning as above —
-      // one small request on a button press, and it cannot be wrong.
+      // changes which ones are even showable. Same reasoning as above, // one small request on a button press, and it cannot be wrong.
       if (msg?.type === "calendar_events_changed" || CALENDAR_EVENTS.has(msg?.type)) {
         qc.invalidateQueries({ queryKey: eventsKey(campaignId) });
       }

@@ -1,8 +1,8 @@
 /**
  * Sorting the values an effect can land on.
  *
- * The old chooser was one alphabetical heap — well over a hundred numbers on
- * a C.A. character — so finding "Might Saving Throw" meant scrolling past
+ * The old chooser was one alphabetical heap, well over a hundred numbers on
+ * a C.A. character, so finding "Might Saving Throw" meant scrolling past
  * forty skills. These pin down the sorting that replaced it, and the one
  * property that makes it worth having: it reads the sheet rather than a list
  * of C.A. key names, so another system's sheet sorts as well as this one.

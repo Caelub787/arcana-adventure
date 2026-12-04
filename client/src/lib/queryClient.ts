@@ -2,7 +2,7 @@ import { QueryClient, QueryFunction } from "@tanstack/react-query";
 
 // Spectator mode is a read-only player view (e.g., for casting to a TV or
 // streaming on Discord). The mode is encoded in the URL (?spectator=1) so
-// every request can derive it deterministically — no global mutable state,
+// every request can derive it deterministically, no global mutable state,
 // no race with React effects. When active, requests carry an
 // X-Spectator-Mode header so the server scopes the response to player-only
 // data even if the authenticated user is actually the GM.

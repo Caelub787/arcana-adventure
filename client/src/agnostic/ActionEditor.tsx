@@ -1,4 +1,4 @@
-// Actions (button functions) — built from steps, no code:
+// Actions (button functions), built from steps, no code:
 //   Roll        1d20 + dex            → its result is available as $name
 //   Change      @target.hp  subtract  $dmg
 //   Message     "{name} hits for {$dmg}!"
@@ -72,7 +72,7 @@ export function ActionEditorDialog({ noteId, actionId, onClose, onSaved }: { not
   };
 
   return (
-    <AgPanel title={actionId ? `Edit action — ${existing?.name ?? ""}` : "New action"} onClose={onClose} width={520} height={640} testId="ag-action-editor"
+    <AgPanel title={actionId ? `Edit action: ${existing?.name ?? ""}` : "New action"} onClose={onClose} width={520} height={640} testId="ag-action-editor"
       footer={<>
         {actionId && <button type="button" onClick={remove} className="h-9 px-3 rounded text-sm text-red-300 hover:bg-red-950 mr-auto">Delete</button>}
         <button type="button" onClick={onClose} className="h-9 px-3 rounded text-sm text-stone-300 hover:bg-stone-800">Cancel</button>
@@ -115,7 +115,7 @@ export function ActionEditorDialog({ noteId, actionId, onClose, onSaved }: { not
                 {s.type === "initiative" && (
                   <>
                     <FormulaInput noteId={noteId} value={s.expr} allowDice locals={rollNames(i)} onChange={(expr) => setStep(i, { ...s, expr })} testId={`ag-step-${i}-init`} />
-                    <div className="text-[10px] text-stone-500">Rolls this (e.g. <span className="font-mono">1d20 + finesse</span>) and puts the sheet — or the character it belongs to — into the campaign's initiative order with the result. Rolling again updates its place.</div>
+                    <div className="text-[10px] text-stone-500">Rolls this (e.g. <span className="font-mono">1d20 + finesse</span>) and puts the sheet, or the character it belongs to, into the campaign's initiative order with the result. Rolling again updates its place.</div>
                   </>
                 )}
                 {s.type === "stop" && <div className="text-[11px] text-stone-400">The button ends here. Use <b>Only if</b> below, e.g. stop when <span className="font-mono">@holder.energy &lt; energy_cost</span>, after a message saying why.</div>}
@@ -156,7 +156,7 @@ export function ActionEditorDialog({ noteId, actionId, onClose, onSaved }: { not
                 {s.type === "message" && (
                   <>
                     <textarea value={s.text} onChange={(e) => setStep(i, { ...s, text: e.target.value })} placeholder="e.g. {name} deals {$dmg} damage!" className="w-full min-h-[48px] bg-stone-900 border border-stone-700 rounded px-1.5 py-1 text-sm" />
-                    <div className="text-[10px] text-stone-500">Anything in {"{ }"} is worked out — values, {rollNames(i).map((n) => `$${n}`).join(", ") || "roll results"}.</div>
+                    <div className="text-[10px] text-stone-500">Anything in {"{ }"} is worked out, values, {rollNames(i).map((n) => `$${n}`).join(", ") || "roll results"}.</div>
                   </>
                 )}
                 <WhenInput noteId={noteId} value={s.when ?? ""} onChange={(when) => setStep(i, { ...s, when: when || undefined } as AgActionStep)} />
@@ -179,7 +179,7 @@ export function ActionEditorDialog({ noteId, actionId, onClose, onSaved }: { not
 
 const STEP_NAMES: Record<AgActionStep["type"], string> = { roll: "Roll", modify: "Change a value", message: "Message", choose: "Choose a sheet", remove: "Remove a sheet", stop: "Stop here", initiative: "Join initiative" };
 
-/** "Only if" — every step can be skipped by a condition. */
+/** "Only if", every step can be skipped by a condition. */
 function WhenInput({ noteId, value, onChange }: { noteId: string; value: string; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(!!value);
   if (!open) return <button type="button" onClick={() => setOpen(true)} className="text-[11px] text-stone-500 hover:text-amber-300">+ Only if…</button>;

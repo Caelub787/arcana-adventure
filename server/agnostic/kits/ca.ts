@@ -141,11 +141,11 @@ export const ITEM_RANK_COLORS: Record<string, string> = {
   Unranked: "#78716c", Mortal: "#c2783e", Awakened: "#cbd5e1", Tempered: "#facc15", Refined: "#34d399", Enlightened: "#38bdf8",
   Exalted: "#a78bfa", Ascendant: "#f472b6", Transcendent: "#f87171", Paragon: "#fde68a",
 };
-export const DURABILITY_HELP = "How sound the item is, 0–100%. It sells for that share of its value (100% = full value, 50% = half) — and for nothing below 30%. Lower it as the item takes wear or damage.";
+export const DURABILITY_HELP = "How sound the item is, 0 to 100%. It sells for that share of its value (100% = full value, 50% = half), and for nothing below 30%. Lower it as the item takes wear or damage.";
 export const SELL_HELP = "Its value at its durability: 100% durability sells for its full value, 50% for half; under 30% it's worth nothing.";
 /** What the room help said before runes were called permanent, to put right on sheets that carry it. */
-export const LEGACY_RUNE_SPACE_HELP = "Runes are marks cut into the item, so what limits them is room, not rank: any item takes runes until there is nowhere left to put one. Two runes can't be cut across one another, and a rune can be no finer than the tool cutting it. Place each one on the item's picture — a big rune leaves less room for the next.";
-export const RUNE_SPACE_HELP = "Runes are marks cut into the item, so what limits them is room, not rank: any item takes runes until there is nowhere left to put one. Two runes can't be cut across one another, and a rune can be no finer than the tool cutting it. Place each one on the item's picture — a big rune leaves less room for the next.\n\nEvery rune cut here stays here, good or bad: a spoiled one does nothing but still takes its room. Only the GM takes one off again.";
+export const LEGACY_RUNE_SPACE_HELP = "Runes are marks cut into the item, so what limits them is room, not rank: any item takes runes until there is nowhere left to put one. Two runes can't be cut across one another, and a rune can be no finer than the tool cutting it. Place each one on the item's picture: a big rune leaves less room for the next.";
+export const RUNE_SPACE_HELP = "Runes are marks cut into the item, so what limits them is room, not rank: any item takes runes until there is nowhere left to put one. Two runes can't be cut across one another, and a rune can be no finer than the tool cutting it. Place each one on the item's picture: a big rune leaves less room for the next.\n\nEvery rune cut here stays here, good or bad: a spoiled one does nothing but still takes its room. Only the GM takes one off again.";
 /** What the sockets help used to say, to find and replace on sheets that still carry it. */
 export const RUNE_SOCKETS_HELP = "Rune sockets come with the item's rank: none Unranked, one at Mortal, one more each rank up (Paragon 9). A rune takes one; when they're full, no more can be inscribed.";
 /** An item rank from anything (an old rank or a character rank): one of ITEM_RANKS, Unranked if it isn't one. */
@@ -165,7 +165,7 @@ export const BOOK_HELP = "Turn with the arrows; two pages open side by side when
 export const RUNEABLE_KINDS = ["Weapon", "Ranged Weapon", "Armor", "Container", "Miscellaneous"];
 /** What a ranged weapon fires: it uses up one of the matching ammunition each Attack. */
 export const AMMO_TYPES = ["Arrow", "Bolt", "Dart", "Pistol Round", "Rifle Round"];
-export const RANGED_HELP = "A bow, crossbow, blowgun or gun. Each **Attack** uses up one piece of **equipped** ammunition of its **Ammo** category (Arrow, Bolt, Dart, Pistol Round, Rifle Round) from its owner's inventory — the stack goes when the last one is used. With none of that category equipped, it can't attack.";
+export const RANGED_HELP = "A bow, crossbow, blowgun or gun. Each **Attack** uses up one piece of **equipped** ammunition of its **Ammo** category (Arrow, Bolt, Dart, Pistol Round, Rifle Round) from its owner's inventory: the stack goes when the last one is used. With none of that category equipped, it can't attack.";
 export const AMMO_HELP = "Ammunition for ranged weapons. **Equip** it to have it ready: a weapon of the same **category** uses one up each Attack (unequipped ammunition isn't used). Keep them in a stack (Qty); the last one used is gone from the inventory.";
 /** Ammo categories before Pistol and Rifle Rounds, to bring old values across. */
 export const LEGACY_AMMO: Record<string, string> = { Bullet: "Pistol Round", Stone: "Arrow" };
@@ -201,7 +201,7 @@ export const ATTR_MIN = Math.min(...ATTR_ARRAY), ATTR_MAX = Math.max(...ATTR_ARR
 /** A number the way it's written on a sheet: +3, 0, −2. */
 export const signed = (v: number) => (v > 0 ? `+${v}` : v < 0 ? `−${Math.abs(v)}` : "0");
 export const SKILL_PICKS = { plus: { value: 2, count: 5 }, best: { value: 4, count: 1 }, worst: { value: -2, count: 2 } };
-export const ATTR_ARRAY_NOTE = `Six attributes, one of each: ${ATTR_ARRAY_TEXT}, in any order. They never rise with rank — only items and wounds move them afterwards.`;
+export const ATTR_ARRAY_NOTE = `Six attributes, one of each: ${ATTR_ARRAY_TEXT}, in any order. They never rise with rank, only items and wounds move them afterwards.`;
 export const SKILL_PICK_NOTE = `Pick ${SKILL_PICKS.plus.count} skills at +${SKILL_PICKS.plus.value}, ${SKILL_PICKS.best.count} at +${SKILL_PICKS.best.value} and ${SKILL_PICKS.worst.count} at ${signed(SKILL_PICKS.worst.value)}. Everything else stays at 0, and nothing rises with rank.`;
 /** The rule in one line, under the heading, so nobody has to open a tooltip. */
 export const ATTR_RULE_LINE = `One each of ${ATTR_ARRAY_TEXT}.`;
@@ -289,7 +289,7 @@ export const SAVE_ARRAY_TEXT = SAVE_ARRAY.join(", ");
 export const SAVE_WANTED: Array<{ value: number; count: number }> =
   Array.from(new Set(SAVE_ARRAY)).map((value) => ({ value, count: SAVE_ARRAY.filter((v) => v === value).length }));
 export const saveKey = (attr: string) => `${attr}_save`;
-export const SAVE_ARRAY_NOTE = `Six saving throws, given out from this array in any order: ${SAVE_ARRAY_TEXT}. Like the attributes they never rise with rank — items, armor, traits and wounds are what move them.`;
+export const SAVE_ARRAY_NOTE = `Six saving throws, given out from this array in any order: ${SAVE_ARRAY_TEXT}. Like the attributes they never rise with rank, items, armor, traits and wounds are what move them.`;
 export const SAVE_RULE_LINE = `One each of ${SAVE_ARRAY_TEXT}.`;
 export const SAVE_NOTE = "A saving throw is a number of its own, given out from the saves array.";
 
@@ -361,7 +361,7 @@ export const CREATION_HELP = [
   "Double-click a number to change it. The gold line above each section says whatever is still wrong with it, and empties itself when nothing is.",
 ].join("\n");
 
-export const SKILL_BONUS_NOTE = "A skill's bonus is its attribute plus its pick. Wounds and equipped items move it from there — that's the green / red number beside it.";
+export const SKILL_BONUS_NOTE = "A skill's bonus is its attribute plus its pick. Wounds and equipped items move it from there, that's the green / red number beside it.";
 
 export const ATTR_BUDGET_FORMULA = `4 + floor(rank_index / ${PILLARS}) + bonus_attr_points`;
 export const SKILL_BUDGET_FORMULA = `8 + skill_reclaimed + 5 * floor(rank_index / ${PILLARS}) + floor((rank_index % ${PILLARS} + 1) / 2) + bonus_skill_points`;
@@ -375,14 +375,14 @@ export const LEGACY_SKILL_ROLL_NOTE = "Roll = the attribute's die + the skill. W
 export const SKILL_ROLL_NOTE = `Every roll is 1d20 + the skill's bonus. ${SKILL_BONUS_NOTE}`;
 export const TEMP_HP_COLOR = "#22c55e";
 export const TEMP_ENERGY_COLOR = "#ec4899";
-export const TEMP_ENERGY_LINE = p(muted("Temp Energy "), val("temp_energy", { display: "input" }), muted("  — spent before Energy; shows in pink on the bar."));
+export const TEMP_ENERGY_LINE = p(muted("Temp Energy "), val("temp_energy", { display: "input" }), muted(": spent before Energy; shows in pink on the bar."));
 export const USABLE_FORMULA = RANK_FORMULAS.usable_energy;
-export const USABLE_NOTE = " — the floor of your Pillar; it goes up when you break through to the next Pillar, not with every point of the pool";
+export const USABLE_NOTE = ": the floor of your Pillar; it goes up when you break through to the next Pillar, not with every point of the pool";
 
 /** The rank ladder as a tooltip: every rung and what it's worth (shown behind the ? by Rank). */
 export function rankTooltip(): string {
   const n = (x: number) => x.toLocaleString("en-US");
-  const out = ["Your rank is read from your **Energy Pool** — it isn't set by hand. Each rank has nine **Pillars**. **Usable Energy** is what you spend: the floor of the Pillar you're on, so it only goes up when you break through to the next Pillar. Each rank up adds 1 Focus, and within a rank Focus rises on Pillars 3, 5, 7 and 9. Attributes and skills don't move with rank at all.", ""];
+  const out = ["Your rank is read from your **Energy Pool**, it isn't set by hand. Each rank has nine **Pillars**. **Usable Energy** is what you spend: the floor of the Pillar you're on, so it only goes up when you break through to the next Pillar. Each rank up adds 1 Focus, and within a rank Focus rises on Pillars 3, 5, 7 and 9. Attributes and skills don't move with rank at all.", ""];
   RANKS.forEach((r, ri) => {
     out.push(`## ${r.name} · Health ${n(r.hp)} · Lifespan ${n(RANK_LIFESPAN[ri])} yrs · Absorbs ${n(RANK_ABSORB[ri])}`);
     out.push("Pillar | Energy Pool | Usable | Max Focus");
@@ -504,7 +504,7 @@ function framed(sheet: Sheet, id: string, iconName: string, title: string, right
 }
 
 // --------------------------------------------------------------------------- the character
-export const BEAST_TEMPLATE_DESCRIPTION = "A kind of creature rather than one creature — a wolf, a bandit, a swarm. The same sheet a character has. Drop it on the map as many times as you like: each one put out there gets a copy of this sheet, so they can be hurt, healed and killed one at a time without touching this one or each other. A copy goes when its token does.";
+export const BEAST_TEMPLATE_DESCRIPTION = "A kind of creature rather than one creature, a wolf, a bandit, a swarm. The same sheet a character has. Drop it on the map as many times as you like: each one put out there gets a copy of this sheet, so they can be hurt, healed and killed one at a time without touching this one or each other. A copy goes when its token does.";
 
 /** The character sheet, and the beast sheet, which is the same thing by another name. */
 function characterTemplate(beast = false): AgSnapshot {
@@ -617,7 +617,7 @@ function characterTemplate(beast = false): AgSnapshot {
       { ref: "qty", display: "input", label: "Qty" }, { ref: "weight", display: "value", label: "Wt", suffix: "lbs" },
       { ref: "durability", display: "bar", label: "Dur", maxRef: "durability_max", color: "#22c55e" }, { ref: "value", display: "value", label: "Value" }, { ref: "sell_value", display: "value", label: "Sells" },
       { ref: "equipped", display: "toggle", label: "Equip" }, { ref: "", display: "rolls" },
-    ], { layout: "cards", search: true, sortBy: "name", filterBy: "item_type", accentBy: "rank_tag", add: { types: ["item"], reverse: "owner", existing: true, ...ADD_ONLY }, remove: "disconnect", emptyText: "No items yet — press Add, or drag one here from the sidebar." }),
+    ], { layout: "cards", search: true, sortBy: "name", filterBy: "item_type", accentBy: "rank_tag", add: { types: ["item"], reverse: "owner", existing: true, ...ADD_ONLY }, remove: "disconnect", emptyText: "No items yet: press Add, or drag one here from the sidebar." }),
   ];
 
   const page: DocNode[] = [
@@ -638,9 +638,9 @@ export const CRAFT_SKILL_HELP = {
   rune_making: "Your Rune Making bonus, 1 to 4. A Quick Craft rolls d20 + this. Its roll on the Skills tab adds Finesse on top.",
   orb_hunting: "Your Orb Hunting bonus, 1 to 4: finding, drawing in and keeping hold of loose Anemos orbs.",
 };
-export const LEGACY_CRAFTING_HELP = "Three crafts, each a tool you play: **Blacksmithing** (forge weapon parts at the anvil, then assemble them), **Alchemy** (brew a recipe step by step, or experiment) and **Rune Making** (trace a rune's sigil, or draw one freehand, onto an item with a free rune socket). Everything they use and make is ordinary items in your inventory. The GM (and anyone it's shared with) can watch you craft, live.\n\n## Quick Craft · d20 + the craft's skill\nRoll | Result\nNatural 1 | Failed (no effect)\n2–11 | Weak\n12–19 | Standard\n20–24 | Fine\n25+ | Masterwork\n\nA natural 20 is at least Fine. A failed craft still makes the item — it just does nothing.";
-export const LEGACY_CRAFTING_HELP_2 = "Three crafts, each a tool you play: **Blacksmithing** (forge weapon parts at the anvil, then assemble them)', **Alchemy** (brew a recipe step by step, or experiment) and **Rune Making** (trace a rune's sigil, or draw one freehand, onto any item with room left for it). Everything they use and make is ordinary items in your inventory. The GM (and anyone it's shared with) can watch you craft, live.\n\n## Quick Craft · d20 + the craft's skill\nRoll | Result\nNatural 1 | Failed (no effect)\n2–11 | Weak\n12–19 | Standard\n20–24 | Fine\n25+ | Masterwork\n\nA natural 20 is at least Fine. A failed craft still makes the item — it just does nothing.";
-export const CRAFTING_HELP = "Three crafts, each a tool you play: **Blacksmithing** (draw your own mold at the forge and work the metal down to it — the shape you draw is the weapon), **Alchemy** (brew a recipe step by step, or experiment) and **Rune Making** (trace a rune's sigil, or draw one freehand, onto any item with room left for it). Everything they use and make is ordinary items in your inventory. The GM (and anyone it's shared with) can watch you craft, live.\n\n## Quick Craft · d20 + the craft's skill\nRoll | Result\nNatural 1 | Failed (no effect)\n2–11 | Weak\n12–19 | Standard\n20–24 | Fine\n25+ | Masterwork\n\nA natural 20 is at least Fine. A failed craft still makes the item — it just does nothing.";
+export const LEGACY_CRAFTING_HELP = "Three crafts, each a tool you play: **Blacksmithing** (forge weapon parts at the anvil, then assemble them), **Alchemy** (brew a recipe step by step, or experiment) and **Rune Making** (trace a rune's sigil, or draw one freehand, onto an item with a free rune socket). Everything they use and make is ordinary items in your inventory. The GM (and anyone it's shared with) can watch you craft, live.\n\n## Quick Craft · d20 + the craft's skill\nRoll | Result\nNatural 1 | Failed (no effect)\n2 to 11 | Weak\n12 to 19 | Standard\n20 to 24 | Fine\n25+ | Masterwork\n\nA natural 20 is at least Fine. A failed craft still makes the item, it just does nothing.";
+export const LEGACY_CRAFTING_HELP_2 = "Three crafts, each a tool you play: **Blacksmithing** (forge weapon parts at the anvil, then assemble them)', **Alchemy** (brew a recipe step by step, or experiment) and **Rune Making** (trace a rune's sigil, or draw one freehand, onto any item with room left for it). Everything they use and make is ordinary items in your inventory. The GM (and anyone it's shared with) can watch you craft, live.\n\n## Quick Craft · d20 + the craft's skill\nRoll | Result\nNatural 1 | Failed (no effect)\n2 to 11 | Weak\n12 to 19 | Standard\n20 to 24 | Fine\n25+ | Masterwork\n\nA natural 20 is at least Fine. A failed craft still makes the item, it just does nothing.";
+export const CRAFTING_HELP = "Three crafts, each a tool you play: **Blacksmithing** (draw your own mold at the forge and work the metal down to it, the shape you draw is the weapon), **Alchemy** (brew a recipe step by step, or experiment) and **Rune Making** (trace a rune's sigil, or draw one freehand, onto any item with room left for it). Everything they use and make is ordinary items in your inventory. The GM (and anyone it's shared with) can watch you craft, live.\n\n## Quick Craft · d20 + the craft's skill\nRoll | Result\nNatural 1 | Failed (no effect)\n2 to 11 | Weak\n12 to 19 | Standard\n20 to 24 | Fine\n25+ | Masterwork\n\nA natural 20 is at least Fine. A failed craft still makes the item, it just does nothing.";
 /** What a skill's own number carries: what it is, and what it's for. */
 export const skillOptions = (k: { key: string; parent: string; desc: string }): AgFieldOptions =>
   ({ skillOf: k.parent, about: k.desc });
@@ -675,24 +675,24 @@ export function scrollNodes(): DocNode[] {
 export function runeSlotNodes(): DocNode[] {
   return [
     h(3, icon("Gem", "#c084fc", 16), " Runes ", tip(RUNE_SPACE_HELP)),
-    links("runes", [{ ref: "boosts", display: "value", label: "" }, { ref: "rune_tier", display: "badge" }], { layout: "cards", add: { types: ["item"], reverse: "socket", existing: true }, remove: "disconnect", removeGm: true, emptyText: "No runes yet — a rune maker inscribes them." }),
+    links("runes", [{ ref: "boosts", display: "value", label: "" }, { ref: "rune_tier", display: "badge" }], { layout: "cards", add: { types: ["item"], reverse: "socket", existing: true }, remove: "disconnect", removeGm: true, emptyText: "No runes yet: a rune maker inscribes them." }),
   ];
 }
 
 // ---- The Overview's parts (also used to bring existing characters up to date)
 export const LEGACY_RANK_HELP_2 = "Read off the Energy Pool: nine ranks, Mortal to Paragon, of nine Pillars each. Health and Lifespan come with the rank. Each rank up adds 1 Focus, 1 skill point and 1 attribute point; within a rank, Focus rises on Pillars 3, 5, 7 and 9 and skill points on Pillars 2, 4, 6 and 8. The ? beside your rank shows the whole ladder.";
-export const RANK_HELP = "Read off the Energy Pool: nine ranks, Mortal to Paragon, of nine Pillars each. Health and Lifespan come with the rank, and each rank up adds 1 Focus (and more on Pillars 3, 5, 7 and 9). Attributes and skills stay as they were made — only items and wounds move them. The ? beside your rank shows the whole ladder.";
+export const RANK_HELP = "Read off the Energy Pool: nine ranks, Mortal to Paragon, of nine Pillars each. Health and Lifespan come with the rank, and each rank up adds 1 Focus (and more on Pillars 3, 5, 7 and 9). Attributes and skills stay as they were made, only items and wounds move them. The ? beside your rank shows the whole ladder.";
 /** The texts before Pillars, to find and replace on existing sheets. */
 export const LEGACY_RANK_HELP = "Read off the Energy Pool. Bronze 1 starts at 0; each star and rank above raises Health and Focus. The ? beside your rank shows the whole ladder.";
 export const DC_HELP = "Your defence: an attack has to beat it. It is your Might Saving Throw, unless a trait hands it to another one. Equipped armor and other effects move that saving throw as usual. Beating it by 5 or more wounds you (see Wounds).";
 export const INITIATIVE_HELP = "Rolls **1d20 + Finesse** and puts you in the turn order.";
-export const LEGACY_HEALTH_HELP = "20 base, +5 per star, +10 per rank — a rank up adds its extra HP to your current HP. **Temp HP** is taken before HP and shows in green on the bar (the +number). Click the bar to heal or hurt, or to set Temp HP.";
-export const HEALTH_HELP = "Set by your rank: Mortal 50, Awakened 100, Tempered 150, Refined 200, Enlightened 250, Exalted 300, Ascendant 500, Transcendent 700, Paragon 1,000 — a rank up adds its extra HP to your current HP. **Temp HP** is taken before HP and shows in green on the bar (the +number). Click the bar to heal or hurt, or to set Temp HP.";
-export const POOL_HELP = "All the energy you've cultivated. It sets your Rank; it doesn't run down when you use abilities — that's Energy, below.";
+export const LEGACY_HEALTH_HELP = "20 base, +5 per star, +10 per rank, a rank up adds its extra HP to your current HP. **Temp HP** is taken before HP and shows in green on the bar (the +number). Click the bar to heal or hurt, or to set Temp HP.";
+export const HEALTH_HELP = "Set by your rank: Mortal 50, Awakened 100, Tempered 150, Refined 200, Enlightened 250, Exalted 300, Ascendant 500, Transcendent 700, Paragon 1,000, a rank up adds its extra HP to your current HP. **Temp HP** is taken before HP and shows in green on the bar (the +number). Click the bar to heal or hurt, or to set Temp HP.";
+export const POOL_HELP = "All the energy you've cultivated. It sets your Rank; it doesn't run down when you use abilities, that's Energy, below.";
 export const LEGACY_ENERGY_HELP = "What you have to spend on abilities, up to your **Usable Energy** (after the /). Usable Energy is set by your star: it goes up when you break through, not with every point of the pool. **Temp Energy** is spent first and shows in pink on the bar (the +number). Click the bar to spend or restore, or to set Temp Energy.";
 export const ENERGY_HELP = "What you have to spend on abilities, up to your **Usable Energy** (after the /). Usable Energy is the floor of the Pillar you're on (257 in an Awakened pool → 200): it goes up when you break through to the next Pillar, not with every point of the pool. **Temp Energy** is spent first and shows in pink on the bar (the +number). Click the bar to spend or restore, or to set Temp Energy.";
-export const WOUNDS_HELP = "Minor = 5+ over the DC · Moderate = 10+ · Severe = 15+. A wound's effects change skills and speed while it lasts — open it to Treat it.";
-export const TRAITS_HELP = "Hover a trait (tap it on a phone) to see what it does and use its rolls. Click it (double-tap or hold on a phone) to open it. **Show all** lays every trait out in full — just for you, and it stays that way until you press it again.";
+export const WOUNDS_HELP = "Minor = 5+ over the DC · Moderate = 10+ · Severe = 15+. A wound's effects change skills and speed while it lasts, open it to Treat it.";
+export const TRAITS_HELP = "Hover a trait (tap it on a phone) to see what it does and use its rolls. Click it (double-tap or hold on a phone) to open it. **Show all** lays every trait out in full, just for you, and it stays that way until you press it again.";
 /** The vitals' boxes: each stat in its own frame, boxes in a row the same height. */
 export const VITALS_LOOK = { bg: "#1c1917", outline: "#d4a24c55", radius: 10, padding: 10, gap: 10, boxed: true };
 /**
@@ -839,7 +839,7 @@ export const ABILITY_LIST_COLUMNS = [
 ];
 export const ABILITY_LIST_CONFIG = {
   layout: "cards", search: true, sortBy: "name", accentBy: "tag_color",
-  add: { types: ["ability"], reverse: "holder", existing: true, ...ADD_ONLY }, remove: "disconnect", emptyText: "No abilities yet — the GM adds them with Add, or drags one here from the sidebar.",
+  add: { types: ["ability"], reverse: "holder", existing: true, ...ADD_ONLY }, remove: "disconnect", emptyText: "No abilities yet: the GM adds them with Add, or drags one here from the sidebar.",
 };
 export const ASPECT_COLUMNS = [
   { ref: "category", display: "badge" }, { ref: "range", display: "value", label: "Range" }, { ref: "duration", display: "value", label: "Duration" },
@@ -849,18 +849,18 @@ export const ASPECT_COLUMNS = [
 export const ASPECT_LIST_COLUMNS = [{ ref: "ability", display: "connection" }, ...ASPECT_COLUMNS];
 export const ASPECT_LIST_CONFIG = {
   layout: "cards", search: true, sortBy: "name", filterBy: "ability", accentBy: "ability",
-  add: { types: ["aspect"], reverse: "ability", existing: true, ...COPY }, remove: "none", emptyText: "No aspects yet — open an ability to make one.",
+  add: { types: ["aspect"], reverse: "ability", existing: true, ...COPY }, remove: "none", emptyText: "No aspects yet: open an ability to make one.",
 };
 /** Abilities inside an ability (a trapped creature's powers inside "Soul Prison"): their aspects are its holder's too. */
 export const SUB_ABILITY_CONFIG = {
   layout: "cards", search: true, sortBy: "name", accentBy: "tag_color",
-  add: { types: ["ability"], reverse: "holder", existing: true, ...ADD_ONLY }, remove: "disconnect", emptyText: "None — press Add, or drag an ability here (from the sidebar, or off another sheet).",
+  add: { types: ["ability"], reverse: "holder", existing: true, ...ADD_ONLY }, remove: "disconnect", emptyText: "None: press Add, or drag an ability here (from the sidebar, or off another sheet).",
 };
 export const SUB_ABILITY_HELP = "Abilities inside this one: their aspects are the character's too, rolled and paid by them. Unlink one (the remove button) and all its aspects go with it; it stays in “Player Owned Copies” to put back later.";
 /** An ability's own list of its aspects. */
 export const ABILITY_ASPECTS_CONFIG = {
   layout: "cards", search: true, sortBy: "name", filterBy: "category", accentBy: "category",
-  add: { types: ["aspect"], reverse: "ability", existing: true, ...COPY }, remove: "disconnect", emptyText: "No aspects yet — press Add to make one.",
+  add: { types: ["aspect"], reverse: "ability", existing: true, ...COPY }, remove: "disconnect", emptyText: "No aspects yet: press Add to make one.",
 };
 /** Who rolls and pays for an aspect: its ability's holder — and if that's another ability, its holder, up to the character. */
 export const ASPECT_VIA = "ability.holder*";
@@ -918,10 +918,10 @@ export function subAbilityNodes(): DocNode[] {
 
 /** The ability an aspect belongs to, as a card at the top of its page. */
 export function aspectAbilityNode(): DocNode {
-  return links("ability", [{ ref: "description", display: "text" }], { layout: "cards", accentBy: "tag_color", emptyText: "Not part of an ability yet — make it from an ability's Aspects, or connect it to one." });
+  return links("ability", [{ ref: "description", display: "text" }], { layout: "cards", accentBy: "tag_color", emptyText: "Not part of an ability yet, make it from an ability's Aspects, or connect it to one." });
 }
 export const ASPECT_ROLLS_HELP = "Each roll has its own dice, bonus and Energy / Focus cost, rolled and paid by whoever has this aspect's ability. Hold a roll for advantage, disadvantage or a modifier. Double-click any value to change it.";
-export const ASPECT_TEMPLATE_DESCRIPTION = "An aspect: one use of an ability — a Use roll (1d20, costs Energy) to start, and as many more rolls as it needs, each with its own dice and Energy / Focus cost. For one that deals damage, start from CA Attack Aspect.";
+export const ASPECT_TEMPLATE_DESCRIPTION = "An aspect: one use of an ability, a Use roll (1d20, costs Energy) to start, and as many more rolls as it needs, each with its own dice and Energy / Focus cost. For one that deals damage, start from CA Attack Aspect.";
 
 /** An aspect's page: its ability, category, description, range / duration, its rolls, effects, GM notes. */
 export function aspectPage(gmRegionId: string | null): DocNode[] {
@@ -948,7 +948,7 @@ function abilityTemplate(): AgSnapshot {
 }
 
 /** The two kinds of ability aspect: a normal one (a Use roll) and an attack (Attack and Damage). */
-export const ATTACK_ASPECT_DESCRIPTION = "An attack aspect: one use of an ability that deals damage — an Attack roll (1d20, costs Energy) to see if it hits, and a Damage roll the user can spend Energy on to roll more dice (Damage Die).";
+export const ATTACK_ASPECT_DESCRIPTION = "An attack aspect: one use of an ability that deals damage, an Attack roll (1d20, costs Energy) to see if it hits, and a Damage roll the user can spend Energy on to roll more dice (Damage Die).";
 function aspectTemplate(): AgSnapshot {
   const s = new Sheet();
   s.choice("category", "Category", ABILITY_CATEGORIES, "Utility", ABILITY_COLORS)
@@ -979,7 +979,7 @@ export const LEGACY_ABILITY_LIST_COLUMNS = [
 ];
 const LEGACY_ABILITY_LIST_CONFIG = {
   layout: "cards", search: true, sortBy: "name", filterBy: "category", accentBy: "category",
-  add: { types: ["ability"], reverse: "holder", existing: true }, remove: "delete", emptyText: "No abilities yet — the GM adds them with Add.",
+  add: { types: ["ability"], reverse: "holder", existing: true }, remove: "delete", emptyText: "No abilities yet: the GM adds them with Add.",
 };
 
 /** The character's Ability tab: cultivation, then every ability as a card with its roll, cost and Use button. */
@@ -1009,7 +1009,7 @@ export function legacyAbilityPage(gmRegionId: string | null): DocNode[] {
   ];
 }
 
-export const WOUND_EFFECTS_HELP = "What this wound does to its bearer while it is open — each one really changes that value (the red number beside it on the character). Healing the wound stops them all at once; they come back if it is opened again.";
+export const WOUND_EFFECTS_HELP = "What this wound does to its bearer while it is open, each one really changes that value (the red number beside it on the character). Healing the wound stops them all at once; they come back if it is opened again.";
 /**
  * A healed wound stays on the sheet as what it left behind. Its effects hang
  * on `!healed`, so healing stops every one of them at once without anybody
@@ -1021,7 +1021,7 @@ export const WOUND_HEALED_CONDITION = "!healed";
 export const WOUND_OPEN_TEXT = "Open wound", WOUND_SCAR_TEXT = "Healed";
 export const WOUND_STATE_FORMULA = `if(healed, "${WOUND_SCAR_TEXT}", "${WOUND_OPEN_TEXT}")`;
 export const WOUND_STATE_COLORS: Record<string, string> = { [WOUND_OPEN_TEXT]: "#f43f5e", [WOUND_SCAR_TEXT]: "#a8a29e" };
-export const WOUND_HEAL_HELP = "Healing keeps the wound and stops everything it was doing. Write it up as whatever it left behind — a scar, a limp — or take it off the character with the remove button on their wounds. Press it again to open the wound back up.";
+export const WOUND_HEAL_HELP = "Healing keeps the wound and stops everything it was doing. Write it up as whatever it left behind, a scar, a limp, or take it off the character with the remove button on their wounds. Press it again to open the wound back up.";
 export const WOUND_HEALED_HELP = "A healed wound does nothing to its bearer and isn't counted among their wounds. Everything it did comes back if it's opened again.";
 export const ITEM_EFFECTS_HELP = "What this item changes on its owner. New effects only count while it's equipped (change “equipped” to always for ones that apply anyway).";
 /** An "Effects" heading and block: changes this sheet makes to `via`'s values. */
@@ -1050,20 +1050,20 @@ function legacyAbilityTemplate(): AgSnapshot {
 }
 
 // --------------------------------------------------------------------------- items
-export const POTENCY_HELP = "Brewed potions: how well it was brewed adds to (or takes from) its heal. A failed brew is inert — it heals nothing.";
+export const POTENCY_HELP = "Brewed potions: how well it was brewed adds to (or takes from) its heal. A failed brew is inert, it heals nothing.";
 /** The Heal HP step's value: the roll plus potency; nothing if the brew failed. */
 export const HEAL_VALUE = "if(inert, 0, max(0, $heal + potency))";
-export const MATERIAL_HELP = "For Blacksmithing. **Heat**: the range the metal must be kept in while hammering (set “to” 0 for materials that aren't heated — wood, leather). **Hardness**: harder metal moves less per blow but lasts longer. **Colour**: how it looks forged.";
-export const INGREDIENT_HELP = "For Alchemy and Rune Making: recipes ask for it by name (or by this sheet — copies of it count).";
-export const INK_HELP = "A liquid or ink for Rune Making. A rune drawn or carved with it takes its **colour**, and **glows** as brightly as its glow (0 = none, 100 = blazing) — on the item and its picture.";
-export const TOOL_HELP = "A tool for a craft — a carving needle, a pen, a smith's hammer, an alchemist's knife. For Rune Making, **Carved** means the rune is cut into the item and **Drawn** that it's drawn on; the tool used sets the look. Its **Skill** points are lent to whoever works with it, and its **Finest rune** is the smallest mark it can manage.";
-export const TOOL_SKILL_HELP = "Temporary points on the craft's skill while this tool is the one in hand — a masterwork set lends a point or two, something improvised costs them. They count on Quick Craft rolls and on how steady the hand is in the minigame.";
+export const MATERIAL_HELP = "For Blacksmithing. **Heat**: the range the metal must be kept in while hammering (set “to” 0 for materials that aren't heated: wood, leather). **Hardness**: harder metal moves less per blow but lasts longer. **Colour**: how it looks forged.";
+export const INGREDIENT_HELP = "For Alchemy and Rune Making: recipes ask for it by name (or by this sheet, copies of it count).";
+export const INK_HELP = "A liquid or ink for Rune Making. A rune drawn or carved with it takes its **colour**, and **glows** as brightly as its glow (0 = none, 100 = blazing), on the item and its picture.";
+export const TOOL_HELP = "A tool for a craft, a carving needle, a pen, a smith's hammer, an alchemist's knife. For Rune Making, **Carved** means the rune is cut into the item and **Drawn** that it's drawn on; the tool used sets the look. Its **Skill** points are lent to whoever works with it, and its **Finest rune** is the smallest mark it can manage.";
+export const TOOL_SKILL_HELP = "Temporary points on the craft's skill while this tool is the one in hand, a masterwork set lends a point or two, something improvised costs them. They count on Quick Craft rolls and on how steady the hand is in the minigame.";
 export const TOOL_MIN_RUNE_HELP = "Rune Making: the smallest rune this tool can cut, as a share of the item it's cut into. A broad chisel can't do fine work (set it high); a jeweller's needle can (leave it at 4%). A finer tool fits more runes on one item.";
-export const STATION_HELP = "A crafting station: a **Forge** for Blacksmithing, an **Alchemist Pot** for Alchemy, a **Runemaking Pen** for Rune Making. Open its sheet to craft — the craft opens right below, for whoever carries it; the first step you take puts you at the controls (only the GM can take over). Its Quick Craft bonus adds to Quick Craft rolls. The GM's **Station setup** picks which recipes can be made at it, so a better forge can make more. Any item can be made a station (Insert → Crafting station).";
+export const STATION_HELP = "A crafting station: a **Forge** for Blacksmithing, an **Alchemist Pot** for Alchemy, a **Runemaking Pen** for Rune Making. Open its sheet to craft, the craft opens right below, for whoever carries it; the first step you take puts you at the controls (only the GM can take over). Its Quick Craft bonus adds to Quick Craft rolls. The GM's **Station setup** picks which recipes can be made at it, so a better forge can make more. Any item can be made a station (Insert → Crafting station).";
 export const PART_HELP = "A part forged at the anvil. Its quality comes from the hammering; its durability from keeping the heat right. Assemble parts into a weapon from Blacksmithing.";
 export const LEGACY_TRAINING_HELP = "Using it raises that attribute or skill for good (and gives the matching point, so it doesn't use up the points they've earned), and adds any granted points to spend. One is used up each time.";
-export const TRAINING_HELP = "Using it raises that attribute or skill for good — items are the only thing that move either of them. A negative number lowers it. One is used up each time.";
-export const CONSUMABLE_HELP = "**Heal HP** rolls its dice and heals the owner. **Heal a wound** heals one of their open wounds up to the severity it treats — everything that wound was doing stops, and it stays on them as whatever it left behind. Using one takes it from the stack; the last one is gone.";
+export const TRAINING_HELP = "Using it raises that attribute or skill for good, items are the only thing that move either of them. A negative number lowers it. One is used up each time.";
+export const CONSUMABLE_HELP = "**Heal HP** rolls its dice and heals the owner. **Heal a wound** heals one of their open wounds up to the severity it treats, everything that wound was doing stops, and it stays on them as whatever it left behind. Using one takes it from the stack; the last one is gone.";
 export const consumableLine = (): DocNode => p(muted("Heals "), val("heal_dice", { look: { bold: true } }), muted(" HP, or one wound up to "), val("heal_wounds", { look: { bold: true } }));
 export const RUNE_HELP = "Attach it to a weapon or armor from that item's Runes list. The GM can also make it change values (Links → Changes values).";
 export const CONTAINER_HELP = "A Backpack raises its owner's carry weight by its capacity while equipped. A Storage Ring holds its own items (below).";
@@ -1247,7 +1247,7 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
     body.push(
       h(3, icon("BookOpen", GILT, 16), " Pages ", tip(BOOK_HELP)),
       pages(BOOK_PAGES_ID, [
-        { content: [p(t("Write here.", { bold: {} })), p(muted("Add a page with the button below. Turn with the arrows — two pages open side by side when the window is wide enough."))] },
+        { content: [p(t("Write here.", { bold: {} })), p(muted("Add a page with the button below. Turn with the arrows, two pages open side by side when the window is wide enough."))] },
         { content: [p()] },
       ]),
     );
@@ -1270,7 +1270,7 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
   const page: DocNode[] = itemPage(kind, keeping, body);
   const out = s.snapshot({
     type: "item", name: kind === "Miscellaneous" ? "CA Miscellaneous" : kind === "Training" ? "CA Training Item" : `CA ${kind}`, playersCanCreate: true,
-    description: { Weapon: "Weapon Type, Attack and Damage rolls (add more), runes.", "Ranged Weapon": "A bow, crossbow, blowgun or gun: its Attack uses up one equipped ammunition of its Ammo category from the owner's inventory; Damage roll; runes.", Armor: "Adds to the owner's DC while equipped; runes.", Consumable: "Use it to heal HP or a wound; the stack goes down.", Rune: "Boosts; attach it to a weapon or armor.", Container: "Backpack (more carry weight) or Storage Ring (its own contents).", Currency: "Coins: quantity × value counts toward Currency.", Ammunition: "Arrows, bolts, shot.", Miscellaneous: "Anything else: crafters, beast orbs, trinkets.", Training: "Manuals, pills, elixirs: using one permanently raises an attribute or skill, or grants points to spend.", Material: "A smithing material: heat range, hardness, colour.", Ingredient: "An alchemy or rune ingredient.", Ink: "A liquid or ink: its colour and glow show on runes drawn with it.", Tool: "A carving tool or pen: runes made with it look carved or drawn.", Part: "A forged weapon part, ready to assemble.", Station: "A crafting station: a forge, an alchemist's pot, a rune pen. Its sheet is where its holder crafts.", Scroll: "Teaches a blueprint, alchemy recipe or rune to whoever carries it.", Book: "A book with pages you turn between — two side by side when there is room. Tick Scroll on the pages block to take the pages away and leave one long sheet. An ordinary sheet otherwise, GM notes and all." }[kind],
+    description: { Weapon: "Weapon Type, Attack and Damage rolls (add more), runes.", "Ranged Weapon": "A bow, crossbow, blowgun or gun: its Attack uses up one equipped ammunition of its Ammo category from the owner's inventory; Damage roll; runes.", Armor: "Adds to the owner's DC while equipped; runes.", Consumable: "Use it to heal HP or a wound; the stack goes down.", Rune: "Boosts; attach it to a weapon or armor.", Container: "Backpack (more carry weight) or Storage Ring (its own contents).", Currency: "Coins: quantity × value counts toward Currency.", Ammunition: "Arrows, bolts, shot.", Miscellaneous: "Anything else: crafters, beast orbs, trinkets.", Training: "Manuals, pills, elixirs: using one permanently raises an attribute or skill, or grants points to spend.", Material: "A smithing material: heat range, hardness, colour.", Ingredient: "An alchemy or rune ingredient.", Ink: "A liquid or ink: its colour and glow show on runes drawn with it.", Tool: "A carving tool or pen: runes made with it look carved or drawn.", Part: "A forged weapon part, ready to assemble.", Station: "A crafting station: a forge, an alchemist's pot, a rune pen. Its sheet is where its holder crafts.", Scroll: "Teaches a blueprint, alchemy recipe or rune to whoever carries it.", Book: "A book with pages you turn between, two side by side when there is room. Tick Scroll on the pages block to take the pages away and leave one long sheet. An ordinary sheet otherwise, GM notes and all." }[kind],
   }, page);
   // The page it was built from, kept alongside the document it became: the
   // document is the right thing to store and the wrong thing to read back.
@@ -1279,26 +1279,26 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
 
 // --------------------------------------------------------------------------- wounds & traits
 /** Focus: current / max and its bar, kept by hand (it's spent targeting an enemy — nothing to do with wounds). */
-export const FOCUS_NOTE = "Spent to choose where a wound lands on an opponent. The choice is yours when your attack beats their DC by 5 or more — the same roll that wounds them:\nWhere | Focus\nBody | 2\nArm or leg | 4\nHead | 6\n\n6 to start, +1 on each rank up and on Pillars 3, 5, 7 and 9. Resets on a long rest. Click the bar to spend or restore it.";
+export const FOCUS_NOTE = "Spent to choose where a wound lands on an opponent. The choice is yours when your attack beats their DC by 5 or more, the same roll that wounds them:\nWhere | Focus\nBody | 2\nArm or leg | 4\nHead | 6\n\n6 to start, +1 on each rank up and on Pillars 3, 5, 7 and 9. Resets on a long rest. Click the bar to spend or restore it.";
 /** What it said before the aiming costs went up and the 5-over rule was spelled out. */
 export const LEGACY_FOCUS_COSTS_NOTE = "Spent to choose where a wound lands on an opponent, when you get to choose:\nWhere | Focus\nBody | 0\nArm or leg | 2\nHead | 4\n\n6 to start, +1 on each rank up and on Pillars 3, 5, 7 and 9. Resets on a long rest. Click the bar to spend or restore it.";
 export const LEGACY_FOCUS_NOTE = "Spent to choose where a wound lands on an opponent, when you get to choose:\nWhere | Focus\nBody | 0\nArm or leg | 2\nHead | 4\n\n6 to start, +1 per star. Resets on a long rest. Click the bar to spend or restore it.";
 /** A wound's severity and location, at the top of its page. */
 export const woundBadges = (): DocNode => p(val("severity", { display: "badge" }), " ", val("location", { display: "badge" }), " ", val("state", { display: "badge" }));
 
-export const TABLE_TOKEN_DESCRIPTION = "A favour a character holds at the Table — the GM hands it out, the player spends it. Write what it does in What it does; that is the text shown when anyone hovers it in the Table. The sheet stays in the library once it is spent, so the same token can be given again.";
-export const TABLE_TOKEN_WHAT_HELP = "What spending this token does, in a sentence. This is what the Table shows when you hover it, so write it for the player holding it — \"Before any d20 roll, count it as an automatic critical success.\"";
+export const TABLE_TOKEN_DESCRIPTION = "A favour a character holds at the Table, the GM hands it out, the player spends it. Write what it does in What it does; that is the text shown when anyone hovers it in the Table. The sheet stays in the library once it is spent, so the same token can be given again.";
+export const TABLE_TOKEN_WHAT_HELP = "What spending this token does, in a sentence. This is what the Table shows when you hover it, so write it for the player holding it, \"Before any d20 roll, count it as an automatic critical success.\"";
 
 /** A token handed out at the Table. The Table only ever offers these. */
 export const TABLE_SHEET_NAME = "The Table";
-export const TABLE_SHEET_DESCRIPTION = "What belongs to the whole group rather than to any one character: the fate slots, the tokens each player is holding, and whatever else the table needs written down. An ordinary sheet — write on it like any other.";
+export const TABLE_SHEET_DESCRIPTION = "What belongs to the whole group rather than to any one character: the fate slots, the tokens each player is holding, and whatever else the table needs written down. An ordinary sheet: write on it like any other.";
 export const fateBlock = (): DocNode => ({ type: "agFate", attrs: {} });
 export const tokensBlock = (): DocNode => ({ type: "agTokens", attrs: {} });
 
 /** The Table's page: two live blocks, and room to write between them. */
 export function tableSheetPage(): DocNode[] {
   return [
-    p(i("Everything here is the whole table's. Write on this page like any other sheet — the two blocks below stay live.")),
+    p(i("Everything here is the whole table's. Write on this page like any other sheet, the two blocks below stay live.")),
     hr(),
     h(3, icon("Flame", "#f43f5e", 16), " Fate"),
     fateBlock(),
@@ -1404,7 +1404,7 @@ function woundTemplate(): AgSnapshot {
 export const DC_SAVE_HELP = "Leave this alone unless the trait is what decides how its holder defends. Pick a saving throw and their DC becomes that one instead of Might's, for as long as they have the trait. Only give this to one of a character's traits.";
 export const DC_SAVE_N_HELP = "Which saving throw the DC comes from: 0 or 1 for Might, 2 Finesse, 3 Constitution, 4 Will, 5 Anemos, 6 Intelligence. A trait that decides how you defend sets this by itself \u2014 leave it at 0 otherwise.";
 export const TRAIT_EFFECTS_HELP = "What this trait changes on its holder, for as long as they have it.";
-export const TRAIT_ROLLS_HELP = "Rolls this trait gives the character who has it — they roll and pay. Hold a roll for advantage, disadvantage or a modifier. They show when you hover the trait on the character's Overview.";
+export const TRAIT_ROLLS_HELP = "Rolls this trait gives the character who has it, they roll and pay. Hold a roll for advantage, disadvantage or a modifier. They show when you hover the trait on the character's Overview.";
 /** A trait's rolls heading and block (rolled and paid by its holder). */
 export function traitRollsNodes(): DocNode[] {
   return [h(3, icon("Dices", GILT, 16), " Rolls ", tip(TRAIT_ROLLS_HELP)), rolls("holder", ["energy", "focus"], "#b45309", SECTION_LOOK)];
@@ -1412,7 +1412,7 @@ export function traitRollsNodes(): DocNode[] {
 // --------------------------------------------------------------------------- species
 export const SPECIES_TRAITS_HELP = "Every character of this species gets these traits, and keeps them in step: add one here and it appears on all of them, take it away and it goes. Each character gets its own copy, so a GM can tweak one character's version without touching the others.";
 export const SPECIES_EFFECTS_HELP = "What being this species changes on its members, for as long as they are one. For a whole packaged ability, make it a trait above instead.";
-export const SPECIES_BODY_HELP = "What every one of them is like in the body — only things that are true of the species itself. Lifespan comes off rank and languages off the character, so neither belongs here. These are to be read off while making a character: filling them in doesn't move a character's own numbers on its own; a trait or an effect does that.";
+export const SPECIES_BODY_HELP = "What every one of them is like in the body, only things that are true of the species itself. Lifespan comes off rank and languages off the character, so neither belongs here. These are to be read off while making a character: filling them in doesn't move a character's own numbers on its own; a trait or an effect does that.";
 export const SPECIES_MEMBERS_HELP = "Every character of this species. They arrive here by picking the species on their own sheet, not by being added here.";
 export const SPECIES_SUMMARY_HELP = "One line, shown wherever the species is listed.";
 
@@ -1423,7 +1423,7 @@ export const SPECIES_TRAIT_CONFIG = {
   // No copy here: these are the originals the species hands out. Each member
   // gets its own copy when it picks the species (see server/agnostic/species.ts).
   add: { types: ["trait"], reverse: "of_species", existing: true },
-  remove: "disconnect", emptyText: "No traits yet — press Add to give this species one.",
+  remove: "disconnect", emptyText: "No traits yet: press Add to give this species one.",
 };
 
 /**
@@ -1465,10 +1465,10 @@ export function speciesTemplate(): AgSnapshot {
     ...effectsNodes("members", "", SPECIES_EFFECTS_HELP),
     hr(),
     h(3, icon("Users", GILT, 16), " Who is one ", tip(SPECIES_MEMBERS_HELP)),
-    links("members", [], { layout: "icons", iconSize: 36, add: null, remove: "none", emptyText: "Nobody yet — a character picks its species on its own sheet." }),
+    links("members", [], { layout: "icons", iconSize: 36, add: null, remove: "none", emptyText: "Nobody yet: a character picks its species on its own sheet." }),
   ];
   return s.snapshot(
-    { type: "species", name: "CA Species", description: "A species (a race): what they are like, and the traits every one of them has. Blank on purpose — fill it in with your own." },
+    { type: "species", name: "CA Species", description: "A species (a race): what they are like, and the traits every one of them has. Blank on purpose: fill it in with your own." },
     page,
   );
 }
@@ -1509,7 +1509,7 @@ export const SKILL_SHEETS_FOLDER = "Skills/Skills";
 
 export const SKILL_SUMMARY_HELP = "What this skill is for. It is what the Skills table shows in its “What it's for” column on every character that has the skill.";
 export const SKILL_ATTR_HELP = "Which attribute this skill hangs off. A character's bonus is that attribute plus their own pick, and that is what the d20 is added to. Leave it on its own for a skill that stands alone.";
-export const SKILL_DEFAULT_HELP = "Whether a brand new character starts with this skill. Turn it off and nobody starts with it — it stays in “Add a skill” for whoever wants it. Changing this does not add or remove it from characters that already exist.";
+export const SKILL_DEFAULT_HELP = "Whether a brand new character starts with this skill. Turn it off and nobody starts with it, it stays in “Add a skill” for whoever wants it. Changing this does not add or remove it from characters that already exist.";
 export const SKILL_KEY_HELP = "The name this skill goes by inside the app, on every character that has it. Set when the skill is made and left alone afterwards: renaming the sheet changes what everyone sees, while this keeps every character's number attached to it.";
 export const SKILL_SHEET_NOTE = "Rename it, change what it's for or which attribute it hangs off, and every character that has this skill follows. Their own picks are their own and are never touched.";
 
@@ -1539,7 +1539,7 @@ export function skillTemplate(): AgSnapshot {
     p(muted(SKILL_SHEET_NOTE)),
   ];
   return s.snapshot(
-    { type: "skill", name: "CA Skill", description: "A skill: what it's for, which attribute it hangs off, and whether a new character starts with it. Blank on purpose — fill it in with your own." },
+    { type: "skill", name: "CA Skill", description: "A skill: what it's for, which attribute it hangs off, and whether a new character starts with it. Blank on purpose: fill it in with your own." },
     page,
   );
 }
@@ -1583,10 +1583,10 @@ export function weaponTypeTemplate(): AgSnapshot {
     p(muted("A trait can favour this kind by name, or every kind that reaches and is held the same way.")),
     hr(),
     h(3, icon("Package", GILT, 16), " Weapons of this kind ", tip(WEAPON_TYPE_WEAPONS_HELP)),
-    links("weapons_of_kind", [], { layout: "icons", iconSize: 36, add: null, remove: "none", emptyText: "None yet — a weapon names its kind in its own Weapon Type box." }),
+    links("weapons_of_kind", [], { layout: "icons", iconSize: 36, add: null, remove: "none", emptyText: "None yet: a weapon names its kind in its own Weapon Type box." }),
   ];
   return s.snapshot(
-    { type: "weapon_type", name: "CA Weapon Type", description: "A kind of weapon (Longsword, Shortbow): how it reaches, how many hands it takes, and whatever else you want to say about it. Blank on purpose — fill it in with your own." },
+    { type: "weapon_type", name: "CA Weapon Type", description: "A kind of weapon (Longsword, Shortbow): how it reaches, how many hands it takes, and whatever else you want to say about it. Blank on purpose: fill it in with your own." },
     page,
   );
 }
@@ -1721,7 +1721,7 @@ export async function applyCAKit(store: ScopeStore, cs: ChangeSet, opts: { examp
     await connect(store, cut, hero, "bearer", "wounds", cs);
     await store.putModifier({ id: randomUUID(), noteId: arrow.id, via: "bearer", targetKey: "athletics", op: "add", amount: "-2", condition: null, label: "Goblin arrow" }, cs);
     await store.putModifier({ id: randomUUID(), noteId: cut.id, via: "bearer", targetKey: "speed", op: "add", amount: "-5", condition: null, label: "Shallow cut" }, cs);
-    const trait = await createFrom(store, made.trait, "Iron Will", { summary: "Never breaks under fear — the GM may grant advantage on Focus rolls against it." }, cs);
+    const trait = await createFrom(store, made.trait, "Iron Will", { summary: "Never breaks under fear, the GM may grant advantage on Focus rolls against it." }, cs);
     await connect(store, trait, hero, "holder", "traits", cs);
     // Abilities (sets of aspects) and their aspects (single uses).
     const embers = await createFrom(store, made.ability, "Ember Arts", { description: "Shaping burning Anemos into weapons of flame.", tag_color: "#f97316" }, cs);
@@ -1739,7 +1739,7 @@ export async function applyCAKit(store: ScopeStore, cs: ChangeSet, opts: { examp
     await connect(store, veil, embers, "ability", "aspects", cs);
     await connect(store, bulwark, oath, "ability", "aspects", cs);
     // An ability inside an ability: whatever creature is trapped, its powers are the hero's.
-    const prison = await createFrom(store, made.ability, "Soul Prison", { description: "Trap a defeated creature's soul and wield its powers while it's held. Unlink the trapped ability to free it — its aspects go with it.", tag_color: "#2dd4bf" }, cs);
+    const prison = await createFrom(store, made.ability, "Soul Prison", { description: "Trap a defeated creature's soul and wield its powers while it's held. Unlink the trapped ability to free it, its aspects go with it.", tag_color: "#2dd4bf" }, cs);
     await connect(store, prison, hero, "holder", "abilities", cs);
     const hexer = await createFrom(store, made.ability, "Goblin Shaman (trapped)", { description: "The hexes of the goblin shaman held in the Soul Prison.", tag_color: "#a3e635" }, cs);
     await connect(store, hexer, prison, "holder", "abilities", cs);

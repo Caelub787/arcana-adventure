@@ -58,7 +58,7 @@ export function NoneKnown({ what, extra }: { what: string; extra?: React.ReactNo
   return (
     <div className="rounded-md border border-dashed border-stone-700 p-3 text-xs text-stone-400 flex items-start gap-2" data-testid="craft-none-known">
       <ScrollText className="h-4 w-4 text-amber-400/80 shrink-0 mt-0.5" />
-      <div>No {what} known yet. Each one is learned from a scroll in the inventory — the GM gives them out (a recipe sheet's “Make a scroll” button).{extra ? <> {extra}</> : null}</div>
+      <div>No {what} known yet. Each one is learned from a scroll in the inventory, the GM gives them out (a recipe sheet's “Make a scroll” button).{extra ? <> {extra}</> : null}</div>
     </div>
   );
 }

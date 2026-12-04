@@ -80,7 +80,7 @@ export function rollSummary(state: State, action: Pick<AgAction, "noteId" | "opt
 
 /**
  * A roll as one chip: its button, and what it rolls and costs beside it (dice
- * over cost), framed in the button's colour — so a row of them packs tightly
+ * over cost), framed in the button's colour, so a row of them packs tightly
  * whatever the button looks like (icon only, or named).
  */
 export function RollButton({ action, compact }: { action: AgActionView; compact?: boolean }) {
@@ -151,7 +151,7 @@ export function RollsBlock({ noteId, attrs }: { noteId: string; attrs: RollsBloc
       {isEditing
         ? rolls.map((a, i) => <RollEditor key={a.id} action={a} attrs={attrs} first={i === 0} last={i === rolls.length - 1} neighbours={rolls} index={i} />)
         : <div className="flex flex-wrap gap-2">{rolls.map((a) => <RollButton key={a.id} action={a} />)}</div>}
-      {!rolls.length && <div className="text-xs text-stone-500">{gm ? "No rolls yet — press New roll." : "No rolls."}</div>}
+      {!rolls.length && <div className="text-xs text-stone-500">{gm ? "No rolls yet: press New roll." : "No rolls."}</div>}
     </div>
   );
 }
@@ -180,7 +180,7 @@ function Check1({ on, onChange, label, testId }: { on: boolean; onChange: (v: bo
 
 /**
  * One roll's boxes: name, icon, dice, what's added, costs, and where its button shows.
- * `limited`: a player's own function — just the roll (no extra steps).
+ * `limited`: a player's own function, just the roll (no extra steps).
  */
 export function RollEditor({ action, attrs, first, last, neighbours, index, limited }: { action: AgActionView; attrs: RollsBlockAttrs; first: boolean; last: boolean; neighbours: AgActionView[]; index: number; limited?: boolean }) {
   const { state, request } = useAg();
@@ -237,7 +237,7 @@ export function RollEditor({ action, attrs, first, last, neighbours, index, limi
   // Changing the die carries the Damage Die cost with it.
   //
   // The cost per extra die is a chart: 20 for a d6, 25 for a d8, 30 for a
-  // d10, 35 for a d12 — five more energy for every two faces, which is what
+  // d10, 35 for a d12, five more energy for every two faces, which is what
   // defaultScaleStep works out. Swapping a weapon's die without moving the
   // cost leaves a d12 charging d6 prices, and nobody notices until someone
   // spots it and leans on it.
@@ -270,7 +270,7 @@ export function RollEditor({ action, attrs, first, last, neighbours, index, limi
           <div className="text-[11px] text-stone-400 flex items-center gap-1.5"><b className="text-stone-200">Roll</b> <span className="font-mono text-amber-300">{sum.roll}</span></div>
           <div className="flex items-center gap-1.5 text-[11px] text-stone-400"><span className="w-12 shrink-0">Dice</span><Stepper value={spec.count} min={1} max={100} onChange={(count) => save({ roll: { count } })} testId="ag-roll-count" /></div>
           <div className="flex items-center gap-1.5 text-[11px] text-stone-400"><span className="w-12 shrink-0">Die</span><div className="flex-1 min-w-0"><PickField value={spec.die} display={dieDisplay} items={dieItems} onChange={(die) => save({ roll: dieChange(spec, die) })} title="Which die?" testId="ag-roll-die" /></div></div>
-          <div className="flex items-center gap-1.5 text-[11px] text-stone-400"><span className="w-12 shrink-0">Adds</span><div className="flex-1 min-w-0"><PickField value={spec.add} items={addItems} noneLabel="— nothing" onChange={(add) => save({ roll: { add } })} title="Add which value of theirs? (a skill, an attribute…)" testId="ag-roll-add" /></div></div>
+          <div className="flex items-center gap-1.5 text-[11px] text-stone-400"><span className="w-12 shrink-0">Adds</span><div className="flex-1 min-w-0"><PickField value={spec.add} items={addItems} noneLabel="nothing" onChange={(add) => save({ roll: { add } })} title="Add which value of theirs? (a skill, an attribute…)" testId="ag-roll-add" /></div></div>
           <div className="flex items-center gap-1.5 text-[11px] text-stone-400"><span className="w-12 shrink-0">Bonus</span><Stepper value={spec.bonus} onChange={(bonus) => save({ roll: { bonus } })} testId="ag-roll-bonus" /></div>
         </div>
         <div className="space-y-1.5">
@@ -298,7 +298,7 @@ export function RollEditor({ action, attrs, first, last, neighbours, index, limi
                 <span>from their</span>
                 <div className="w-28"><PickField value={spec.uses.list} items={listItems} onChange={(list) => list && save({ roll: { uses: { ...spec.uses!, list } } })} title="From which of their lists?" testId="ag-roll-uses-list" /></div>
                 <span>matching this sheet's</span>
-                <div className="w-36"><PickField value={spec.uses.match} items={matchItems} noneLabel="— any item" onChange={(match) => save({ roll: { uses: { ...spec.uses!, match } } })} title="An item matches when this value is the same on both" testId="ag-roll-uses-match" /></div>
+                <div className="w-36"><PickField value={spec.uses.match} items={matchItems} noneLabel="Any item" onChange={(match) => save({ roll: { uses: { ...spec.uses!, match } } })} title="An item matches when this value is the same on both" testId="ag-roll-uses-match" /></div>
               </div>
               <Check1 on={spec.uses.only === "equipped"} onChange={(on) => save({ roll: { uses: { ...spec.uses!, only: on ? "equipped" : undefined } } })} label="Only ones they have equipped" testId="ag-roll-uses-equipped" />
               <div className="text-[10px] text-stone-500">Rolling takes that many off a matching item they carry{spec.uses.only ? ` (${spec.uses.only.replace(/_/g, " ")})` : ""}, and removes it from their inventory when none are left. Without enough, nothing is rolled or spent and they're told why.</div>
@@ -308,7 +308,7 @@ export function RollEditor({ action, attrs, first, last, neighbours, index, limi
       )}
       {!limited && (
         <div className="border-t border-stone-800 pt-2 space-y-1.5" data-testid="ag-roll-scale">
-          <Check1 on={!!spec.scale} onChange={(on) => save({ roll: { scale: on ? { step: String(defaultScaleStep(numOrNull(spec.die) ?? 6)), pay: defaultPay } : undefined } })} label="Damage Die — the roller can spend to roll more dice" testId="ag-roll-scale-on" />
+          <Check1 on={!!spec.scale} onChange={(on) => save({ roll: { scale: on ? { step: String(defaultScaleStep(numOrNull(spec.die) ?? 6)), pay: defaultPay } : undefined } })} label="Damage Die: the roller can spend to roll more dice" testId="ag-roll-scale-on" />
           {spec.scale && (
             <>
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-400">
@@ -322,7 +322,7 @@ export function RollEditor({ action, attrs, first, last, neighbours, index, limi
                 ) : (
                   <button type="button" onClick={() => save({ roll: { scale: { ...spec.scale!, step: String(chartStep) } } })}
                     className="text-[10px] text-amber-400/80 hover:text-amber-300 underline decoration-dotted"
-                    title={`Your own number. A d${dieShown} is ${chartStep} on the chart — press to go back to it and follow the die again.`}
+                    title={`Your own number. A d${dieShown} is ${chartStep} on the chart, press to go back to it and follow the die again.`}
                     data-testid="ag-roll-scale-chart-reset">your own number ({chartStep} on the chart)</button>
                 ))}
                 <span>paid from</span>
@@ -345,7 +345,7 @@ export function RollEditor({ action, attrs, first, last, neighbours, index, limi
           <ActionButton actionId={action.id} compact look={{ height: 28, fontSize: 12 }} />
         </span>
       </div>
-      {opts.listed === false && <div className="text-[10px] text-stone-500 inline-flex items-center gap-1"><EyeOff className="h-3 w-3" /> Only on this sheet — not on the character sheet.</div>}
+      {opts.listed === false && <div className="text-[10px] text-stone-500 inline-flex items-center gap-1"><EyeOff className="h-3 w-3" /> Only on this sheet, not on the character sheet.</div>}
       {iconOpen && <IconChooser value={opts.icon} onClose={() => setIconOpen(false)} onPick={(icon) => { setIconOpen(false); save({ options: { icon: icon ?? undefined, showIcon: icon ? opts.showIcon : false } }); }} />}
       {stepsOpen && <ActionEditorDialog noteId={action.noteId} actionId={action.id} onClose={() => setStepsOpen(false)} onSaved={() => setStepsOpen(false)} />}
     </div>

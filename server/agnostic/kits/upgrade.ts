@@ -495,8 +495,8 @@ async function upgrade3(store: ScopeStore, characterTemplates: AgNote[]) {
     if (health) await editRegion(n, health.id, (frag) => {
       if (findAll(frag, (e) => e.nodeName === "agField" && e.getAttribute("ref") === "temp_hp").length) return;
       replacePara(frag, "20 base, +5 per star", [
-        p(muted("Temp HP "), val("temp_hp", { display: "input" }), muted("  — taken before HP; shows in green on the bar.")),
-        p(muted("20 base, +5 per star, +10 per rank — scales with Rank above, and a rank up adds its extra HP to your current HP. Click the bar to heal or hurt.")),
+        p(muted("Temp HP "), val("temp_hp", { display: "input" }), muted(": taken before HP; shows in green on the bar.")),
+        p(muted("20 base, +5 per star, +10 per rank, scales with Rank above, and a rank up adds its extra HP to your current HP. Click the bar to heal or hurt.")),
       ]);
     });
     const focus = regions.find((r) => r.label === "Focus");
@@ -509,8 +509,8 @@ async function upgrade3(store: ScopeStore, characterTemplates: AgNote[]) {
       for (const para of findAll(frag, (e) => e.nodeName === "paragraph" && textOf(e).includes("half the pool"))) {
         // The value stays; only the words after it change.
         for (const c of para.toArray()) if (c instanceof Y.XmlText && c.toString().includes("half the pool")) {
-          const at = c.toDelta().map((d: any) => d.insert).join("").indexOf(" — half the pool");
-          if (at >= 0) { c.delete(at, " — half the pool".length); c.insert(at, USABLE_NOTE, { textStyle: { color: "#a8a29e" } }); }
+          const at = c.toDelta().map((d: any) => d.insert).join("").indexOf(": half the pool");
+          if (at >= 0) { c.delete(at, ": half the pool".length); c.insert(at, USABLE_NOTE, { textStyle: { color: "#a8a29e" } }); }
         }
       }
     });
@@ -821,7 +821,7 @@ async function upgrade9(store: ScopeStore, characterTemplates: AgNote[]) {
 // is left alone (only the kit's own sentences change).
 const KIT_WORDING: Array<[string, string]> = [
   [" Techniques", " Ability Aspects"],
-  ["  — its techniques' tags and cards on the character use it.", "  — its aspects' tags and cards on the character use it."],
+  [": its techniques' tags and cards on the character use it.", ": its aspects' tags and cards on the character use it."],
   ["Each technique is one use of this ability, with its own rolls and Energy / Focus costs. Press Add to make one (or drag one here from the sidebar); open it to set its rolls up. The character who has this ability rolls and pays.",
     "Each aspect is one use of this ability, with its own rolls and Energy / Focus costs. Press Add to make one (or drag one here from the sidebar); open it to set its rolls up. The character who has this ability rolls and pays."],
   ["rolled and paid by whoever has this technique's ability.", "rolled and paid by whoever has this aspect's ability."],
@@ -1589,7 +1589,7 @@ const LEGACY_TEXTS: Array<[string, string]> = [
   ["8 + one per star (a rank up counts once) + bonus points from training items; up to 6 back from skills below 0.", SKILL_BUDGET_NOTE],
   ["Attributes can't go below 0. 4 + one per rank (Silver, Gold…) + bonus points from training items.", ATTR_BUDGET_NOTE],
   ["Rune sockets come with the item's rank: none at Bronze, one more each rank up. A rune takes one; when they're full, no more can be inscribed.", RUNE_SOCKETS_HELP],
-  [" — set by your star; it goes up when you break through, not with every point of the pool", USABLE_NOTE],
+  [": set by your star; it goes up when you break through, not with every point of the pool", USABLE_NOTE],
   // Older wordings still on some pages.
   ["20 base, +5 per star, +10 per rank", "Set by your rank (Mortal 50 … Paragon 1,000)"],
   ["6 to start, +1 per star", "6 to start, +1 on each rank up and on Pillars 2, 4, 6 and 8"],
@@ -1730,7 +1730,7 @@ async function upgrade27(store: ScopeStore) {
 // --------------------------------------------------------------------------- level 28
 // Ranged weapons fire the ammunition their owner has equipped, of the weapon's category: Arrow, Bolt, Dart, Pistol
 // Round or Rifle Round (Bullets become Pistol Rounds).
-const OLD_RANGED_HELP = "A bow, crossbow or sling. Each **Attack** uses up one piece of its ammunition — an item of the same **Ammo** type (Arrow, Bolt…) in its owner's inventory, which goes when the last one is used. With none, it can't attack.";
+const OLD_RANGED_HELP = "A bow, crossbow or sling. Each **Attack** uses up one piece of its ammunition, an item of the same **Ammo** type (Arrow, Bolt…) in its owner's inventory, which goes when the last one is used. With none, it can't attack.";
 const OLD_AMMO_HELP = "Ammunition for ranged weapons: a weapon whose **Ammo** is this type uses one up each Attack. Keep them in a stack (Qty); the last one used is gone from the inventory.";
 async function upgrade28(store: ScopeStore) {
   const touched = new Set<string>();
@@ -1790,9 +1790,9 @@ async function upgrade29(store: ScopeStore) {
 const PREV_TEXTS: Array<[string, string]> = [
   ["Read off the Energy Pool: nine ranks, Mortal to Paragon, of nine Pillars each. Health and Lifespan come with the rank; Focus and skill points rise on each rank up and on Pillars 2, 4, 6 and 8. The ? beside your rank shows the whole ladder.", RANK_HELP],
   ["Spent to choose where a wound lands on an opponent, when you get to choose:\nWhere | Focus\nBody | 0\nArm or leg | 2\nHead | 4\n\n6 to start, +1 on each rank up and on Pillars 2, 4, 6 and 8. Resets on a long rest. Click the bar to spend or restore it.", FOCUS_NOTE],
-  ["A crafting station: a **Forge** for Blacksmithing, an **Alchemist Pot** for Alchemy, a **Runemaking Pen** for Rune Making. Open its sheet to craft — the craft opens right below, for whoever carries it; pressing **Craft** puts you at the controls. Its Quick Craft bonus adds to Quick Craft rolls. The GM's **Station setup** picks which recipes can be made at it, so a better forge can make more. Any item can be made a station (Insert → Crafting station).", STATION_HELP],
-  ["How sound the item is, 0–100%. It sells for that share of its value (100% = full value, 50% = half) — and for nothing below 30%. Use wears it down; a smith can mend it.", DURABILITY_HELP],
-  ["Three crafts, each a tool you play: **Blacksmithing** (forge weapon parts at the anvil, then assemble them), **Alchemy** (brew a recipe step by step, or experiment) and **Rune Making** (trace a rune's sigil onto an item). Everything they use and make is ordinary items in your inventory. The GM (and anyone it's shared with) can watch you craft, live.\n\n## Quick Craft · d20 + the craft's skill\nRoll | Result\nNatural 1 | Failed (no effect)\n2–11 | Weak\n12–19 | Standard\n20–24 | Fine\n25+ | Masterwork\n\nA natural 20 is at least Fine. A failed craft still makes the item — it just does nothing.", CRAFTING_HELP],
+  ["A crafting station: a **Forge** for Blacksmithing, an **Alchemist Pot** for Alchemy, a **Runemaking Pen** for Rune Making. Open its sheet to craft, the craft opens right below, for whoever carries it; pressing **Craft** puts you at the controls. Its Quick Craft bonus adds to Quick Craft rolls. The GM's **Station setup** picks which recipes can be made at it, so a better forge can make more. Any item can be made a station (Insert → Crafting station).", STATION_HELP],
+  ["How sound the item is, 0 to 100%. It sells for that share of its value (100% = full value, 50% = half), and for nothing below 30%. Use wears it down; a smith can mend it.", DURABILITY_HELP],
+  ["Three crafts, each a tool you play: **Blacksmithing** (forge weapon parts at the anvil, then assemble them), **Alchemy** (brew a recipe step by step, or experiment) and **Rune Making** (trace a rune's sigil onto an item). Everything they use and make is ordinary items in your inventory. The GM (and anyone it's shared with) can watch you craft, live.\n\n## Quick Craft · d20 + the craft's skill\nRoll | Result\nNatural 1 | Failed (no effect)\n2 to 11 | Weak\n12 to 19 | Standard\n20 to 24 | Fine\n25+ | Masterwork\n\nA natural 20 is at least Fine. A failed craft still makes the item, it just does nothing.", CRAFTING_HELP],
   ["Added to the Strike roll. A well-forged handle raises it.", "Added to the Attack roll. A well-forged handle raises it."],
 ];
 async function upgrade30(store: ScopeStore) {
@@ -1851,7 +1851,7 @@ const SOCKET_TEXTS: Array<[string, string]> = [
   [RUNE_SOCKETS_HELP, RUNE_SPACE_HELP],
   [LEGACY_CRAFTING_HELP, CRAFTING_HELP],
   [LEGACY_CRAFTING_HELP_2, CRAFTING_HELP],
-  ["Your Blacksmithing bonus — its own number, not tied to an attribute. A Quick Craft rolls d20 + this.", CRAFT_SKILL_HELP.blacksmithing],
+  ["Your Blacksmithing bonus: its own number, not tied to an attribute. A Quick Craft rolls d20 + this.", CRAFT_SKILL_HELP.blacksmithing],
   ["Rune sockets come with the item's rank: none at Bronze, one more each rank up. A rune takes one; when they're full, no more can be inscribed.", RUNE_SPACE_HELP],
   ["A carving tool or pen for Rune Making. **Carved**: the rune is cut into the item. **Drawn**: it's drawn on. The tool used sets the look.", TOOL_HELP],
 ];
@@ -2678,11 +2678,11 @@ function relayAttrCanvas(doc: Y.Doc) {
 // a species when their GM is ready.
 /** The kit's own placeholder sentences. Only these come off — never a GM's words. */
 const PLACEHOLDER_SENTENCES = [
-  "Describe the item here — what it looks like, where it came from.",
-  "Describe the species here — where they come from, what they look like, how they are thought of.",
+  "Describe the item here, what it looks like, where it came from.",
+  "Describe the species here, where they come from, what they look like, how they are thought of.",
   "Describe the trait here.",
-  "Describe this kind of weapon here — what it looks like, how it is used, who carries one.",
-  "What happened — describe the wound here. Once it's healed, what it left behind.",
+  "Describe this kind of weapon here, what it looks like, how it is used, who carries one.",
+  "What happened: describe the wound here. Once it's healed, what it left behind.",
   "A favour this character is holding. The GM puts it in one of their three slots at the Table; whoever plays them spends it.",
 ];
 

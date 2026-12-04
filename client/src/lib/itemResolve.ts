@@ -37,15 +37,15 @@ export function runeSignature(item: MinimalItem | null | undefined): string {
  * searching the raw owned `items` list.
  *
  * Resolution order:
- *   1. Exact id match — the prop id is still a live owned row (the normal case).
- *   2. Identity match by template link (`templateItemId`) + rune signature — the
+ *   1. Exact id match, the prop id is still a live owned row (the normal case).
+ *   2. Identity match by template link (`templateItemId`) + rune signature, the
  *      prop id is stale (e.g. the item was re-added and got a new id) but an
  *      equivalent owned row still exists.
- *   3. Identity match by name + itemType + rune signature — same idea when no
+ *   3. Identity match by name + itemType + rune signature, same idea when no
  *      template link is present.
  *
  * Returns `undefined` when no live owned row matches. Callers MUST treat
- * `undefined` as "block the action and force a refresh" — there is deliberately
+ * `undefined` as "block the action and force a refresh", there is deliberately
  * NO fallback to the (possibly stale) prop id, so we never POST an id the server
  * can't find.
  */
@@ -56,7 +56,7 @@ export function resolveLiveOwnedItemId(
   const list = Array.isArray(items) ? items : [];
   if (!item) return undefined;
 
-  // 1. Exact id — already a live owned row.
+  // 1. Exact id, already a live owned row.
   if (item.id) {
     const exact = list.find((it) => it.id === item.id);
     if (exact?.id) return exact.id;
@@ -80,7 +80,7 @@ export function resolveLiveOwnedItemId(
     if (byIdentity?.id) return byIdentity.id;
   }
 
-  // No live owned row — block the action.
+  // No live owned row, block the action.
   return undefined;
 }
 
@@ -88,9 +88,9 @@ export function resolveLiveOwnedItemId(
  * De-duplicate the library template list shown in the Add Item dialog.
  *
  * Two passes:
- *   1. Exact id — the same record can appear in both the system and campaign
+ *   1. Exact id, the same record can appear in both the system and campaign
  *      lists; keep it once (prefer the campaign entry).
- *   2. name + system composite — a system item re-published as a campaign
+ *   2. name + system composite, a system item re-published as a campaign
  *      template produces two distinct ids for the same concept; suppress the
  *      system duplicate in favor of the campaign entry.
  *

@@ -81,7 +81,7 @@ export const KIND_CATEGORIES: KindCategory[] = [
       m("map", "Map", MapIcon, "#14b8a6"),
       // Plain "Item" entry that lives outside the Arcana category. The
       // Arcana category also contains an "Item" KindMeta that maps to the
-      // same NodeKind — this General entry is what shows up for users who
+      // same NodeKind, this General entry is what shows up for users who
       // just want a generic in-world object without the RPG sheet
       // wiring. getKindMeta() returns the FIRST match, so this entry
       // wins for display since General comes before Arcana in the

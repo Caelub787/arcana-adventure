@@ -1,4 +1,4 @@
-// AA V3 free hotbar — per-user, per-campaign quick-access loadouts.
+// AA V3 free hotbar, per-user, per-campaign quick-access loadouts.
 // 9 loadouts (0-8) of 10 slots each. A slot holds a character (opens their
 // sheet) or a direct link to an item row (character inventory item, or a
 // GM-assigned admin/My Library item). Replaces the V2-style battle hotbars,
@@ -66,7 +66,7 @@ export interface FreeHotbarEntryView {
   rollEntryId?: string | null;
   /** C.A. only: one of characterId's skills, rolled live off its current mods. */
   skillKey?: string | null;
-  /** Soundscape (GM only): a library sound — loops toggle in the mix, one-shots play for all. */
+  /** Soundscape (GM only): a library sound, loops toggle in the mix, one-shots play for all. */
   soundId?: string | null;
   /** Agnostic systems: "note:<id>" (a sheet), "action:<id>" (a button / roll) or "item:<characterId>:<itemId>" (one of their items). */
   agnosticRef?: string | null;
@@ -77,7 +77,7 @@ export interface FreeHotbarEntryView {
 }
 
 // Compact stacked HP/Energy/Mana bars for character slot tiles + peek panel.
-// `medium` is a touch taller than `thin` — used for C.A.'s 2-bar tile display,
+// `medium` is a touch taller than `thin`, used for C.A.'s 2-bar tile display,
 // which has the vertical room to be a bit more noticeable than V3's 3-bar one.
 function StatBar({ value, max, color, thin, medium }: { value: number; max: number; color: string; thin?: boolean; medium?: boolean }) {
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
@@ -103,7 +103,7 @@ function CharStatBars({ char, thin, woundRules, isSwampy }: { char: FreeHotbarCh
       </div>
     );
   }
-  // C.A. has no mana — show HP + Energy instead of the three-bar default.
+  // C.A. has no mana, show HP + Energy instead of the three-bar default.
   if (woundRules) {
     return (
       <div className={thin ? 'space-y-0.5' : 'space-y-1.5'}>
@@ -127,7 +127,7 @@ interface V3FreeHotbarProps {
   isGM: boolean;
   onOpenCharacterSheet: (characterId: string, opts?: { toggle?: boolean }) => void;
   onOpenItem: (item: any, sourceCharacterId: string | null) => void;
-  // Campaign system slug ('aa-v3', 'ca', 'swampy', ...) — swaps the
+  // Campaign system slug ('aa-v3', 'ca', 'swampy', ...), swaps the
   // HP/Energy/Mana stat-bar display for the wound systems' Wounds/Energy
   // display where relevant.
   campaignSystem?: string;
@@ -387,8 +387,7 @@ export function V3FreeHotbar({ campaignId, isGM, onOpenCharacterSheet, onOpenIte
       swampyMaxStrain: live.swampyMaxStrain ?? char.swampyMaxStrain,
       swampyHope: live.swampyHope ?? char.swampyHope,
       // live.portrait can be a genuine null (no portrait set) while char.portrait
-      // already carries the species-default fallback resolved server-side —
-      // an empty live value must not clobber that fallback.
+      // already carries the species-default fallback resolved server-side, // an empty live value must not clobber that fallback.
       portrait: live.portrait || char.portrait,
       name: live.name ?? char.name,
     };
@@ -459,7 +458,7 @@ export function V3FreeHotbar({ campaignId, isGM, onOpenCharacterSheet, onOpenIte
     if (entry.skillKey) return CA_SKILLS.find((s) => s.key === entry.skillKey)?.name ?? entry.skillKey;
     if (entry.soundId) {
       const def = getSound(entry.soundId);
-      return def ? `${def.name} — ${def.loop && def.kind !== 'sfx' ? 'toggle in the mix' : 'play for everyone'}` : undefined;
+      return def ? `${def.name}, ${def.loop && def.kind !== 'sfx' ? 'toggle in the mix' : 'play for everyone'}` : undefined;
     }
     return undefined;
   };
@@ -599,7 +598,7 @@ export function V3FreeHotbar({ campaignId, isGM, onOpenCharacterSheet, onOpenIte
           </button>
         </div>
 
-        {/* Slots — 10 per loadout; wraps to 2 rows of 5 when a single row can't fit */}
+        {/* Slots, 10 per loadout; wraps to 2 rows of 5 when a single row can't fit */}
         <div className="grid grid-cols-5 xl:grid-cols-10 gap-1 sm:gap-2">
         {Array.from({ length: NUM_SLOTS }).map((_, slotIndex) => {
           const entry = currentEntries.get(slotIndex);

@@ -196,7 +196,7 @@ function CollaboratorRow({
   onRemove: () => void;
 }) {
   const pending = !c.acceptedAt;
-  const label = c.invitedEmail || (c.userId ? `user ${c.userId.slice(0, 8)}…` : "—");
+  const label = c.invitedEmail || (c.userId ? `user ${c.userId.slice(0, 8)}…` : "None");
   const RoleIcon = c.role === "viewer" ? Eye : Pencil;
 
   return (

@@ -1,7 +1,6 @@
 // The Agnostic player tracker. Unlike the fixed tracker other systems use,
 // every card is a layout the GM designs (portrait, bars, values, buttons,
-// last roll…), placed where the GM wants it. Values are the live ones —
-// change HP anywhere and every card updates instantly.
+// last roll…), placed where the GM wants it. Values are the live ones, // change HP anywhere and every card updates instantly.
 import { useKeybind } from "@/lib/keybinds";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -33,7 +32,7 @@ export interface RollFeedLike { id?: string; userId?: string; username?: string;
 
 /** How many cards fit without scrolling. A sixth is what the scrolling is for. */
 const FIT_CARDS = 5;
-/** Never shrink a card past this, however little room there is — scroll instead. */
+/** Never shrink a card past this, however little room there is, scroll instead. */
 const MIN_FIT = 0.5;
 /** The gap between cards, matching the `gap-2` the row is laid out with. */
 const CARD_GAP = 8;
@@ -43,13 +42,13 @@ const CARD_PAD = 4;
 /**
  * How much to shrink the cards so FIT_CARDS of them fit in `room`.
  *
- * 1 when they already fit — this only ever shrinks, it never grows them past
+ * 1 when they already fit, this only ever shrinks, it never grows them past
  * the size the GM picked. It stops at MIN_FIT, because a card nobody can read
  * is worse than a scrollbar.
  */
 export function trackerFit(room: number, biggest: number, cards = FIT_CARDS): number {
   if (!(biggest > 0) || !(room > 0)) return 1;
-  // The gaps between the cards are a fixed 8px — they don't shrink with the
+  // The gaps between the cards are a fixed 8px, they don't shrink with the
   // cards, so they come off the top before the rest is divided up.
   const forCards = room - CARD_GAP * (cards - 1);
   if (forCards <= 0) return MIN_FIT;
@@ -139,7 +138,7 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   const vertical = t.placement === "left" || t.placement === "right";
   // Whatever the device keeps for its status bar and home indicator. The row
   // of cards has to start below the one and stop above the other, and how tall
-  // it may get is measured from where it actually starts — not a guess, which
+  // it may get is measured from where it actually starts, not a guess, which
   // is how it ended up hanging off the bottom of an iPad.
   // Down the left the tracker hangs off the real, measured bottom of the map's
   // button column, which is already a screen position and so already carries
@@ -153,7 +152,7 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   const wide = "calc(100vw - 32px - var(--sa-l) - var(--sa-r))";
   // Room for five cards, whatever the screen. A phone used to get a flat 80%
   // and everything else full size, so the same party filled a cover screen
-  // and overran the big one — you had to scroll on the larger screen, which
+  // and overran the big one, you had to scroll on the larger screen, which
   // is backwards. Now the cards are sized to the room there actually is:
   // shrunk to fit when they have to be, never grown past what the GM set, and
   // past a point it stops shrinking and scrolls instead.
@@ -186,7 +185,7 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
                   role="button"
                   tabIndex={0}
                   // Cards hold live controls (bars, buttons); only a click on the card itself opens the sheet.
-                  // A card you only have because it's pinned here opens its rolls instead — that much is the
+                  // A card you only have because it's pinned here opens its rolls instead, that much is the
                   // table's to read, the sheet isn't.
                   onClick={(e) => { if (!(e.target as HTMLElement).closest("button, input, select, a")) press(n); }}
                   onKeyDown={(e) => { if (e.key === "Enter") press(n); }}
@@ -286,7 +285,7 @@ const TRAY_W = 150, TRAY_H = 62, REVEAL_MS = 3200;
 const TRAY_SIDE_W = 112;
 
 /**
- * What the dice in a roll can show: "1d6" → 1–6, "2d6 + 3" → 2–12 (the dice,
+ * What the dice in a roll can show: "1d6" → 16, "2d6 + 3" → 212 (the dice,
  * before what's added). Read off the roll's working; falls back to its die type.
  */
 export function tumbleRange(r: Pick<RollFeedLike, "breakdown" | "dieType" | "text">): [number, number] {
@@ -387,7 +386,7 @@ function TrackerSlot({ note, rolls, tray, side, accent, children, onHistory }: {
         document.body,
       )}
       {history && (
-        <AgPanel title={<span className="inline-flex items-center gap-1.5"><Dices className="h-4 w-4 text-amber-400" />{note.name || "Sheet"} — recent rolls</span>} onClose={() => setHistory(false)} width={320} height={360} testId="ag-dice-history">
+        <AgPanel title={<span className="inline-flex items-center gap-1.5"><Dices className="h-4 w-4 text-amber-400" />{note.name || "Sheet"}, recent rolls</span>} onClose={() => setHistory(false)} width={320} height={360} testId="ag-dice-history">
           <div className="space-y-1">
             {/* Roll history and chat are where a roll's working shows (not the tray or the popup). */}
             {rolls.slice(0, 30).map((r, i) => <RollRow key={key(r) ?? i} r={r} color={color} />)}
@@ -486,7 +485,7 @@ export function TrackerDesigner({ onClose }: { onClose: () => void }) {
                 <div className="flex items-center gap-1.5 text-xs text-stone-400">Preview with
                   <div className="w-44"><NotePicker value={previewId} onChange={(id) => id && setPreviewId(id)} notes={sheets} title="Preview with which sheet?" /></div>
                 </div>
-                {!previewId && <div className="text-[11px] text-stone-500">No sheets yet, so values show as “—”. You can still design the card.</div>}
+                {!previewId && <div className="text-[11px] text-stone-500">No sheets yet, so values show as blank. You can still design the card.</div>}
                 <LayoutEditor key={card.id} layout={card.layout} allowLastRoll opts={{ noteId: previewId, lastRoll: { label: "Attack", total: 17, ts: Date.now() } }} maxWidth={560}
                   onChange={(layout, final) => { if (final) updateCard({ layout }); }} />
                 <div className="text-[10px] text-stone-500">Bars and values pick fields by key (e.g. <span className="font-mono">hp</span>), so one card works for every sheet that has them. Players only ever see values their permissions allow.</div>

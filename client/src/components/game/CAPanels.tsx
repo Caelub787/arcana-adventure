@@ -52,7 +52,7 @@ export function CaRankReferenceDialog({
         <DialogHeader>
           <DialogTitle className="text-amber-400">Ranks</DialogTitle>
           <DialogDescription className="text-stone-400">
-            Your rank is read from your Energy Pool — it isn't set by hand. Usable
+            Your rank is read from your Energy Pool, it isn't set by hand. Usable
             Energy is half the pool, and is what you actually spend.
           </DialogDescription>
         </DialogHeader>

@@ -1,15 +1,15 @@
-// The alchemy steps as small tests of a steady hand — each a tap or a hold on one pad
+// The alchemy steps as small tests of a steady hand, each a tap or a hold on one pad
 // (never a drag, so the page doesn't scroll or the panel move under it), each scored
-// 0–100 and shared live: whoever watches sees the same pot. They're drawn like the
+// 0100 and shared live: whoever watches sees the same pot. They're drawn like the
 // forge (a dark workshop lit by the fire, iron, wood and stone), and their numbers sit
-// below the picture, as at the anvil. How sure the alchemist's hands are (Alchemy 0–4)
+// below the picture, as at the anvil. How sure the alchemist's hands are (Alchemy 04)
 // changes each one, the way Blacksmithing steadies the hammer.
 import React, { useEffect, useRef, useState } from "react";
 import type { AlchemyStep } from "@shared/agnostic/crafting";
 import type { CraftState } from "./session";
 import { heatColor } from "./render";
 
-export interface StepGameProps { step: AlchemyStep; s: CraftState; set: (p: CraftState) => void; playing: boolean; onDone: (score: number, detail: string) => void; /** The alchemist's Alchemy (0–4). */ skill: number }
+export interface StepGameProps { step: AlchemyStep; s: CraftState; set: (p: CraftState) => void; playing: boolean; onDone: (score: number, detail: string) => void; /** The alchemist's Alchemy (0 to 4). */ skill: number }
 
 const W = 640, H = 240;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -17,7 +17,7 @@ const tri = (x: number) => { const f = x - Math.floor(x); return f < 0.5 ? f * 2
 const gauss = () => { let u = 0; for (let k = 0; k < 4; k++) u += Math.random(); return (u - 2) / 1.15; };
 
 // --------------------------------------------------------------------------- skill
-/** What each level of Alchemy (0–4) does to each step: lower is harder. */
+/** What each level of Alchemy (04) does to each step: lower is harder. */
 const SK = {
   mixBand: [0.12, 0.15, 0.18, 0.21, 0.24], mixKick: [0.09, 0.07, 0.05, 0.025, 0],
   diceSlip: [0.035, 0.025, 0.016, 0.008, 0], diceSpeed: [0.42, 0.38, 0.34, 0.31, 0.28],
@@ -28,7 +28,7 @@ const SK = {
   restLife: [0.95, 1.1, 1.25, 1.4, 1.55], restGold: [0.36, 0.32, 0.28, 0.24, 0.2],
 };
 export const ALCHEMY_SKILL_WORDS = [
-  "Unpractised: a heavy, wandering hand — every step fights you.",
+  "Unpractised: a heavy, wandering hand, every step fights you.",
   "Learning: your hands still slip now and then.",
   "Practised: steady, most of the time.",
   "Skilled: only the smallest slips.",
@@ -39,7 +39,7 @@ const lvl = (skill: number) => Math.max(0, Math.min(4, Math.floor(skill)));
 // --------------------------------------------------------------------------- the pad
 /**
  * One canvas for a step: it runs `frame` every animation frame (the step's clock and drawing) and turns presses on it
- * into down / up — with the page's own gestures (scrolling, selecting, dragging the window) switched off on it.
+ * into down / up, with the page's own gestures (scrolling, selecting, dragging the window) switched off on it.
  */
 function Pad({ frame, onDown, onUp, testId, playing }: { frame: (ctx: CanvasRenderingContext2D, t: number, dt: number) => void; onDown?: (x: number, y: number) => void; onUp?: () => void; testId: string; playing: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -74,7 +74,7 @@ function scene(ctx: CanvasRenderingContext2D, t: number, fx: Fx, fire = 0.35) {
   if (Math.random() < 0.1 + fire * 0.3) fx.bits.push({ x: Math.random() * W, y: H, vx: (Math.random() - 0.5) * 24, vy: -40 - Math.random() * 50, life: 1.6, max: 1.6, color: "#ff8a3d", size: 1.6, g: 0 });
 }
 
-// Bits that fly — chips, drops, embers — drawn as small squares, like the forge's sparks and falling metal.
+// Bits that fly, chips, drops, embers, drawn as small squares, like the forge's sparks and falling metal.
 interface Fx { bits: Array<{ x: number; y: number; vx: number; vy: number; life: number; max: number; color: string; size: number; g: number }> }
 const newFx = (): Fx => ({ bits: [] });
 function chips(fx: Fx, x: number, y: number, color: string, n = 8, speed = 120, g = 600, size = 3) {
@@ -144,7 +144,7 @@ function Hud({ chips: cs, gauge, hint, skill, playing }: { chips: React.ReactNod
 }
 
 // --------------------------------------------------------------------------- mix
-/** Stir: the swirl keeps slowing (in gusts) — tap to stir, and keep its pace in the band for the time asked. */
+/** Stir: the swirl keeps slowing (in gusts), tap to stir, and keep its pace in the band for the time asked. */
 export function MixGame({ step, s, set, playing, onDone, skill }: StepGameProps) {
   const k = lvl(skill);
   const need = Math.max(3, Math.min(30, step.amount ?? 8));
@@ -160,7 +160,7 @@ export function MixGame({ step, s, set, playing, onDone, skill }: StepGameProps)
       M.total += dt;
       if (M.speed >= lo && M.speed <= hi) M.inBand += dt;
       sync({ speed: M.speed, inBand: M.inBand, total: M.total });
-      // Done when it's been stirred steady long enough — or the time's run well over.
+      // Done when it's been stirred steady long enough, or the time's run well over.
       if (M.inBand >= need || M.total >= need * 2.5) { M.done = true; onDone((100 * M.inBand) / Math.max(M.total, need), `Stirred ${need}s`); }
     }
     const speed = playing ? M.speed : Number(s.st?.speed ?? 0.2);
@@ -188,13 +188,13 @@ export function MixGame({ step, s, set, playing, onDone, skill }: StepGameProps)
       <Pad testId="alchemy-mix-pad" playing={playing} frame={frame} onDown={() => { const m = L.current; m.started = true; m.speed = clamp(m.speed + 0.13 + (Math.random() * 2 - 1) * SK.mixKick[k]); }} />
       <Hud skill={k} playing={playing} gauge={<Gauge value={speed} lo={lo} hi={hi} text="pace" testId="alchemy-mix-gauge" />}
         chips={<><Chip label="Steady" value={`${Math.min(need, inBand).toFixed(1)} / ${need}s`} testId="alchemy-mix-steady" />{total > 0 && <Chip label="Even" value={`${pct}%`} color={pctColor(pct)} />}</>}
-        hint={M.started || !playing ? "Tap the pot to stir — keep the pace inside the green band." : "Tap the pot to start stirring."} />
+        hint={M.started || !playing ? "Tap the pot to stir, keep the pace inside the green band." : "Tap the pot to start stirring."} />
     </div>
   );
 }
 
 // --------------------------------------------------------------------------- dice
-/** Dice: the knife sweeps back and forth, quicker after every cut — tap as it crosses each marked line. */
+/** Dice: the knife sweeps back and forth, quicker after every cut, tap as it crosses each marked line. */
 export function DiceGame({ step, s, set, playing, onDone, skill }: StepGameProps) {
   const k = lvl(skill);
   const n = Math.max(1, Math.min(8, Math.round(step.amount ?? 3)));
@@ -251,7 +251,7 @@ export function DiceGame({ step, s, set, playing, onDone, skill }: StepGameProps
   const tap = () => {
     const D = L.current;
     if (D.done) return;
-    // The cut lands where the knife is — give or take how sure the hand is.
+    // The cut lands where the knife is, give or take how sure the hand is.
     const at = clamp(knifeAt(D.phase) + gauss() * SK.diceSlip[k], 0.02, 0.98);
     const open = lines.filter((l) => !D.cuts.some((c) => Math.abs(c.at - l) < 0.06));
     const nearest = open.reduce((a, b) => (Math.abs(b - at) < Math.abs(a - at) ? b : a), open[0] ?? at);
@@ -268,14 +268,14 @@ export function DiceGame({ step, s, set, playing, onDone, skill }: StepGameProps
     <div className="space-y-2">
       <Pad testId="alchemy-dice-pad" playing={playing} frame={frame} onDown={tap} />
       <Hud skill={k} playing={playing} chips={<><Chip label="Cuts" value={`${cuts.length} / ${n}`} testId="alchemy-dice-cuts" />{cuts.length > 0 && <Chip label="Clean" value={`${avg}%`} color={pctColor(avg)} />}</>}
-        hint="Tap as the knife crosses each dashed line — it quickens after every cut." />
+        hint="Tap as the knife crosses each dashed line, it quickens after every cut." />
     </div>
   );
 }
 const knifeAt = (phase: number) => 0.08 + 0.84 * tri(phase);
 
 // --------------------------------------------------------------------------- heat
-/** Heat: hold to work the bellows — the heat has momentum, draughts push it about, the mark drifts. Hold it there. */
+/** Heat: hold to work the bellows, the heat has momentum, draughts push it about, the mark drifts. Hold it there. */
 export function HeatGame({ step, s, set, playing, onDone, skill }: StepGameProps) {
   const k = lvl(skill);
   const base = clamp((step.amount ?? 60) / 100, 0.15, 0.9);
@@ -328,13 +328,13 @@ export function HeatGame({ step, s, set, playing, onDone, skill }: StepGameProps
       <Pad testId="alchemy-heat-pad" playing={playing} frame={frame} onDown={() => { L.current.hold = true; }} onUp={() => { L.current.hold = false; }} />
       <Hud skill={k} playing={playing} gauge={<Gauge value={temp} lo={markNow - band} hi={markNow + band} text={`${Math.round(temp * 100)}°`} testId="alchemy-heat-gauge" />}
         chips={<><Chip label="Mark" value={`${Math.round(markNow * 100)}°`} /><Chip label="On the mark" value={`${Math.min(need, on).toFixed(1)} / ${need}s`} testId="alchemy-heat-on" /></>}
-        hint="Hold to work the bellows, let go to let it cool — keep the heat on the mark as it drifts." />
+        hint="Hold to work the bellows, let go to let it cool, keep the heat on the mark as it drifts." />
     </div>
   );
 }
 
 // --------------------------------------------------------------------------- add
-/** Add: the dropper swings, the ripple drifts, and a drop takes a moment to fall — lead it. Three drops. */
+/** Add: the dropper swings, the ripple drifts, and a drop takes a moment to fall, lead it. Three drops. */
 export function AddGame({ step, s, set, playing, onDone, skill }: StepGameProps) {
   const k = lvl(skill);
   const drops = 3, fall = 0.55, surface = 176;
@@ -392,13 +392,13 @@ export function AddGame({ step, s, set, playing, onDone, skill }: StepGameProps)
     <div className="space-y-2">
       <Pad testId="alchemy-add-pad" playing={playing} frame={frame} onDown={tap} />
       <Hud skill={k} playing={playing} chips={<><Chip label="Drops" value={`${landed.length} / ${drops}`} testId="alchemy-add-drops" />{landed.length > 0 && <Chip label="On target" value={`${avg}%`} color={pctColor(avg)} />}</>}
-        hint="Tap to let a drop go — it lands a moment later, where the ripple will be by then." />
+        hint="Tap to let a drop go, it lands a moment later, where the ripple will be by then." />
     </div>
   );
 }
 
 // --------------------------------------------------------------------------- grind
-/** Grind: a ring closes on the mortar's rim — tap as it meets it. The beat quickens, and wanders in unsure hands. */
+/** Grind: a ring closes on the mortar's rim, tap as it meets it. The beat quickens, and wanders in unsure hands. */
 export function GrindGame({ step, s, set, playing, onDone, skill }: StepGameProps) {
   const k = lvl(skill);
   const need = Math.max(3, Math.min(12, Math.round(step.amount ?? 5)));
@@ -454,13 +454,13 @@ export function GrindGame({ step, s, set, playing, onDone, skill }: StepGameProp
     <div className="space-y-2">
       <Pad testId="alchemy-grind-pad" playing={playing} frame={frame} onDown={tap} />
       <Hud skill={k} playing={playing} chips={<><Chip label="Strokes" value={`${hits.length} / ${need}`} testId="alchemy-grind-strokes" />{hits.length > 0 && <Chip label="Rhythm" value={`${avg}%`} color={pctColor(avg)} />}</>}
-        hint="Tap as the ring meets the mortar's rim — a missed beat is a wasted stroke." />
+        hint="Tap as the ring meets the mortar's rim: a missed beat is a wasted stroke." />
     </div>
   );
 }
 
 // --------------------------------------------------------------------------- strain
-/** Strain: hold to tip the pot — the flow follows slowly. Too slow and it takes forever; too fast and it spills. */
+/** Strain: hold to tip the pot, the flow follows slowly. Too slow and it takes forever; too fast and it spills. */
 export function StrainGame({ s, set, playing, onDone, skill }: Omit<StepGameProps, "step"> & { step?: AlchemyStep }) {
   const k = lvl(skill);
   const [lo, hi] = SK.strainBand[k];
@@ -503,13 +503,13 @@ export function StrainGame({ s, set, playing, onDone, skill }: Omit<StepGameProp
       <Pad testId="alchemy-strain-pad" playing={playing} frame={frame} onDown={() => { L.current.hold = true; }} onUp={() => { L.current.hold = false; }} />
       <Hud skill={k} playing={playing} gauge={<Gauge value={flow} lo={lo} hi={hi} text="flow" testId="alchemy-strain-gauge" />}
         chips={<><Chip label="Strained" value={`${Math.round(poured)}%`} testId="alchemy-strain-poured" />{spill > 0.5 && <Chip label="Spilt" value={`${Math.round(spill)}`} color="#f87171" />}</>}
-        hint="Hold to tip the pot, let go to ease it back — keep the flow in the green band." />
+        hint="Hold to tip the pot, let go to ease it back, keep the flow in the green band." />
     </div>
   );
 }
 
 // --------------------------------------------------------------------------- rest
-/** Rest: while it settles, dark scum rises — skim it off before it sinks back. Leave the golden glints alone. */
+/** Rest: while it settles, dark scum rises, skim it off before it sinks back. Leave the golden glints alone. */
 export function RestGame({ step, s, set, playing, onDone, skill }: StepGameProps) {
   const k = lvl(skill);
   const need = Math.max(4, Math.min(30, step.amount ?? 6));
@@ -564,7 +564,7 @@ export function RestGame({ step, s, set, playing, onDone, skill }: StepGameProps
     <div className="space-y-2">
       <Pad testId="alchemy-rest-pad" playing={playing} frame={frame} onDown={tap} />
       <Hud skill={k} playing={playing} chips={<><Chip label="Settling" value={`${Math.min(need, tt).toFixed(1)} / ${need}s`} /><Chip label="Skimmed" value={`${skimmed} / ${spawned}`} testId="alchemy-rest-skimmed" />{wrong > 0 && <Chip label="Glints lost" value={`${wrong}`} color="#f87171" />}</>}
-        hint="Tap the dark scum to skim it off before it sinks — leave the golden glints." />
+        hint="Tap the dark scum to skim it off before it sinks, leave the golden glints." />
     </div>
   );
 }

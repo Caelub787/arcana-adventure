@@ -42,7 +42,7 @@ function CraftWindow({ sessionId, characterId, kind, stations }: OpenCraft) {
   const end = () => agConfirm("Work in progress here is lost (what you've already made stays in the inventory).", { title: "End this crafting session?", confirm: "End it" })
     .then((ok) => { if (ok) request({ op: "craft.close", sessionId }).then(() => closeCraft(sessionId)).catch((e: any) => { toast({ title: "Couldn't end it", description: e.message, variant: "destructive" }); }); });
   return (
-    <AgPanel title={<span className="inline-flex items-center gap-2"><Icon className="h-4 w-4" style={{ color: CRAFT_ACCENT[kind] }} />{CRAFT_KIND_LABEL[kind]} — {character?.name ?? "…"}</span>}
+    <AgPanel title={<span className="inline-flex items-center gap-2"><Icon className="h-4 w-4" style={{ color: CRAFT_ACCENT[kind] }} />{CRAFT_KIND_LABEL[kind]}, {character?.name ?? "…"}</span>}
       onClose={() => closeCraft(sessionId)} width={860} height={820} panelKey={`ag-craft-${sessionId}`} testId={`craft-window-${kind}`}
       footer={!session.readOnly ? <button type="button" onClick={end} className="h-8 px-3 rounded text-xs text-stone-400 hover:text-red-300">End session</button> : undefined}>
       <CraftBody sessionId={sessionId} characterId={characterId} kind={kind} stations={stations} />
@@ -52,8 +52,7 @@ function CraftWindow({ sessionId, characterId, kind, stations }: OpenCraft) {
 
 /**
  * The live tool of a crafting session. Before anyone is crafting, whoever may craft as the character plans on their own
- * screen (recipe, materials…); the first real step — forging a part, starting a brew or a tracing, a Quick Craft —
- * puts them at the controls, and from then on everyone watches them live. A character can have several players:
+ * screen (recipe, materials…); the first real step, forging a part, starting a brew or a tracing, a Quick Craft, * puts them at the controls, and from then on everyone watches them live. A character can have several players:
  * that first step is what decides. Only the GM can take over, and give it back after.
  */
 export function CraftBody({ sessionId, characterId, kind, stations, station: atStation, ensureSession, head, tail }: Omit<OpenCraft, "sessionId"> & {
@@ -124,7 +123,7 @@ export function CraftBody({ sessionId, characterId, kind, stations, station: atS
     {viewer.isGM && returnTo && <button type="button" onClick={giveBack} className={btn} data-testid="craft-give-back"><Undo2 className="h-3.5 w-3.5" /> Give back to {returnTo.name}</button>}
     <button type="button" onClick={stepAway} className="h-7 px-2 rounded-md text-[11px] text-stone-400 hover:text-stone-100" data-testid="craft-step-away">Step away</button>
   </> : present ? <>
-    <span className={chip} data-testid="craft-watching"><Eye className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{returnTo?.id === viewer.userId ? "The GM has taken over — watching" : `${String(session.state.driverName ?? "Someone")} is crafting — watching`}</span></span>
+    <span className={chip} data-testid="craft-watching"><Eye className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{returnTo?.id === viewer.userId ? "The GM has taken over, watching" : `${String(session.state.driverName ?? "Someone")} is crafting, watching`}</span></span>
     {viewer.isGM && <button type="button" onClick={takeOver} className={btn} data-testid="craft-take-over"><Hand className="h-3.5 w-3.5" /> Take over</button>}
   </> : null;
   const showTool = !missingStation && (planning || (sessionId && session.ready && session.note));
@@ -203,7 +202,7 @@ export function CraftBench({ noteId }: { noteId: string }) {
         <>
           <div className="flex items-center gap-1.5">{head}<span className="ml-auto">{gear}</span></div>
           {note.isTemplate ? <div className="text-xs text-stone-500 p-2 rounded-md border border-dashed border-stone-700">Stations made from this template open their craft here.</div>
-            : <div className="rounded-lg border border-stone-700 bg-stone-900/60 p-3 text-xs text-stone-400 flex items-center gap-2" data-testid="craft-bench-unheld"><Icon className="h-4 w-4 text-amber-400/80" /> Give this to a character to craft with it — their {CRAFT_KIND_LABEL[kind]} opens here.</div>}
+            : <div className="rounded-lg border border-stone-700 bg-stone-900/60 p-3 text-xs text-stone-400 flex items-center gap-2" data-testid="craft-bench-unheld"><Icon className="h-4 w-4 text-amber-400/80" /> Give this to a character to craft with it, their {CRAFT_KIND_LABEL[kind]} opens here.</div>}
         </>
       ) : <CraftBody sessionId={sessionId} characterId={holder.id} kind={kind} station={noteId} ensureSession={ensureSession} head={head} tail={gear} />}
     </div>
@@ -234,7 +233,7 @@ function StationSetup({ noteId }: { noteId: string }) {
   const opt = (on: boolean) => `h-7 px-2.5 rounded-md border text-[11px] inline-flex items-center gap-1.5 ${on ? "border-amber-500 bg-amber-500/10 text-amber-100" : "border-stone-700 bg-stone-900 text-stone-300 hover:border-stone-500"}`;
   return (
     <div className="rounded-lg border border-stone-700 bg-stone-900/60 p-2.5 space-y-2.5" data-testid="craft-station-setup">
-      <div className="text-[10px] uppercase tracking-wide text-amber-400/80">{kind ? "Station setup" : "Make this a crafting station"} <span className="normal-case tracking-normal text-stone-500">— GM only</span></div>
+      <div className="text-[10px] uppercase tracking-wide text-amber-400/80">{kind ? "Station setup" : "Make this a crafting station"} <span className="normal-case tracking-normal text-stone-500">GM only</span></div>
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="text-[11px] text-stone-400 w-24">Craft</span>
         {(["forge", "alchemy", "rune"] as CraftKind[]).map((k) => { const I = CRAFT_ICON[k]; return <button key={k} type="button" onClick={() => setKind(k)} className={opt(kind === k)} data-testid={`station-kind-${k}`}><I className="h-3.5 w-3.5" />{CRAFT_KIND_LABEL[k]}</button>; })}
@@ -262,7 +261,7 @@ function StationSetup({ noteId }: { noteId: string }) {
               {!defs.length && <span className="text-[11px] text-stone-500">No {CRAFT_KIND_LABEL[kind]} recipes yet.</span>}
             </div>
           )}
-          <div className="text-[10px] text-stone-500 pl-[6.4rem]">Knowing a recipe (its scroll) isn't enough — it also has to be made at a station that allows it.</div>
+          <div className="text-[10px] text-stone-500 pl-[6.4rem]">Knowing a recipe (its scroll) isn't enough: it also has to be made at a station that allows it.</div>
         </div>
       </>}
     </div>
@@ -300,7 +299,7 @@ export function CraftStation({ noteId, kinds = ["forge", "alchemy", "rune"] }: {
   const [busy, setBusy] = useState<CraftKind | null>(null);
   const note = state.notes.get(noteId);
   if (!note) return null;
-  if (note.isTemplate) return <div className="text-xs text-stone-500 p-2 rounded border border-dashed border-stone-700">Crafting — the characters made from this template craft here.</div>;
+  if (note.isTemplate) return <div className="text-xs text-stone-500 p-2 rounded border border-dashed border-stone-700">Crafting: the characters made from this template craft here.</div>;
   const mine = note.ownerIds.includes(viewer.userId) || viewer.isGM;
   const sessions: AgNote[] = follow(state, noteId, "crafting").map((id) => state.notes.get(id)).filter((n): n is AgNote => !!n && n.type === "craft");
   const pending = viewer.isGM ? follow(state, noteId, "experiments").map((id) => state.notes.get(id)).filter((n): n is AgNote => !!n && valueOn(state, n.id, "status") === "Waiting for the GM") : [];

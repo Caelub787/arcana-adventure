@@ -114,7 +114,7 @@ export function GlobalSearch({
     staleTime: 30_000,
   });
 
-  // Characters in this campaign — server-side filtered by user access
+  // Characters in this campaign, server-side filtered by user access
   const charactersQuery = useQuery<Character[]>({
     queryKey: ["global-search-characters", campaignId],
     queryFn: () => api.getCampaignCharacters(campaignId),
@@ -122,7 +122,7 @@ export function GlobalSearch({
     staleTime: 30_000,
   });
 
-  // System items (public — available in libraries to all users; pass campaignId
+  // System items (public, available in libraries to all users; pass campaignId
   // so the campaign GM's private library entries are included for members)
   const itemsQuery = useQuery<Item[]>({
     queryKey: ["global-search-items", campaignId],
@@ -131,7 +131,7 @@ export function GlobalSearch({
     staleTime: 60_000,
   });
 
-  // System spells (public — available in libraries to all users; pass campaignId
+  // System spells (public, available in libraries to all users; pass campaignId
   // so the campaign GM's private library entries are included for members)
   const spellsQuery = useQuery<SystemSpell[]>({
     queryKey: ["global-search-spells", campaignId],
@@ -140,7 +140,7 @@ export function GlobalSearch({
     staleTime: 60_000,
   });
 
-  // World wiki articles for the campaign — server-side filtered by visibility/access
+  // World wiki articles for the campaign, server-side filtered by visibility/access
   const wikiQuery = useQuery<any[]>({
     queryKey: ["global-search-wiki", worldId, debouncedQuery],
     queryFn: () => fetchJSON(`/api/worlds/${worldId}/wiki-search?q=${encodeURIComponent(debouncedQuery)}`),
@@ -184,7 +184,7 @@ export function GlobalSearch({
       for (const it of itemsQuery.data) {
         // Filter to current campaign system if specified
         if (campaignSystem && (it as any).system && (it as any).system !== campaignSystem) continue;
-        // Skip live templates from search results — those are admin tools
+        // Skip live templates from search results, those are admin tools
         if ((it as any).isLiveTemplate) continue;
         if (matchScore(it.name, ql) > 0) {
           hits.push({

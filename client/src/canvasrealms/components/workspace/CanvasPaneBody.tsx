@@ -150,7 +150,7 @@ function CanvasPaneInner({ canvasNode, paneId, onClosePane }: Props) {
   // (and therefore the server has had a chance to hydrate the room from
   // Postgres). Before that, an empty doc would briefly clear the REST-fetched
   // list and flash the canvas to "empty". Once connected, an empty Y.Map is
-  // authoritative — the canvas really has zero members.
+  // authoritative, the canvas really has zero members.
   useEffect(() => {
     if (!yMap || !realtime) return;
     if (realtime.status !== "connected") return;
@@ -206,7 +206,7 @@ function CanvasPaneInner({ canvasNode, paneId, onClosePane }: Props) {
     const raf = requestAnimationFrame(() => publishCanvasCenter());
     return () => {
       cancelAnimationFrame(raf);
-      // Only clear if we're still the publisher — avoid clobbering a
+      // Only clear if we're still the publisher, avoid clobbering a
       // pane that mounted right after us.
       canvasCenterRef.current = null;
     };
@@ -311,7 +311,7 @@ function CanvasPaneInner({ canvasNode, paneId, onClosePane }: Props) {
   // Low-level POST: when `id` is provided, the server reuses that exact UUID
   // (used by undo-restore). Otherwise the DB allocates a fresh id. Returns
   // the created row, or null on failure. Like deleteMember, this does not
-  // record undo history — callers handle that.
+  // record undo history, callers handle that.
   const createMember = useCallback(
     async (payload: {
       id?: string;
@@ -477,7 +477,7 @@ function CanvasPaneInner({ canvasNode, paneId, onClosePane }: Props) {
       const cur = membersRef.current;
       const curById = new Map(cur.map((m) => [m.id, m] as const));
 
-      // 1. Pos/size updates for members present in both — apply locally first
+      // 1. Pos/size updates for members present in both, apply locally first
       //    for instant feedback, then push to server/peers.
       const updatedMembers = cur.map((m) => {
         const s = snap.get(m.id);
@@ -601,7 +601,7 @@ function CanvasPaneInner({ canvasNode, paneId, onClosePane }: Props) {
           (c.type === "dimensions" && c.resizing === false),
       );
       // Stream live during drag/resize when the realtime Y.Map is available
-      // — peers see motion in real time, not just on drop. When realtime is
+      //, peers see motion in real time, not just on drop. When realtime is
       // absent we fall back to the drop-end REST patch only (to avoid
       // hammering the API every frame).
       changes.forEach((change) => {
@@ -761,7 +761,7 @@ function CanvasPaneInner({ canvasNode, paneId, onClosePane }: Props) {
   // finger drags from the sidebar: the canvas body owns ALL drops inside
   // the pane and adds the dropped node as a member at the drop point.
   // Edge-based splits are intentionally disabled here so finger-drops
-  // near a pane border behave the same as mouse drops — they add a
+  // near a pane border behave the same as mouse drops, they add a
   // member at that location rather than splitting the pane. Splits can
   // still be triggered by dropping onto a different pane or via the
   // pane controls.

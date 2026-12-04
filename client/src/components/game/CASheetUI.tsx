@@ -82,7 +82,7 @@ export function CaField({
   );
 }
 
-/** Label on the left, value on the right — Rank, Physique, Energy Pool. */
+/** Label on the left, value on the right, Rank, Physique, Energy Pool. */
 export function CaStatRow({
   label,
   value,
@@ -134,7 +134,7 @@ export type CaInlineTransform = (draft: any) => any;
 /**
  * One value open for editing at a time, opened by double-click or long-press.
  *
- * `write` is what actually persists — the caller supplies it because the
+ * `write` is what actually persists, the caller supplies it because the
  * Overview writes through `onUpdate` while the Skills tab writes through a
  * mutation, and neither should have to care which the other uses.
  */
@@ -345,13 +345,13 @@ export function clampToBounds(draft: any, bounds: { min: number; max: number }):
 // headers with their medallions, the flourish between sections.
 //
 // The gilding is its own token (`--ca-gilt*`, defined in index.css) rather
-// than `amber-*`. Amber is remapped per theme — it is blue in the default one
-// — so building the ornament from it turned the frame, the medallions and the
+// than `amber-*`. Amber is remapped per theme, it is blue in the default one
+//, so building the ornament from it turned the frame, the medallions and the
 // rules blue along with everything else. The surfaces underneath still use
 // `stone-*` and follow the theme; only the metal is fixed.
 // ---------------------------------------------------------------------------
 
-/** The corner flourishes on the frame — two hairlines and a dot. */
+/** The corner flourishes on the frame, two hairlines and a dot. */
 function CaCorner({ at }: { at: "tl" | "tr" | "bl" | "br" }) {
   const pos = {
     tl: "top-1.5 left-1.5 border-t border-l rounded-tl",
@@ -417,7 +417,7 @@ export function CaDivider() {
 
 /**
  * One fact, boxed: an icon, the value, and the field's name beneath it in
- * small caps. This is the sheet's unit of information — the fundamentals and
+ * small caps. This is the sheet's unit of information, the fundamentals and
  * the bio are both rows of these.
  */
 export function CaChip({
@@ -495,7 +495,7 @@ export function CaChipGroup({ children, cols = 4 }: { children: React.ReactNode;
   );
 }
 
-/** A cell inside a CaChipGroup — same shape as a chip, without its own box. */
+/** A cell inside a CaChipGroup, same shape as a chip, without its own box. */
 export function CaChipCell({
   icon,
   label,
@@ -590,7 +590,7 @@ export function CaSection({
   );
 }
 
-/** A darker well inside a section — the overload editor, the wound diagram. */
+/** A darker well inside a section, the overload editor, the wound diagram. */
 export function CaInset({
   children,
   className = "",
@@ -681,7 +681,7 @@ export function CaInlineField({
   min,
   max,
   wide = false,
-  empty = "—",
+  empty = "None",
   testId,
   decimal = false,
 }: {

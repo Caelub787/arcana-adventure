@@ -1,7 +1,7 @@
 /**
  * The two panels and what each is for: Sheets holds the things a table is
  * built from, Notes holds what people write. A note is never locked by Player
- * view — writing in one is playing — and everything in either list answers a
+ * view, writing in one is playing, and everything in either list answers a
  * right-click with the same menu its buttons open.
  */
 import { describe, it, expect } from "vitest";
@@ -11,7 +11,7 @@ const SHEETS_TABS = ["characters", "abilities", "items", "beasts"];
 const NOTES_TABS = ["notes"];
 
 describe("which panel holds what", () => {
-  it("keeps notes out of the Sheets panel — they have a panel of their own", () => {
+  it("keeps notes out of the Sheets panel, they have a panel of their own", () => {
     expect(SHEETS_TABS).not.toContain("notes");
     expect(NOTES_TABS).toEqual(["notes"]);
   });
@@ -24,8 +24,7 @@ describe("which panel holds what", () => {
 
 /**
  * Player view locks a sheet's page so nobody rearranges the layout mid-game.
- * A note has no layout to protect, so it stays open to whoever may edit it —
- * and a sheet the server won't let you write to is read-only either way.
+ * A note has no layout to protect, so it stays open to whoever may edit it, * and a sheet the server won't let you write to is read-only either way.
  */
 describe("when a page is locked", () => {
   const locked = (p: { type: string; play: boolean; readOnly?: boolean; embedded?: boolean; gmSection?: boolean }) => {

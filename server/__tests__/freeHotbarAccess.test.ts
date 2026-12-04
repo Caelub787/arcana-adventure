@@ -214,7 +214,7 @@ const libraryEntry = {
   itemId: libraryItem.id,
 };
 
-describe("GET /api/campaigns/:campaignId/free-hotbar — revoked access is hidden", () => {
+describe("GET /api/campaigns/:campaignId/free-hotbar: revoked access is hidden", () => {
   it("returns the character entry while the player still has view permission", async () => {
     h.storage.getFreeHotbarEntries.mockResolvedValue([charEntry]);
     h.storage.getCharacter.mockResolvedValue(foreignChar);
@@ -323,7 +323,7 @@ describe("GET /api/campaigns/:campaignId/free-hotbar — revoked access is hidde
   });
 });
 
-describe("GET /api/campaigns/:campaignId/free-hotbar — enriched stat fields + canEdit", () => {
+describe("GET /api/campaigns/:campaignId/free-hotbar: enriched stat fields + canEdit", () => {
   const statFields = {
     hp: foreignChar.hp,
     maxHp: foreignChar.maxHp,
@@ -429,7 +429,7 @@ describe("GET /api/campaigns/:campaignId/free-hotbar — enriched stat fields + 
   });
 });
 
-describe("GET /api/campaigns/:campaignId/free-hotbar — library items are GM-only", () => {
+describe("GET /api/campaigns/:campaignId/free-hotbar: library items are GM-only", () => {
   it("returns library-item entries to the GM", async () => {
     h.storage.getFreeHotbarEntries.mockResolvedValue([
       { ...libraryEntry, userId: gm },
@@ -473,7 +473,7 @@ describe("GET /api/campaigns/:campaignId/free-hotbar — library items are GM-on
   });
 });
 
-describe("PUT /api/campaigns/:campaignId/free-hotbar — write-path guards", () => {
+describe("PUT /api/campaigns/:campaignId/free-hotbar: write-path guards", () => {
   const putHotbar = (user: string, body: any) =>
     api(`/api/campaigns/${campaignId}/free-hotbar`, { method: "PUT", user, body });
 
@@ -687,7 +687,7 @@ describe("PUT /api/campaigns/:campaignId/free-hotbar — write-path guards", () 
   });
 });
 
-describe("GET /api/campaigns/:campaignId/free-hotbar — route-level guards", () => {
+describe("GET /api/campaigns/:campaignId/free-hotbar: route-level guards", () => {
   it("rejects unauthenticated requests", async () => {
     const res = await api(`/api/campaigns/${campaignId}/free-hotbar`);
     expect(res.status).toBe(401);

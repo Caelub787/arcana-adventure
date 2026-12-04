@@ -1,4 +1,4 @@
-// Per-device "compact floating panels" preference — a plain localStorage
+// Per-device "compact floating panels" preference, a plain localStorage
 // flag, deliberately not synced to the account, so a player can turn it on
 // for one cramped device (e.g. a folded/unfolded phone where desktop-style
 // floating panels render at full desktop size) without it following them to

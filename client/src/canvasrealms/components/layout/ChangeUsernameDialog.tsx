@@ -134,7 +134,7 @@ export function ChangeUsernameDialog({
               aria-invalid={!!error}
             />
             <p className="text-xs text-muted-foreground">
-              {MIN_LEN}–{MAX_LEN} characters. Letters, numbers, underscores,
+              {MIN_LEN} to {MAX_LEN} characters. Letters, numbers, underscores,
               and dashes.
             </p>
             {error && (

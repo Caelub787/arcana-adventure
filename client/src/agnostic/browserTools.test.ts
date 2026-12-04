@@ -4,7 +4,7 @@
  * The tabs were sharing a row with four building tools in a panel barely
  * wide enough for the tabs alone, so they read "Ch…", "Sp…", "Abi…". These
  * pin the order the GM asked for and the tools being the GM's whatever view
- * they are in — the thing that had them hunting for the item smith.
+ * they are in, the thing that had them hunting for the item smith.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";

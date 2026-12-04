@@ -48,10 +48,9 @@ const DialogContent = React.forwardRef<
       if (el) {
         // Acquire z ONCE per mount (dataset guard). Radix re-attaches this
         // ref on EVERY re-render, so without the guard each keystroke inside
-        // the dialog grabbed fresh z slots and rewrote both fixed layers —
-        // the browser re-composited the backdrop/panel pair per letter,
+        // the dialog grabbed fresh z slots and rewrote both fixed layers, // the browser re-composited the backdrop/panel pair per letter,
         // which flashed the dark backdrop over the form (worst on mobile).
-        // Also: two DISTINCT slots, overlay strictly BELOW content — an
+        // Also: two DISTINCT slots, overlay strictly BELOW content, an
         // equal-z tie let compositors transiently paint the backdrop on top.
         if (el.dataset.zAcquired !== "1") {
           el.dataset.zAcquired = "1";

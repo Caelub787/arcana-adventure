@@ -1,5 +1,4 @@
-// Drawing for the crafting tools: glowing metal, finished weapons, sigils —
-// and the pictures crafted items get as their portraits.
+// Drawing for the crafting tools: glowing metal, finished weapons, sigils, // and the pictures crafted items get as their portraits.
 import { FORGE_SHAPES, FORGE_COLS, FORGE_ROWS, FINE_COLS, FINE_ROWS, PART_SCALE, assemblyOrder, shapeMask, metalBounds, type ForgePart, type Metal, type RunePlacement } from "@shared/agnostic/crafting";
 
 /** Metal colour by heat (0 cold … 1 white-hot), tinted toward the material's own colour when cool. */
@@ -121,7 +120,7 @@ type Piece = { p: ForgePart; metal: Metal; b: { c0: number; r0: number; c1: numb
 const CROSS: Record<string, "base" | "middle"> = { axe_head: "base", scythe_blade: "base", hammer_head: "middle" };
 
 /**
- * A whole weapon on a dark, glowing backdrop — the finished item's picture. Each part is drawn exactly as it was made
+ * A whole weapon on a dark, glowing backdrop, the finished item's picture. Each part is drawn exactly as it was made
  * (its own cells, cropped to the metal, never stretched), all at one scale, and joined end to end along the weapon:
  * pommel, handle, guard, then the blade. A part made without the anvil (Quick Craft) is drawn as its outline.
  */
@@ -208,7 +207,7 @@ export function weaponPortrait(parts: Array<{ part: ForgePart; color: string; /*
   return c.toDataURL("image/png");
 }
 
-/** One part, as it came off the anvil — the metal itself, filling the picture (cropped, not stretched). */
+/** One part, as it came off the anvil, the metal itself, filling the picture (cropped, not stretched). */
 export function partPortrait(shape: string, metal: Metal | null, color: string, size = 256): string {
   const c = document.createElement("canvas");
   c.width = c.height = size;
@@ -251,8 +250,7 @@ export interface RuneLook {
 /** A sigil in a box: carved (a groove with a lit edge) or drawn (ink, glowing if the ink does). */
 /**
  * A sigil whose strokes were not all laid down in the same ink. Each ink's
- * strokes are drawn together, so every part keeps its own colour and glow —
- * which is the whole point of a rune that takes two inks.
+ * strokes are drawn together, so every part keeps its own colour and glow, * which is the whole point of a rune that takes two inks.
  */
 export function drawSigilParts(
   ctx: CanvasRenderingContext2D, strokes: number[][][], parts: Array<{ color: string; glow: number } | null> | undefined,

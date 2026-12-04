@@ -250,7 +250,7 @@ beforeEach(() => {
   });
 });
 
-describe("CR node privacy — list / get filtering for viewers", () => {
+describe("CR node privacy: list / get filtering for viewers", () => {
   it("hides a private node from a plain viewer when listing", async () => {
     const { status, json } = await asUser(VIEWER, "GET", `/realms/${realmId}/nodes`);
     expect(status).toBe(200);
@@ -282,7 +282,7 @@ describe("CR node privacy — list / get filtering for viewers", () => {
   });
 });
 
-describe("CR node privacy — granted viewer sees the granted private node", () => {
+describe("CR node privacy: granted viewer sees the granted private node", () => {
   it("includes the granted private node in the list", async () => {
     const { status, json } = await asUser(GRANTED, "GET", `/realms/${realmId}/nodes`);
     expect(status).toBe(200);
@@ -300,7 +300,7 @@ describe("CR node privacy — granted viewer sees the granted private node", () 
   });
 });
 
-describe("CR node write — granted viewer is content-only", () => {
+describe("CR node write: granted viewer is content-only", () => {
   it("lets a granted viewer edit content fields", async () => {
     const newTitle = `Edited by grantee ${RUN}`;
     const { status, json } = await asUser(GRANTED, "PATCH", `/nodes/${privateNodeId}`, {
@@ -342,7 +342,7 @@ describe("CR node write — granted viewer is content-only", () => {
   });
 });
 
-describe("CR node write — editor / owner are unaffected", () => {
+describe("CR node write: editor / owner are unaffected", () => {
   it("lets an editor toggle a node's privacy", async () => {
     const { status, json } = await asUser(EDITOR, "PATCH", `/nodes/${togglePrivateNodeId}`, {
       isPrivate: false,
