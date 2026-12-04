@@ -56,7 +56,11 @@ export function CalendarPanel({ campaignId, isGM, anchor, onClose }: {
   // At least wide enough for a month of a seven day week; otherwise as wide
   // as the strip it hangs from, and never off the side of the screen.
   const width = Math.min(Math.max(anchor?.width ?? 0, 420), vw - 32);
-  const x = anchor ? Math.min(Math.max(12, anchor.x), vw - width - 12) : Math.max(16, Math.round((vw - width) / 2));
+  // Centred on the strip rather than flush with its left edge: when the panel
+  // is the wider of the two, hanging it off the left makes the pair look
+  // knocked sideways.
+  const under = anchor ? Math.round(anchor.x + anchor.width / 2 - width / 2) : Math.round((vw - width) / 2);
+  const x = Math.min(Math.max(12, under), Math.max(12, vw - width - 12));
 
   return (
     <FloatingPanel
@@ -116,35 +120,46 @@ function Today({ cal, calendar, date, isGM }: {
   const weekday = weekdayName(calendar, date);
   const at = cal.instant ?? instantOf(calendar, date);
   const move = (by: number) => cal.setInstant(calendar.id, at + by);
-  const step = "h-6 w-7 grid place-items-center rounded border border-stone-700 bg-stone-800 text-[11px] text-stone-300 hover:bg-stone-700 hover:border-amber-600/60 transition-colors";
+  /** Jump to a given hour of today, forward into tomorrow if it has gone. */
+  const toHour = (hour: number) => {
+    const whole = Math.floor(at + 1e-9);
+    const want = whole + hour / calendar.hoursPerDay;
+    cal.setInstant(calendar.id, want > at + 1e-9 ? want : want + 1);
+  };
+  const h = calendar.hoursPerDay;
+  const jumps: [string, number][] = [
+    ["Dawn", Math.round(h * 0.25)],
+    ["Midday", Math.round(h * 0.5)],
+    ["Dusk", Math.round(h * 0.75)],
+    ["Midnight", 0],
+  ];
+  const chip = "h-6 px-2 rounded text-[11px] text-stone-300 bg-stone-800/80 border border-stone-700 hover:bg-stone-700 hover:border-amber-600/60 hover:text-amber-200 transition-colors";
 
   return (
-    <div className="shrink-0 px-3 py-2.5 border-b border-stone-800 bg-stone-950/40" data-testid="calendar-today">
-      <div className="flex items-center gap-3">
-        <div className="min-w-0 flex-1">
+    <div className="shrink-0 px-3 pt-2.5 pb-2 border-b border-stone-800 bg-stone-950/40" data-testid="calendar-today">
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
           {weekday && <div className="text-[10px] uppercase tracking-wider text-stone-500 leading-none">{weekday}</div>}
-          <div className="text-[15px] font-semibold text-amber-100 leading-tight truncate mt-1" data-testid="calendar-now-date">
+          <div className="text-base font-semibold text-amber-100 leading-tight truncate mt-1" data-testid="calendar-now-date">
             {formatDate(calendar, date)}
           </div>
         </div>
-        <div className="text-right shrink-0">
-          <div className="text-xl font-semibold text-amber-200 leading-none tabular-nums" data-testid="calendar-now-time">
-            {formatClock(calendar, at)}
-          </div>
-          {dayPartAt(calendar, at) && (
-            <div className="text-[10px] text-stone-500 leading-none mt-1">{dayPartAt(calendar, at)}</div>
-          )}
+        <div className="text-2xl font-semibold text-amber-200 leading-none tabular-nums shrink-0" data-testid="calendar-now-time">
+          {formatClock(calendar, at)}
         </div>
       </div>
       {isGM && (
-        <div className="flex items-center gap-1 mt-2">
-          <button type="button" className={step} onClick={() => move(-1 / calendar.hoursPerDay)} title="An hour earlier" data-testid="calendar-hour-back">&minus;h</button>
-          <button type="button" className={step} onClick={() => move(1 / calendar.hoursPerDay)} title="An hour later" data-testid="calendar-hour-on">+h</button>
+        <div className="flex flex-wrap items-center gap-1 mt-2">
+          <button type="button" className={chip} onClick={() => move(-1 / h)} title="An hour earlier">&minus;1h</button>
+          <button type="button" className={chip} onClick={() => move(1 / h)} title="An hour later">+1h</button>
+          <button type="button" className={chip} onClick={() => move(-1)} title="Yesterday">&minus;1d</button>
+          <button type="button" className={chip} onClick={() => move(1)} title="Tomorrow">+1d</button>
           <span className="w-1" />
-          <button type="button" className={step} onClick={() => move(-1)} title="Yesterday" data-testid="calendar-day-back">&minus;d</button>
-          <button type="button" className={step} onClick={() => move(1)} title="Tomorrow" data-testid="calendar-day-on">+d</button>
-          <span className="flex-1" />
-          <span className="text-[10px] text-stone-600">Everyone sees this change</span>
+          {jumps.map(([label, hour]) => (
+            <button key={label} type="button" className={chip} onClick={() => toHour(hour)} title={`Forward to ${label.toLowerCase()}`}>
+              {label}
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -270,16 +285,15 @@ function MonthSection({ calendar, calendars, date, isGM, campaignId }: {
   const showingNow = year === date.year && month === date.month;
 
   return (
-    <PanelSection id="calendar-month" title="The month" testId="section-calendar-month"
-      summary={inMonth.length
-        ? `${calendar.months[date.month]?.name} · ${inMonth.length} on`
-        : calendar.months[date.month]?.name}>
+    <div className="space-y-2.5 pt-2.5" data-testid="section-calendar-month">
+      {/* No fold around this. Opening a calendar and being shown a list of
+          headings to press is not being shown a calendar. */}
       <div className="flex items-center justify-between gap-2">
-        <button type="button" className={small} onClick={() => step(-1)} data-testid="calendar-month-back"><ChevronLeft className="h-3.5 w-3.5" /></button>
-        <span className="text-xs text-stone-300 truncate" data-testid="calendar-month-label">
-          {calendar.months[month]?.name} · {year}{calendar.yearSuffix ? ` ${calendar.yearSuffix}` : ""}
+        <button type="button" className={`${small} w-7`} onClick={() => step(-1)} aria-label="Previous month" data-testid="calendar-month-back"><ChevronLeft className="h-3.5 w-3.5" /></button>
+        <span className="text-sm font-medium text-amber-100 truncate" data-testid="calendar-month-label">
+          {calendar.months[month]?.name} {year}{calendar.yearSuffix ? ` ${calendar.yearSuffix}` : ""}
         </span>
-        <button type="button" className={small} onClick={() => step(1)} data-testid="calendar-month-on"><ChevronRight className="h-3.5 w-3.5" /></button>
+        <button type="button" className={`${small} w-7`} onClick={() => step(1)} aria-label="Next month" data-testid="calendar-month-on"><ChevronRight className="h-3.5 w-3.5" /></button>
       </div>
       <CalendarMonthGrid
         cal={calendar} year={year} month={month}
@@ -290,28 +304,25 @@ function MonthSection({ calendar, calendars, date, isGM, campaignId }: {
         testId="calendar-month-grid"
       />
 
-      {picked === null && (
-        <div className="pt-1 border-t border-stone-800/80 space-y-1.5">
-          <div className="text-[10px] uppercase tracking-wide text-stone-500">Coming up</div>
+      <div className="pt-1.5 border-t border-stone-800 space-y-1.5" data-testid="calendar-day-detail">
+        <div className="text-[10px] uppercase tracking-wider text-stone-500">
+          {picked === null ? "Coming up" : formatDate(calendar, { year, month, day: picked, hour: 0 })}
+        </div>
+        {picked === null ? (
           <ComingUp cal={calendar} now={date} found={soon} />
-        </div>
-      )}
-
-      {picked !== null && pickedDay !== null && (
-        <div className="space-y-1.5 pt-1" data-testid="calendar-day-detail">
-          <div className="text-[11px] text-stone-400">
-            {formatDate(calendar, { year, month, day: picked, hour: 0 })}
-          </div>
-          {onPickedDay.length === 0 && <div className="text-[11px] text-stone-500">Nothing on this day.</div>}
-          {onPickedDay.map((e) => (
-            <EventRow key={e.id} event={e} cal={calendar} onRemove={isGM ? (id) => void removeEvent(id) : undefined} />
-          ))}
-          {isGM && (
-            <AddEvent cal={calendar} day={{ year, month, day: picked, hour: 0 }} onAdd={(body) => addEvent(body)} />
-          )}
-        </div>
-      )}
-    </PanelSection>
+        ) : (
+          <>
+            {onPickedDay.length === 0 && <div className="text-[11px] text-stone-500">Nothing on this day.</div>}
+            {onPickedDay.map((e) => (
+              <EventRow key={e.id} event={e} cal={calendar} onRemove={isGM ? (id) => void removeEvent(id) : undefined} />
+            ))}
+            {isGM && (
+              <AddEvent cal={calendar} day={{ year, month, day: picked, hour: 0 }} onAdd={(body) => addEvent(body)} />
+            )}
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

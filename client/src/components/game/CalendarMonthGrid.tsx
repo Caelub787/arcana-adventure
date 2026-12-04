@@ -39,12 +39,15 @@ export function CalendarMonthGrid({ cal, year, month, selected, today, marked, o
     const picked = selected === day;
     const isToday = today === day;
     const busy = marked?.has(day) ?? false;
-    const base = "relative h-8 rounded text-xs flex items-center justify-center transition-colors";
+    // A fixed row height rather than a square: a square cell at panel width
+    // makes December three hundred pixels tall and pushes everything under
+    // the grid off the bottom of the panel.
+    const base = "relative h-8 rounded text-[13px] flex items-center justify-center transition-colors";
     const look = picked
       ? "bg-amber-600 text-white font-bold"
       : isToday
-        ? "bg-stone-800 text-amber-300 ring-1 ring-amber-500/70"
-        : "bg-stone-800/60 text-stone-300 hover:bg-stone-700";
+        ? "bg-amber-500/15 text-amber-200 font-semibold ring-1 ring-amber-500/70"
+        : "bg-stone-800/50 text-stone-300 hover:bg-stone-700/80";
     return (
       <button
         key={day}
@@ -73,7 +76,7 @@ export function CalendarMonthGrid({ cal, year, month, selected, today, marked, o
     return (
       <div className="flex flex-wrap gap-1" data-testid={testId}>
         {days.map((d) => (
-          <span key={d} className="w-8">{cell(d)}</span>
+          <span key={d} className="w-9">{cell(d)}</span>
         ))}
       </div>
     );
@@ -83,7 +86,7 @@ export function CalendarMonthGrid({ cal, year, month, selected, today, marked, o
     <div data-testid={testId}>
       <div className="grid gap-1 mb-1" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
         {cal.weekdays.map((name) => (
-          <span key={name} className="text-[10px] uppercase tracking-wide text-stone-500 text-center truncate" title={name}>
+          <span key={name} className="text-[10px] uppercase tracking-wider text-stone-500 text-center truncate pb-0.5" title={name}>
             {name.slice(0, 3)}
           </span>
         ))}

@@ -6,9 +6,9 @@
  * left because during a session it is the part that actually moves, and the
  * GM's controls for it hang off it.
  *
- * Pressing it opens the calendar directly underneath, the same width and
- * tight against the bottom edge, so the strip and the panel read as one
- * thing rather than as a button that happens to summon a window.
+ * Pressing it opens the calendar directly underneath, centred on the strip,
+ * so the two read as one thing rather than as a button that happens to
+ * summon a window somewhere else.
  *
  * On a phone there is no room for a week, so it is the day and the time.
  *
@@ -96,6 +96,8 @@ export function CalendarTracker({ campaignId, isGM, hidden }: {
   const part = dayPartAt(active, at);
   const move = (to: Instant) => setInstant(active.id, to);
   const compact = isMobile || week.length <= 1;
+  const month = active.months[date.month]?.name ?? "";
+  const year = active.yearSuffix ? `${date.year} ${active.yearSuffix}` : date.year;
 
   return (
     <>
@@ -105,8 +107,8 @@ export function CalendarTracker({ campaignId, isGM, hidden }: {
         data-testid="calendar-tracker"
       >
         <div
-          className={`chrome-frame flex items-stretch border border-stone-600/60 bg-stone-900/85 backdrop-blur-sm shadow-lg overflow-hidden transition-[border-radius] ${
-            open ? "rounded-t-lg rounded-b-none border-b-transparent border-amber-600/50" : "rounded-lg"
+          className={`chrome-frame flex items-stretch h-11 rounded-lg border bg-stone-900/85 backdrop-blur-sm shadow-lg overflow-hidden ${
+            open ? "border-amber-600/60" : "border-stone-600/60"
           }`}
         >
           <TimeCorner cal={active} at={at} part={part} isGM={isGM} onMove={move} />
@@ -115,52 +117,46 @@ export function CalendarTracker({ campaignId, isGM, hidden }: {
             type="button"
             onClick={show}
             title={formatDate(active, date)}
-            className="flex items-stretch hover:bg-amber-500/10 transition-colors group"
+            className="flex items-center gap-2 pl-2 pr-2.5 hover:bg-amber-500/10 transition-colors group"
             data-testid="button-calendar-tracker"
           >
             {compact ? (
-              <span className="flex items-center gap-2 px-3" data-testid="calendar-tracker-today">
+              <span className="flex items-center gap-1.5 text-sm" data-testid="calendar-tracker-today">
                 <CalendarDays className="h-4 w-4 text-amber-400/80 shrink-0" />
-                <span className="text-sm font-medium text-amber-100">{formatDayAndMonth(active, date)}</span>
+                <span className="font-medium text-amber-100">{formatDayAndMonth(active, date)}</span>
               </span>
             ) : (
               <>
-                <span className="flex items-stretch px-1 gap-0.5">
+                {/* The week. Today is the only thing picked out, because the
+                    rest of the row is there to say where today sits, not to
+                    be read. */}
+                <span className="flex items-center gap-px">
                   {week.map((day, i) => {
                     const isToday = absoluteDay(active, day) === today;
                     return (
                       <span
                         key={absoluteDay(active, day)}
-                        className="flex flex-col items-center justify-center w-11 py-1.5"
+                        className={`flex flex-col items-center justify-center w-[1.85rem] h-8 rounded ${
+                          isToday ? "bg-amber-500 text-stone-950" : "text-stone-400"
+                        }`}
                         data-testid={isToday ? "calendar-day-today" : undefined}
                       >
-                        <span className={`text-[9px] uppercase tracking-wider leading-none mb-1 ${isToday ? "text-amber-300/90" : "text-stone-500"}`}>
-                          {active.weekdays[i]?.slice(0, 3) ?? ""}
+                        <span className={`text-[8px] uppercase leading-none ${isToday ? "text-stone-900/70" : "text-stone-600"}`}>
+                          {active.weekdays[i]?.slice(0, 1) ?? ""}
                         </span>
-                        <span
-                          className={`grid place-items-center h-6 w-6 rounded-full text-[13px] leading-none tabular-nums ${
-                            isToday ? "bg-amber-500 text-stone-950 font-bold" : "text-stone-300"
-                          }`}
-                        >
+                        <span className={`text-xs leading-none mt-0.5 tabular-nums ${isToday ? "font-bold" : ""}`}>
                           {day.day + 1}
                         </span>
                       </span>
                     );
                   })}
                 </span>
-                <span className="flex flex-col items-start justify-center pl-2.5 pr-3 border-l border-stone-700/60" data-testid="calendar-tracker-date">
-                  <span className="text-[13px] text-amber-100 leading-tight whitespace-nowrap font-medium">
-                    {formatDate(active, date)}
-                  </span>
-                  <span className="text-[10px] text-stone-500 leading-tight truncate max-w-[10rem]">
-                    {calendars.length > 1 ? active.name : "Open the calendar"}
-                  </span>
+                <span className="ml-1.5 text-[13px] text-amber-100 whitespace-nowrap" data-testid="calendar-tracker-date">
+                  {month} {year}
                 </span>
               </>
             )}
-            <span className="grid place-items-center pr-2 text-stone-600 group-hover:text-amber-400 transition-colors">
-              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${open ? "rotate-180" : ""}`} />
-            </span>
+            <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-stone-600 group-hover:text-amber-400 transition-all ${open ? "rotate-180" : ""}`} />
           </button>
         </div>
       </div>
@@ -219,15 +215,12 @@ function TimeCorner({ cal, at, part, isGM, onMove }: {
       <button
         type="button"
         onClick={() => isGM && setShowing((v) => !v)}
-        className={`h-full flex flex-col items-center justify-center px-3.5 min-w-[5rem] ${isGM ? "hover:bg-amber-500/10 transition-colors" : "cursor-default"}`}
+        className={`h-full flex flex-col items-center justify-center px-3 ${isGM ? "hover:bg-amber-500/10 transition-colors" : "cursor-default"}`}
         title={isGM ? "Change the time" : clock}
         data-testid="calendar-time"
       >
-        <span className="text-[17px] font-semibold text-amber-100 leading-none tabular-nums">{clock}</span>
-        <span className="mt-1 text-[10px] text-stone-500 leading-none inline-flex items-center gap-0.5">
-          {part ?? (isGM ? "change" : "")}
-          {isGM && <ChevronDown className="h-2.5 w-2.5" />}
-        </span>
+        <span className="text-[15px] font-semibold text-amber-100 leading-none tabular-nums">{clock}</span>
+        {part && <span className="mt-0.5 text-[9px] uppercase tracking-wide text-stone-500 leading-none">{part}</span>}
       </button>
 
       {isGM && showing && (
