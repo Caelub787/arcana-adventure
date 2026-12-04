@@ -247,8 +247,18 @@ describe("what the smith is told about the app", () => {
     expect(APP_KNOWLEDGE).toMatch(/change its step to match the chart/i);
   });
 
-  it("tells it to ask rather than guess", () => {
-    expect(APP_KNOWLEDGE).toMatch(/ask a short question/i);
+  it("tells it to finish the job rather than stop and ask", () => {
+    // The whole point of the feature: one message in, one list to approve
+    // at the end. A smith that stops halfway to check is the feature not
+    // working, and that is what it was doing.
+    expect(APP_KNOWLEDGE).toMatch(/one message is one job/i);
+    expect(APP_KNOWLEDGE).toMatch(/Finish the job in this turn/i);
+    expect(APP_KNOWLEDGE).toMatch(/Never ask for permission to do what was asked/i);
+  });
+
+  it("tells it that handing something over does not need an approval first", () => {
+    expect(APP_KNOWLEDGE).toMatch(/goes over anyway and stays\s+waiting/i);
+    expect(APP_KNOWLEDGE).toMatch(/Saying no takes it back off them/i);
   });
 
   it("tells it to make everything that was asked for, not just the first thing", () => {

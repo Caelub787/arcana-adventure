@@ -18355,6 +18355,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   /**
+   * Say no to drafts.
+   *
+   * Its own route rather than a run of note.delete calls from the browser,
+   * because saying no is not only deleting the draft: the smith may already
+   * have put a copy of it on somebody's sheet, and that copy has to come
+   * off with it. One rule, one place, whether the GM presses Discard or
+   * tells the smith to bin it.
+   */
+  app.post("/api/ca/item-smith/discard", requireAuth, async (req, res) => {
+    const smith = await smithOwner(req);
+    if (!smith) return res.status(404).json({ error: "Not found" });
+    const campaignId = String(req.body?.campaignId || "");
+    const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).map((x: any) => String(x)).slice(0, 200);
+    if (!campaignId || !ids.length) return res.status(400).json({ error: "Nothing to discard" });
+    try {
+      const store = await getAgnosticStore({ kind: "campaign", id: campaignId });
+      const viewer = await resolveAgnosticScopeAccess(req.session.userId!, { kind: "campaign", id: campaignId });
+      if (!viewer?.isGM) return res.status(403).json({ error: "Only the GM can discard these" });
+      res.json(await smithChat.discard(store, ids, { viewer, host: agHost() }));
+    } catch (e: any) {
+      console.error("Item smith discard failed:", e?.message || e);
+      res.status(500).json({ error: "Couldn't discard those" });
+    }
+  });
+
+  /**
    * Where a GM can bring sheets in FROM.
    *
    * Their own campaigns — the ones they run, never ones they merely play in —

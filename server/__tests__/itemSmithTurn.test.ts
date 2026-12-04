@@ -62,6 +62,7 @@ import { runTurn, pendingOf, pendingFolderFor, approvedFolderFor, isPending, isS
 import * as ledger from "../itemSmithBudget";
 import { MAX_STEPS } from "../itemSmith";
 import { runPcTurn, findSheet } from "../itemSmithChat";
+import * as smithChat from "../itemSmithChat";
 import * as pc from "../itemSmithPc";
 
 function store() {
@@ -742,18 +743,20 @@ describe("giving a sheet to a character", () => {
     expect(out.reply).toMatch(/no sheet called "Steel Sword"/);
   });
 
-  it("approves something still waiting on its way over", async () => {
-    // Otherwise "waiting" stops meaning "not in play yet", which is the only
-    // thing it means.
+  it("hands over something still waiting, and leaves it waiting", async () => {
+    // It used to approve it on the way, which made the review pointless for
+    // the thing people actually ask for: twenty items onto a character
+    // either went through unread, or had to be approved first and asked for
+    // again. Now it is on the character AND still in the list to say no to.
     const s = withCharacter();
     s.notes.set("p1", { id: "p1", name: "New Dagger", type: "item", isTemplate: false, folder: pendingFolderFor("item") });
     const { serve } = pcThatSays(gift({ sheet: "New Dagger", to: "Ragnar", qty: "1", note: "" }));
     const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "give it", act: acting });
     await serve();
     await turn;
-    expect(s.notes.get("p1").folder).toBe(approvedFolderFor("item"));
-    expect(pendingOf(s)).toEqual([]);
     expect(s.__attached[0].noteId).toBe("p1");
+    expect(s.notes.get("p1").folder).toBe(pendingFolderFor("item"));
+    expect(pendingOf(s).map((n: any) => n.id)).toEqual(["p1"]);
   });
 
   it("makes something and gives it in the same turn", async () => {
@@ -995,7 +998,8 @@ describe("changing a roll", () => {
     await serve(); await turn;
     expect(s.__actions[0].options.roll.die).toBe("6");
     expect(s.__attached).toEqual([{ hostNoteId: "c1", noteId: "w1", qty: 1 }]);
-    expect(s.notes.get("w1").folder).toBe(approvedFolderFor("item"));
+    // Still waiting: handing it over no longer approves it.
+    expect(s.notes.get("w1").folder).toBe(pendingFolderFor("item"));
   });
 });
 
@@ -1078,5 +1082,60 @@ describe("scrapping a draft", () => {
     const out = await runPcTurn({ smith: {} as any, store: s, history: [], message: "bin it" });
     expect(s.notes.has("p1")).toBe(true);
     expect(out.reply).toMatch(/isn't allowed/);
+  });
+});
+
+/**
+ * Saying no to a draft that is already on somebody.
+ *
+ * The smith hands things over before the GM has approved them, so one
+ * message does the whole job and the GM reads the finished thing in place.
+ * The price of that is that "deny" has to undo it: a draft sitting in
+ * Andrew's inventory that the GM says no to must leave Andrew's inventory.
+ *
+ * Giving an item makes the character their own copy, so the thing to
+ * remove is not the draft but the copy of it, found by what it is a copy of.
+ */
+describe("saying no to a draft", () => {
+  const gm = { viewer: { userId: "u1", isGM: true } as any, host: {} as any };
+  const world = () => {
+    const s = store();
+    s.notes.set("c1", { id: "c1", name: "Andrew", type: "character", isTemplate: false, folder: "Party" });
+    s.notes.set("p1", { id: "p1", name: "Boomerang", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items" });
+    s.fieldsByNote.set("p1", new Map());
+    return s;
+  };
+
+  it("takes the copy it put on the character off again", async () => {
+    const s = world();
+    // What giving an item leaves behind: the draft, and the character's copy of it.
+    s.notes.set("cp1", { id: "cp1", name: "Boomerang", type: "item", isTemplate: false, folder: "Copies", copyOf: "p1" });
+    const out = await smithChat.discard(s, ["p1"], gm);
+    expect(out.gone).toEqual(["p1"]);
+    expect(s.notes.has("cp1")).toBe(false);
+    expect(s.notes.has("p1")).toBe(false);
+  });
+
+  it("leaves a copy of something else alone", async () => {
+    const s = world();
+    s.notes.set("cp2", { id: "cp2", name: "Real Sword", type: "item", isTemplate: false, folder: "Copies", copyOf: "other" });
+    await smithChat.discard(s, ["p1"], gm);
+    expect(s.notes.has("cp2")).toBe(true);
+  });
+
+  it("will not touch anything that isn't waiting", async () => {
+    const s = world();
+    s.notes.set("ok", { id: "ok", name: "Approved Thing", type: "item", isTemplate: false, folder: "Gear" });
+    const out = await smithChat.discard(s, ["ok"], gm);
+    expect(out.gone).toEqual([]);
+    expect(out.missed).toEqual(["ok"]);
+    expect(s.notes.has("ok")).toBe(true);
+  });
+
+  it("finds the copies by what they are copies of, not by name", () => {
+    const s = world();
+    s.notes.set("cp1", { id: "cp1", name: "Boomerang", type: "item", isTemplate: false, copyOf: "p1" });
+    s.notes.set("same", { id: "same", name: "Boomerang", type: "item", isTemplate: false, copyOf: null });
+    expect(smithChat.copiesOfDraft(s, "p1").map((n: any) => n.id)).toEqual(["cp1"]);
   });
 });

@@ -372,7 +372,7 @@ function PictureLine({ pics, onIndex }: { pics: Pictures; onIndex: () => void })
         {pics.working
           ? `Looking at your pictures… ${pics.indexed}${pics.total !== null ? ` of ${pics.total}` : ""}`
           : pics.total === null
-            ? "The smith hasn't looked at your picture library yet, so it can't find pictures."
+            ? "Your picture library hasn't been looked at yet. The smith starts this itself the first time it wants a picture; this is the same button."
             : `${left} picture${left === 1 ? "" : "s"} not looked at yet, the smith can't find those.`}
         {pics.lastError && !pics.working ? ` (${pics.lastError})` : ""}
       </span>
@@ -507,24 +507,29 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
   };
 
   /**
-   * Throw sheets away.
+   * Say no.
    *
-   * One at a time rather than in one call, because deleting a sheet is an
-   * ordinary op and there is no batch one: twenty-five of them is
-   * twenty-five small requests, which is fine for something a GM does once
-   * and is a great deal less code than a new op nothing else would use.
+   * Through the smith's own route rather than a run of note.delete calls,
+   * because saying no is more than deleting the draft: the smith hands
+   * things over before you approve them, so a draft may already be a copy
+   * sitting in somebody's inventory, and that copy has to come off with it.
+   * The server does both.
    */
   const discardMany = async (ids: string[]) => {
     if (!ids.length) return;
-    let gone = 0;
-    for (const id of ids) {
-      try { await request({ op: "note.delete", id }); gone++; }
-      catch (e: any) {
-        toast({ title: gone ? `Discarded ${gone}, then stopped` : "Couldn't discard it", description: e.message, variant: "destructive" });
-        return;
-      }
+    try {
+      const res = await fetch("/api/ca/item-smith/discard", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campaignId, ids }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Couldn't discard those");
+      const gone = body.gone?.length ?? ids.length;
+      if (ids.length > 1) toast({ title: `${gone} discarded`, description: "Gone, and off any sheet they were put on." });
+    } catch (e: any) {
+      toast({ title: "Couldn't discard that", description: e.message, variant: "destructive" });
     }
-    if (ids.length > 1) toast({ title: `${gone} discarded`, description: "Gone for good: they were never in the campaign." });
   };
 
   return (

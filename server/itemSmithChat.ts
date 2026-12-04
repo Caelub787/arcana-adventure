@@ -207,12 +207,10 @@ async function runScrap(store: ScopeStore, sheets: Scrap[], act?: Acting): Promi
     if (!note) { failed.push(`Couldn't scrap "${s?.sheet}": ${found.why}`); continue; }
     if (!isPending(note)) { failed.push(`"${note.name}" isn't waiting for review, so it wasn't touched.`); continue; }
     try {
-      // Through the ops layer, not store.removeNote: deleting a sheet is
-      // more than removing a row. A kind of weapon has to let go of its
-      // weapons first, and the choices every weapon offers have to lose its
-      // name, or the campaign is left pointing at something that is gone.
-      const runOp = await opsOf();
-      await runOp({ store, viewer: act.viewer, host: act.host }, { op: "note.delete", id: note.id } as any);
+      // The same door the GM's own Discard uses, so a draft that was handed
+      // to somebody comes back off them either way.
+      const { missed } = await discard(store, [note.id], act);
+      if (missed.length) { failed.push(`"${note.name}" couldn't be scrapped.`); continue; }
       made.push({
         id: note.id, name: note.name, type: note.type, template: "",
         note: `scrapped${s?.note ? `: ${String(s.note).slice(0, 200)}` : ""}`, ignored: [],
@@ -239,20 +237,55 @@ async function runScrap(store: ScopeStore, sheets: Scrap[], act?: Acting): Promi
  */
 export interface Wanted { sheet: string; looking_for: string; note?: string }
 
-async function runPictures(store: ScopeStore, wants: Wanted[]): Promise<{ made: DraftResult[]; failed: string[] }> {
+async function runPictures(
+  store: ScopeStore, wants: Wanted[], client?: Anthropic | null,
+): Promise<{ made: DraftResult[]; failed: string[] }> {
   const made: DraftResult[] = [];
   const failed: string[] = [];
   if (!wants.length) return { made, failed };
 
-  const pics = await imageIndex.savedCaptions();
+  let pics = await imageIndex.savedCaptions();
   if (!pics.size) {
     const state = imageIndex.indexState();
-    failed.push(state.ready
-      ? "No pictures have been looked at yet, so there is nothing to search. The GM can start that from the item smith panel."
-      : "The image library isn't set up on this server, so there are no pictures to search.");
+    if (!state.ready) {
+      failed.push("The image library isn't set up on this server, so there are no pictures to search.");
+      return { made, failed };
+    }
+    if (!client) {
+      failed.push("No pictures have been looked at yet, and there's no API key here to look at them with. The item smith panel has a button for it.");
+      return { made, failed };
+    }
+    // Nobody has pressed the button, so press it.
+    //
+    // The alternative was telling the GM to go and press it and ask again,
+    // which is one more thing to do for something that only ever has one
+    // answer. It is a one-off: the library is looked at once and every
+    // request after this is free. The turn does not wait for it — a large
+    // library is minutes — so the pictures land on their own when the pass
+    // finishes, which is the same as waiting from where the GM is sitting.
+    void imageIndex
+      .indexLibrary(client)
+      .then(async () => {
+        const now = await imageIndex.savedCaptions();
+        if (now.size) await setPictures(store, wants, now);
+      })
+      .catch((e) => console.error("Item smith: the picture pass failed:", e?.message || e));
+    failed.push(
+      `Nothing in your picture library had been looked at yet, so I've started that now. ` +
+      `The pictures will land on these ${wants.length} sheet${wants.length === 1 ? "" : "s"} by themselves when it finishes; there's nothing to press.`,
+    );
     return { made, failed };
   }
 
+  return setPictures(store, wants, pics);
+}
+
+/** Find each one and put it on, with a library that has been looked at. */
+async function setPictures(
+  store: ScopeStore, wants: Wanted[], pics: Map<string, imageIndex.Pic>,
+): Promise<{ made: DraftResult[]; failed: string[] }> {
+  const made: DraftResult[] = [];
+  const failed: string[] = [];
   for (const w of wants.slice(0, 25)) {
     const found = findSheet(store, w?.sheet);
     if (!found.note) { failed.push(`Couldn't put a picture on "${w?.sheet}": ${found.why}`); continue; }
@@ -470,12 +503,16 @@ async function runGive(store: ScopeStore, act: Acting, gifts: Gift[]): Promise<{
 
     const n = Math.max(1, Math.min(1000, Math.round(Number(g?.qty) || 1)));
     try {
-      // Still waiting for review? Giving it IS approving it: otherwise
-      // "waiting" would stop meaning "not in play yet", which is the only
-      // thing it means.
-      if (isPending(what.note)) {
-        await store.run(async (cs) => { await store.putNote({ ...what.note!, folder: approvedFolderFor(what.note!.type) }, cs); });
-      }
+      // A sheet still waiting for review goes over anyway, and stays
+      // waiting.
+      //
+      // This used to approve it on the way, on the reasoning that handing
+      // something over puts it in play. That made the review pointless for
+      // the thing people actually ask for: "make these twenty items and put
+      // them on Andrew" either approved all twenty sight unseen, or made
+      // the GM approve them first and ask again. Now it is on Andrew AND
+      // still in the list, so the GM reads it in place and says yes or no
+      // afterwards. Saying no takes it back off him (see `discard`).
       const runOp = await opsOf();
       const out = await runOp({ store, viewer: act.viewer, host: act.host }, {
         op: "note.attach", hostNoteId: who.note.id, noteId: what.note.id, qty: n,
@@ -677,12 +714,16 @@ Rules:
   whenever the GM asks for something to be added to, given to or put on a
   sheet. You do NOT say where on the sheet it goes, that is worked out from
   the receiving sheet's own lists.
-- You can make a thing, tune its roll, give it a picture and hand it over all
-  in one answer: name it in "make", then by the same name in "tune", in
-  "picture" and in "give". They happen in that order. Something still waiting for review
-  is approved on its way over.
-- "give" changes the campaign itself rather than the review folder, so only do
-  it when the GM asked for it.
+- You can make a thing, tune its roll, give it a picture and hand it over
+  all in one answer: name it in "make", then by the same name in "tune", in
+  "picture" and in "give". They happen in that order, and that is how every
+  answer should look: one message from the GM, one answer that finishes the
+  job. Something still waiting for review is handed over anyway and stays
+  waiting, so there is never anything to approve first and never a reason
+  to ask.
+- "give" is what puts something on a character. Use it whenever the GM asks
+  for that, including when the asking is one line at the end of a long
+  list, and never ask whether to.
 - "scrap" throws a waiting sheet away for good. Use it when the GM says one
   of them is wrong and should go, and make the replacement in the same
   answer if they asked for one. It happens before anything in "make", so
@@ -724,6 +765,7 @@ async function runBoth(
   tunings: Tuning[] = [],
   wants: Wanted[] = [],
   scraps: Scrap[] = [],
+  client?: Anthropic | null,
 ): Promise<{ made: DraftResult[]; failed: string[] }> {
   // Scrapping first, so "bin the boomerang and make a better one" doesn't
   // find two boomerangs and delete the new one.
@@ -733,7 +775,7 @@ async function runBoth(
   // Before giving, not after: handing a sheet over approves it, and an
   // approved sheet's rolls are out of reach.
   const t = await runTune(store, Array.isArray(tunings) ? tunings : []);
-  const p = await runPictures(store, Array.isArray(wants) ? wants : []);
+  const p = await runPictures(store, Array.isArray(wants) ? wants : [], client);
   // Belt and braces: this list comes from another process on the PC path, and
   // a missing one should mean "nothing to give", not a crashed turn.
   gifts = Array.isArray(gifts) ? gifts : [];
@@ -758,12 +800,14 @@ type PcLikeChange = pc.PcAnswer["change"][number];
  * sheet is still built by the server from a real template into the review
  * folder, so the computer cannot reach past what it is for.
  */
-export async function runPcTurn({ store, history, message, act }: TurnInput): Promise<TurnOutput> {
+export async function runPcTurn({ smith, store, history, message, act }: TurnInput): Promise<TurnOutput> {
   const answer = await pc.ask({
     system: `${APP_KNOWLEDGE}\n\n${campaignKnowledge(store)}`,
     ask: askText(store, history, message),
   });
-  const { made, failed } = await runBoth(store, answer.make, answer.change, answer.give, act, answer.tune, answer.picture, answer.scrap);
+  // The API client, when there is one, is only ever used to look at the
+  // picture library: the thinking happened on the GM's computer.
+  const { made, failed } = await runBoth(store, answer.make, answer.change, answer.give, act, answer.tune, answer.picture, answer.scrap, smith?.api ?? null);
   const notes = failed.length ? `\n\n${failed.map((f) => `- ${f}`).join("\n")}` : "";
   return {
     reply: (answer.reply || "(nothing said)") + notes,
@@ -881,7 +925,7 @@ export async function runApiTurn({ smith, store, history, message, act }: TurnIn
         : call.name === "revise" ? await runRevise(store, input)
         : call.name === "give" ? await runBoth(store, [], [], Array.isArray(input?.gifts) ? input.gifts : [], act)
         : call.name === "tune" ? await runTune(store, Array.isArray(input?.rolls) ? input.rolls : [])
-        : call.name === "picture" ? await runPictures(store, Array.isArray(input?.pictures) ? input.pictures : [])
+        : call.name === "picture" ? await runPictures(store, Array.isArray(input?.pictures) ? input.pictures : [], smith.api)
         : call.name === "scrap" ? await runScrap(store, Array.isArray(input?.sheets) ? input.sheets : [], act)
         : { made: [], failed: [`There is no tool called "${call.name}".`] };
       drafted.push(...made);
@@ -900,6 +944,52 @@ export async function runApiTurn({ smith, store, history, message, act }: TurnIn
 /**
  * Approve sheets: out of Waiting, into Approved, and no further.
  */
+/**
+ * What the smith put on a sheet when it handed a draft over.
+ *
+ * Giving an item makes the character their own copy of it, which is the
+ * right thing for an item and means the copy is a different sheet from the
+ * draft the GM is reviewing. Saying no to the draft has to take that copy
+ * with it, or "deny" leaves the thing it denied sitting in somebody's
+ * inventory.
+ *
+ * A copy records what it is a copy of, so this is a lookup rather than a
+ * guess. And a draft has only ever been in the review folder, so anything
+ * that is a copy of one got there by being handed over.
+ */
+export function copiesOfDraft(store: ScopeStore, draftId: string): AgNote[] {
+  return Array.from(store.notes.values()).filter((n) => !n.isTemplate && n.copyOf === draftId);
+}
+
+/**
+ * Say no to drafts: off any sheet they were put on, then gone.
+ *
+ * The other half of giving before approving. Only ever reaches a sheet
+ * still waiting and the copies that sheet made, so there is no path here to
+ * anything the GM approved or made themselves.
+ */
+export async function discard(store: ScopeStore, ids: string[], act: Acting): Promise<{ gone: string[]; missed: string[] }> {
+  const gone: string[] = [];
+  const missed: string[] = [];
+  const runOp = await opsOf();
+  for (const id of ids) {
+    const note = store.notes.get(id);
+    if (!note || !isPending(note)) { missed.push(id); continue; }
+    try {
+      // The copies first, while the draft is still there to recognise them by.
+      for (const copy of copiesOfDraft(store, id)) {
+        await runOp({ store, viewer: act.viewer, host: act.host }, { op: "note.delete", id: copy.id } as any);
+      }
+      await runOp({ store, viewer: act.viewer, host: act.host }, { op: "note.delete", id } as any);
+      gone.push(id);
+    } catch (e: any) {
+      console.error("Item smith: couldn't discard a sheet:", e?.message || e);
+      missed.push(id);
+    }
+  }
+  return { gone, missed };
+}
+
 export async function approve(store: ScopeStore, ids: string[]): Promise<{ approved: string[]; missed: string[] }> {
   const approved: string[] = [];
   const missed: string[] = [];
