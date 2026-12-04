@@ -11499,7 +11499,10 @@ export default function Campaign() {
             shifting left of the panel, so these buttons sit above the
             panel like the reference. On mobile there's no room for a row,
             so it's a vertical column down the right edge instead. */}
-        <div className={`absolute pointer-events-auto flex gap-2 ${isMobile ? 'right-2 top-4 flex-col' : 'right-4 top-4 flex-row flex-wrap justify-end max-w-[70vw]'}`}>
+        <div
+          className={`absolute pointer-events-auto flex gap-2 ${isMobile ? 'right-2 top-4 flex-col' : 'right-4 top-4 flex-row flex-wrap justify-end max-w-[70vw]'}`}
+          data-testid="panel-tabs"
+        >
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>

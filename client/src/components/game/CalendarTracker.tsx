@@ -15,7 +15,7 @@
  * Everyone sees it. Only the GM can move it, and when they do it moves on
  * everybody's screen at once.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useCampaignCalendars } from "@/lib/campaignCalendar";
@@ -43,6 +43,63 @@ const JUMPS: { label: string; minutes: number }[] = [
   { label: "1 week", minutes: 10080 },
 ];
 
+/**
+ * How far the left tool column reaches, so sliding out of one corner doesn't
+ * put the strip into the other one. The column is pinned at left:16 and its
+ * buttons are about forty across.
+ */
+const LEFT_CLEAR = 72;
+
+/**
+ * How far left to push a window-centred strip of this width so it stops
+ * short of the tabs, without pushing it into the left column.
+ */
+export function slideLeftBy(vw: number, width: number, tabsLeft: number): number {
+  // 8px of air, the same gap the tabs leave between themselves.
+  const limit = tabsLeft - 8;
+  const over = (vw + width) / 2 - limit;   // how far past the tabs the centred strip reaches
+  const room = (vw - width) / 2 - LEFT_CLEAR; // how far it can go before it hits the left column
+  return Math.max(0, Math.min(over, Math.max(0, room)));
+}
+
+/**
+ * Keep the strip clear of the panel tabs in the top right corner.
+ *
+ * The strip is centred on the window and the tabs are pinned to the right,
+ * so on a narrow enough screen the two meet and the end of the strip ends up
+ * underneath them. A breakpoint would only be a guess: how wide the tab row
+ * is depends on the campaign, since a sandbox has fewer of them and a GM has
+ * more than a player. So measure the gap instead and slide the strip left by
+ * however far it overruns, down to the left column and no further.
+ */
+function useClearOfTheTabs(bar: React.RefObject<HTMLDivElement | null>) {
+  const [shift, setShift] = useState(0);
+
+  useLayoutEffect(() => {
+    const fit = () => {
+      const width = bar.current?.offsetWidth ?? 0;
+      if (!width) return;
+      const vw = window.innerWidth;
+      const tabs = document.querySelector('[data-testid="panel-tabs"]')?.getBoundingClientRect();
+      setShift(slideLeftBy(vw, width, tabs && tabs.width ? tabs.left : vw));
+    };
+
+    fit();
+    // Both ends move: the window resizes, and the tab row grows a button when
+    // somebody is promoted to GM or wraps to a second line when it runs out
+    // of room.
+    const watch = new ResizeObserver(fit);
+    watch.observe(document.documentElement);
+    if (bar.current) watch.observe(bar.current);
+    const tabs = document.querySelector('[data-testid="panel-tabs"]');
+    if (tabs) watch.observe(tabs);
+    window.addEventListener("resize", fit);
+    return () => { watch.disconnect(); window.removeEventListener("resize", fit); };
+  }, [bar]);
+
+  return shift;
+}
+
 export interface Anchor { x: number; y: number; width: number }
 
 export function CalendarTracker({ campaignId, isGM, hidden }: {
@@ -54,6 +111,7 @@ export function CalendarTracker({ campaignId, isGM, hidden }: {
   const [open, setOpen] = useState(false);
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const bar = useRef<HTMLDivElement>(null);
+  const shift = useClearOfTheTabs(bar);
   const isMobile = useIsMobile();
   const { calendars, active, date, instant, setInstant } = useCampaignCalendars(campaignId);
 
@@ -72,7 +130,11 @@ export function CalendarTracker({ campaignId, isGM, hidden }: {
     if (!isGM) return null;
     return (
       <>
-        <div ref={bar} className="fixed top-[calc(0.75rem+var(--sa-t))] left-1/2 -translate-x-1/2 z-40 pointer-events-auto">
+        <div
+          ref={bar}
+          className="fixed top-[calc(0.75rem+var(--sa-t))] left-1/2 z-40 pointer-events-auto"
+          style={{ transform: `translateX(calc(-50% - ${shift}px))` }}
+        >
           <button
             type="button"
             onClick={show}
@@ -103,7 +165,8 @@ export function CalendarTracker({ campaignId, isGM, hidden }: {
     <>
       <div
         ref={bar}
-        className="fixed top-[calc(0.75rem+var(--sa-t))] left-1/2 -translate-x-1/2 z-40 pointer-events-auto"
+        className="fixed top-[calc(0.75rem+var(--sa-t))] left-1/2 z-40 pointer-events-auto"
+        style={{ transform: `translateX(calc(-50% - ${shift}px))` }}
         data-testid="calendar-tracker"
       >
         <div
@@ -126,35 +189,39 @@ export function CalendarTracker({ campaignId, isGM, hidden }: {
                 <span className="font-medium text-amber-100">{formatDayAndMonth(active, date)}</span>
               </span>
             ) : (
-              <>
-                {/* The week. Today is the only thing picked out, because the
-                    rest of the row is there to say where today sits, not to
-                    be read. */}
+              /* The week, with the month underneath it rather than beside
+                 it. Side by side the strip ran about four hundred and fifty
+                 pixels wide, which on a tablet reached far enough across the
+                 top to sit under the toolbar buttons in the corner. */
+              <span className="flex flex-col items-center gap-0.5">
+                {/* Today is the only thing picked out, because the rest of
+                    the row is there to say where today sits, not to be
+                    read. */}
                 <span className="flex items-center gap-px">
                   {week.map((day, i) => {
                     const isToday = absoluteDay(active, day) === today;
                     return (
                       <span
                         key={absoluteDay(active, day)}
-                        className={`flex flex-col items-center justify-center w-[1.85rem] h-8 rounded ${
+                        className={`flex flex-col items-center justify-center w-[1.6rem] h-6 rounded ${
                           isToday ? "bg-amber-500 text-stone-950" : "text-stone-400"
                         }`}
                         data-testid={isToday ? "calendar-day-today" : undefined}
                       >
-                        <span className={`text-[8px] uppercase leading-none ${isToday ? "text-stone-900/70" : "text-stone-600"}`}>
+                        <span className={`text-[7px] uppercase leading-none ${isToday ? "text-stone-900/70" : "text-stone-600"}`}>
                           {active.weekdays[i]?.slice(0, 1) ?? ""}
                         </span>
-                        <span className={`text-xs leading-none mt-0.5 tabular-nums ${isToday ? "font-bold" : ""}`}>
+                        <span className={`text-[11px] leading-none mt-px tabular-nums ${isToday ? "font-bold" : ""}`}>
                           {day.day + 1}
                         </span>
                       </span>
                     );
                   })}
                 </span>
-                <span className="ml-1.5 text-[13px] text-amber-100 whitespace-nowrap" data-testid="calendar-tracker-date">
+                <span className="text-[10px] leading-none text-amber-100/90 whitespace-nowrap" data-testid="calendar-tracker-date">
                   {month} {year}
                 </span>
-              </>
+              </span>
             )}
             <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-stone-600 group-hover:text-amber-400 transition-all ${open ? "rotate-180" : ""}`} />
           </button>
