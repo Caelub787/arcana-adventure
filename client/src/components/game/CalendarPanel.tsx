@@ -24,8 +24,8 @@ import { AddEvent, ComingUp, EventRow } from "./CalendarEvents";
 import { CalendarMonthGrid } from "./CalendarMonthGrid";
 import {
   type GameCalendar, type GameDate,
-  addDays, addHours, byDay, dateAtInstant, dayOf, dayToIso, daysInMonth, eventsBetween,
-  formatDate, formatTime, holidayEvents, instantOf, normalize, realDateOf,
+  byDay, dateAtInstant, dayOf, dayPartAt, dayToIso, daysInMonth, eventsBetween,
+  formatClock, formatDate, holidayEvents, instantOf, normalize, realDateOf,
   todayDay, weekdayName,
 } from "@shared/calendar";
 
@@ -37,9 +37,15 @@ const num = (v: string, fallback: number) => {
 const field = "h-8 w-full rounded border border-stone-700 bg-stone-950 px-2 text-xs text-stone-100 outline-none focus:border-amber-600";
 const small = "h-7 px-2 rounded border border-stone-700 bg-stone-800 text-xs text-stone-200 hover:bg-stone-700 disabled:opacity-40";
 
-export function CalendarPanel({ campaignId, isGM, onClose }: {
+export function CalendarPanel({ campaignId, isGM, anchor, onClose }: {
   campaignId: string;
   isGM: boolean;
+  /**
+   * Where the strip along the top ends, so the panel opens tight against
+   * its bottom edge and the same width. The two then read as one object
+   * instead of as a button that summons a window somewhere else.
+   */
+  anchor?: { x: number; y: number; width: number } | null;
   onClose: () => void;
 }) {
   const { toast } = useToast();
@@ -47,27 +53,30 @@ export function CalendarPanel({ campaignId, isGM, onClose }: {
   const { calendars, active, date, activeId } = cal;
   const vw = typeof window !== "undefined" ? window.innerWidth : 1280;
 
+  // At least wide enough for a month of a seven day week; otherwise as wide
+  // as the strip it hangs from, and never off the side of the screen.
+  const width = Math.min(Math.max(anchor?.width ?? 0, 420), vw - 32);
+  const x = anchor ? Math.min(Math.max(12, anchor.x), vw - width - 12) : Math.max(16, Math.round((vw - width) / 2));
+
   return (
     <FloatingPanel
       open
       onClose={onClose}
-      title={<span className="flex items-center gap-2 text-amber-100"><CalendarDays className="h-4 w-4 text-amber-400" /> Calendar</span>}
+      title={<span className="flex items-center gap-2 text-amber-100"><CalendarDays className="h-4 w-4 text-amber-400" /> {active?.name ?? "Calendar"}</span>}
       panelKey="calendar"
-      defaultSize={{ width: Math.min(460, vw - 32), height: 620 }}
-      defaultPosition={{ x: Math.max(16, Math.round((vw - Math.min(460, vw - 32)) / 2)), y: 72 }}
+      defaultSize={{ width, height: 600 }}
+      defaultPosition={{ x, y: anchor?.y ?? 72 }}
       minWidth={300}
       minHeight={280}
     >
       <div className="h-full flex flex-col bg-stone-900 text-stone-200">
+        {active && date && <Today cal={cal} calendar={active} date={date} isGM={isGM} />}
         <div className="flex-1 min-h-0 overflow-y-auto px-3">
           {active && date ? (
-            <>
-              <NowSection cal={cal} calendar={active} date={date} isGM={isGM} />
-              <MonthSection
-                calendar={active} calendars={calendars} date={date} isGM={isGM}
-                campaignId={campaignId}
-              />
-            </>
+            <MonthSection
+              calendar={active} calendars={calendars} date={date} isGM={isGM}
+              campaignId={campaignId}
+            />
           ) : (
             <div className="py-6 text-center text-sm text-stone-500">
               {isGM ? "No calendar yet. Make one below." : "The GM hasn't set up a calendar yet."}
@@ -79,72 +88,104 @@ export function CalendarPanel({ campaignId, isGM, onClose }: {
             campaignId={campaignId} onProblem={(e) => toast({ title: "That didn't work", description: e, variant: "destructive" })}
           />
 
-          {isGM && active && <ShapeSection cal={cal} calendar={active} now={date} />}
+          {isGM && active && (
+            <>
+              <SetDateSection cal={cal} calendar={active} date={date!} />
+              <ShapeSection cal={cal} calendar={active} now={date} />
+            </>
+          )}
         </div>
       </div>
     </FloatingPanel>
   );
 }
 
-// --------------------------------------------------------------------------- now
-
-function NowSection({ cal, calendar, date, isGM }: {
+/**
+ * The date, across the top of the panel, where the strip left off.
+ *
+ * Not a fold: it is the answer to the question that opened the panel, and
+ * burying it under a heading would mean pressing something to find out what
+ * day it is.
+ */
+function Today({ cal, calendar, date, isGM }: {
   cal: ReturnType<typeof useCampaignCalendars>;
   calendar: GameCalendar;
   date: GameDate;
   isGM: boolean;
 }) {
-  const move = (next: GameDate) => cal.saveDate(calendar.id, normalize(calendar, next));
   const weekday = weekdayName(calendar, date);
+  const at = cal.instant ?? instantOf(calendar, date);
+  const move = (by: number) => cal.setInstant(calendar.id, at + by);
+  const step = "h-6 w-7 grid place-items-center rounded border border-stone-700 bg-stone-800 text-[11px] text-stone-300 hover:bg-stone-700 hover:border-amber-600/60 transition-colors";
 
   return (
-    <PanelSection id="calendar-now" title="Now" defaultOpen testId="section-calendar-now"
-      summary={`${formatDate(calendar, date)} · ${formatTime(calendar, date)}`}>
-      <div className="rounded border border-stone-700 bg-stone-950/60 p-2.5 text-center">
-        {weekday && <div className="text-[11px] uppercase tracking-wide text-stone-500">{weekday}</div>}
-        <div className="text-sm font-medium text-amber-100" data-testid="calendar-now-date">{formatDate(calendar, date)}</div>
-        <div className="text-xs text-stone-400" data-testid="calendar-now-time">{formatTime(calendar, date)}</div>
+    <div className="shrink-0 px-3 py-2.5 border-b border-stone-800 bg-stone-950/40" data-testid="calendar-today">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          {weekday && <div className="text-[10px] uppercase tracking-wider text-stone-500 leading-none">{weekday}</div>}
+          <div className="text-[15px] font-semibold text-amber-100 leading-tight truncate mt-1" data-testid="calendar-now-date">
+            {formatDate(calendar, date)}
+          </div>
+        </div>
+        <div className="text-right shrink-0">
+          <div className="text-xl font-semibold text-amber-200 leading-none tabular-nums" data-testid="calendar-now-time">
+            {formatClock(calendar, at)}
+          </div>
+          {dayPartAt(calendar, at) && (
+            <div className="text-[10px] text-stone-500 leading-none mt-1">{dayPartAt(calendar, at)}</div>
+          )}
+        </div>
       </div>
-
-      {isGM ? (
-        <>
-          {/* The two things that actually happen at a table: a bit of time
-              passes, or a night does. Typing a date is for setting the scene,
-              not for playing through it. */}
-          <div className="grid grid-cols-4 gap-1">
-            <button type="button" className={small} onClick={() => move(addHours(calendar, date, -1))} data-testid="calendar-hour-back">−1 hr</button>
-            <button type="button" className={small} onClick={() => move(addHours(calendar, date, 1))} data-testid="calendar-hour-on">+1 hr</button>
-            <button type="button" className={small} onClick={() => move(addDays(calendar, date, -1))} data-testid="calendar-day-back">−1 day</button>
-            <button type="button" className={small} onClick={() => move(addDays(calendar, date, 1))} data-testid="calendar-day-on">+1 day</button>
-          </div>
-
-          <div className="grid grid-cols-4 gap-2">
-            <label className="col-span-1">
-              <span className="block text-[10px] uppercase tracking-wide text-stone-500 mb-0.5">Year</span>
-              <input className={field} type="number" value={date.year}
-                onChange={(e) => move({ ...date, year: num(e.target.value, date.year) })}
-                data-testid="calendar-year" />
-            </label>
-            <label className="col-span-2">
-              <span className="block text-[10px] uppercase tracking-wide text-stone-500 mb-0.5">Month</span>
-              <select className={field} value={date.month}
-                onChange={(e) => move({ ...date, month: num(e.target.value, date.month) })}
-                data-testid="calendar-month">
-                {calendar.months.map((m, i) => <option key={i} value={i}>{m.name}</option>)}
-              </select>
-            </label>
-            <label className="col-span-1">
-              <span className="block text-[10px] uppercase tracking-wide text-stone-500 mb-0.5">Hour</span>
-              <input className={field} type="number" min={1} max={calendar.hoursPerDay}
-                value={date.hour + 1}
-                onChange={(e) => move({ ...date, hour: num(e.target.value, date.hour + 1) - 1 })}
-                data-testid="calendar-hour" />
-            </label>
-          </div>
-        </>
-      ) : (
-        <div className="text-[11px] text-stone-500 text-center">Only the GM moves the date.</div>
+      {isGM && (
+        <div className="flex items-center gap-1 mt-2">
+          <button type="button" className={step} onClick={() => move(-1 / calendar.hoursPerDay)} title="An hour earlier" data-testid="calendar-hour-back">&minus;h</button>
+          <button type="button" className={step} onClick={() => move(1 / calendar.hoursPerDay)} title="An hour later" data-testid="calendar-hour-on">+h</button>
+          <span className="w-1" />
+          <button type="button" className={step} onClick={() => move(-1)} title="Yesterday" data-testid="calendar-day-back">&minus;d</button>
+          <button type="button" className={step} onClick={() => move(1)} title="Tomorrow" data-testid="calendar-day-on">+d</button>
+          <span className="flex-1" />
+          <span className="text-[10px] text-stone-600">Everyone sees this change</span>
+        </div>
       )}
+    </div>
+  );
+}
+
+// --------------------------------------------------------------------------- setting the date
+
+/** Typing an exact date, for setting a scene rather than playing through it. */
+function SetDateSection({ cal, calendar, date }: {
+  cal: ReturnType<typeof useCampaignCalendars>;
+  calendar: GameCalendar;
+  date: GameDate;
+}) {
+  const move = (next: GameDate) => cal.saveDate(calendar.id, normalize(calendar, next));
+  return (
+    <PanelSection id="calendar-set" title="Set the date" testId="section-calendar-set">
+      <div className="grid grid-cols-4 gap-2">
+        <label className="col-span-1">
+          <span className="block text-[10px] uppercase tracking-wider text-stone-500 mb-0.5">Year</span>
+          <input className={field} type="number" value={date.year}
+            onChange={(e) => move({ ...date, year: num(e.target.value, date.year) })}
+            data-testid="calendar-year" />
+        </label>
+        <label className="col-span-2">
+          <span className="block text-[10px] uppercase tracking-wider text-stone-500 mb-0.5">Month</span>
+          <select className={field} value={date.month}
+            onChange={(e) => move({ ...date, month: num(e.target.value, date.month) })}
+            data-testid="calendar-month">
+            {calendar.months.map((m, i) => <option key={i} value={i}>{m.name}</option>)}
+          </select>
+        </label>
+        <label className="col-span-1">
+          <span className="block text-[10px] uppercase tracking-wider text-stone-500 mb-0.5">Hour</span>
+          <input className={field} type="number" min={1} max={calendar.hoursPerDay}
+            value={date.hour + 1}
+            onChange={(e) => move({ ...date, hour: num(e.target.value, date.hour + 1) - 1 })}
+            data-testid="calendar-hour" />
+        </label>
+      </div>
+      <p className="text-[11px] text-stone-500">Pick a day on the month above to move the date there.</p>
     </PanelSection>
   );
 }
