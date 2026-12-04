@@ -67,15 +67,48 @@ export interface DraftResult {
   ignored: string[];
 }
 
-/** A template by name, among the kinds the smith may build from. */
-function findTemplate(store: ScopeStore, name: string): AgNote | undefined {
+/**
+ * A template, by the name the smith gave and the kind of sheet it said it
+ * was making.
+ *
+ * Two signals, and the kind wins, because the names are the unreliable
+ * half. "CA Weapon" is an item: a spear, with an attack roll, that goes in
+ * somebody's bag. "CA Weapon Type" is a weapon_type: the idea of a spear,
+ * with reach and hands on it. One word apart, and picking the second for a
+ * spear gives you a sheet with no attack, no damage and no inventory. That
+ * is exactly what kept happening.
+ *
+ * So: look among the templates of the kind it says it is making first, and
+ * only fall back to matching the name alone when it did not say.
+ */
+export function pickTemplate(store: ScopeStore, name: string, type?: string): AgNote | undefined {
   const want = name.trim().toLowerCase();
   const smithable = smithableTypes(store);
-  const of = Array.from(store.notes.values()).filter((n) => n.isTemplate && smithable.has(n.type));
-  return of.find((n) => n.name.toLowerCase() === want)
-    // A near miss ("Weapons" for "Weapon") is worth catching: the alternative
-    // is throwing away a whole turn the GM has already paid for.
-    ?? of.find((n) => n.name.toLowerCase().replace(/s$/, "") === want.replace(/s$/, ""));
+  const all = Array.from(store.notes.values()).filter((n) => n.isTemplate && smithable.has(n.type));
+  const wantType = String(type ?? "").trim().toLowerCase();
+  const ofType = wantType ? all.filter((n) => n.type.toLowerCase() === wantType) : [];
+  // A near miss ("Weapons" for "Weapon") is worth catching: the alternative
+  // is throwing away a whole turn the GM has already paid for.
+  const loose = (x: string) => x.toLowerCase().replace(/s$/, "");
+
+  const byName = (pool: AgNote[]) =>
+    pool.find((n) => n.name.toLowerCase() === want) ?? pool.find((n) => loose(n.name) === loose(want));
+
+  const right = byName(ofType);
+  if (right) return right;
+
+  // Named one of a pair whose names contain each other, and said the kind:
+  // take the one of that kind. "CA Weapon Type" asked for as an item is the
+  // spear, not the idea of a spear.
+  if (ofType.length) {
+    const near = ofType.filter((n) => {
+      const other = n.name.toLowerCase();
+      return other !== want && (want.includes(other) || other.includes(want));
+    });
+    if (near.length === 1) return near[0];
+  }
+
+  return byName(all);
 }
 
 /** Make the sheets one `draft` call asked for. */
@@ -89,12 +122,12 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
   // sheets other sheets pick from are made first, whatever order they came
   // in. Worked out from the template's type rather than from the order the
   // model happened to use, because that order is a guess and this isn't.
-  const sheets = kindsFirst(asked, (s: any) => findTemplate(store, String(s?.template ?? ""))?.type);
+  const sheets = kindsFirst(asked, (s: any) => pickTemplate(store, String(s?.template ?? ""), s?.type)?.type);
 
   for (const s of sheets) {
     const templateName = String(s?.template ?? "");
     const name = String(s?.name ?? "").trim().slice(0, 200);
-    const template = findTemplate(store, templateName);
+    const template = pickTemplate(store, templateName, s?.type);
     if (!template) { failed.push(`No template called "${templateName}": nothing made for "${name}".`); continue; }
     if (!name) { failed.push(`A sheet from "${templateName}" had no name, so it was skipped.`); continue; }
 
@@ -642,6 +675,7 @@ markdown fence. This exact shape:
   "make": [
     {
       "template": "the exact name of a template from this campaign",
+      "type": "the kind of sheet it is: item, weapon_type, ability, ability_aspect, species, trait",
       "name": "what the sheet is called",
       "values": [ { "key": "damage_bonus", "value": "2" } ],
       "note": "one short line for the GM on what you made and why"
@@ -734,6 +768,11 @@ Rules:
   ("true", not true).
 - Only use value keys the chosen template actually lists. A key it hasn't got
   is dropped and the GM is told it was.
+- "type" is what the sheet IS, spelled as the template list spells it. Say
+  it for every sheet. A spear somebody swings is an "item"; "weapon_type"
+  is the kind of weapon, which is a different sheet. If the type and the
+  template name disagree, the type wins and the right template is used,
+  so an honest type is worth more than a careful name.
 `;
 
 /** The conversation, for the brain that takes one block of text rather than messages. */

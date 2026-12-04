@@ -53,6 +53,10 @@ describe("the step that adds one", () => {
     // second Summary off the sheets that already have one.
     expect(upgrade).toMatch(/async function upgrade70/);
     expect(upgrade).toMatch(/if \(level < 70\) await upgrade70\(store\)/);
-    expect(upgrade).toMatch(/export const CA_KIT_LEVEL = 70/);
+    // The level only has to be past this step, not pinned to it: later
+    // steps move it on, and pinning the number here would fail every one
+    // of them for no reason.
+    const level = Number(/export const CA_KIT_LEVEL = (\d+)/.exec(upgrade)?.[1]);
+    expect(level).toBeGreaterThanOrEqual(70);
   });
 });

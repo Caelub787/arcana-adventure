@@ -219,9 +219,19 @@ describe("handing work to the computer and getting it back", () => {
 
 describe("reading what the computer said", () => {
   it("takes a well formed answer as it is", () => {
-    const out = pc.readAnswer({ reply: "here", make: [{ template: "Weapon", name: "Sword", values: [{ key: "w", value: "2" }], note: "n" }], change: [] });
+    const made = { template: "CA Weapon", type: "item", name: "Sword", values: [{ key: "w", value: "2" }], note: "n" };
+    const out = pc.readAnswer({ reply: "here", make: [made], change: [] });
     expect(out!.reply).toBe("here");
-    expect(out!.make[0]).toEqual({ template: "Weapon", name: "Sword", values: [{ key: "w", value: "2" }], note: "n" });
+    expect(out!.make[0]).toEqual(made);
+  });
+
+  it("takes a sheet with no type on it, rather than throwing the sheet away", () => {
+    // The type is how the right template gets picked when two of them are
+    // named alike, but an answer without one is still an answer: it falls
+    // back to matching the name, which is what it always did.
+    const out = pc.readAnswer({ reply: "here", make: [{ template: "CA Weapon", name: "Sword", values: [], note: "" }] });
+    expect(out!.make[0].type).toBe("");
+    expect(out!.make[0].name).toBe("Sword");
   });
 
   it("digs the answer out of a fence and a preamble", () => {

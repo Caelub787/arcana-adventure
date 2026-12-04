@@ -150,10 +150,18 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
             properties: {
               template: { type: "string", description: "The exact name of a template from this campaign." },
               name: { type: "string", description: "What the sheet is called." },
+              type: {
+                type: "string",
+                description:
+                  "What KIND of sheet this is, exactly as the template list spells it: \"item\", \"weapon_type\", " +
+                  "\"ability\", \"ability_aspect\", \"species\", \"trait\". A weapon somebody swings is an \"item\"; " +
+                  "\"weapon_type\" is the kind of weapon, which is a separate sheet. If this and the template " +
+                  "disagree, this wins, so say what you are actually making.",
+              },
               values: VALUE_LIST,
               note: { type: "string", description: "One short line for the GM on what you made and why." },
             },
-            required: ["template", "name", "values", "note"],
+            required: ["template", "type", "name", "values", "note"],
             additionalProperties: false,
           },
         },

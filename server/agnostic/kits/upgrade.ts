@@ -14,7 +14,7 @@ import { normalizeFolder } from "@shared/agnostic/folders";
 import { refreshSpeciesChoices } from "../species";
 import { applyWeaponType, refreshWeaponTypeChoices } from "../weaponTypes";
 import { syncCopyOwners } from "../copies";
-import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, block, isSummaryBlock, type DocNode } from "./doc";
+import { appendNodes, insertNodes, readNodeBack, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, block, isSummaryBlock, type DocNode } from "./doc";
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
 import { ensureCraftGuide } from "./caGuide";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
@@ -30,7 +30,7 @@ import {
   ASPECT_VIA as TECHNIQUE_VIA, ASPECT_TEMPLATE_DESCRIPTION, INVENTORY_HELP, ABILITY_HELP as ABILITY_SET_HELP, abilityColor,
   CA_COPIES_FOLDER, adoptCharacterCopies, FOCUS_NOTE, woundBadges, LEGACY_ITEM_RANK_CHOICES as ITEM_RANK_CHOICES, CA_CARD_DC,
   ASPECT_VIA, ALL_ABILITIES, ABILITY_LIST_COLUMNS as ABILITY_SET_COLUMNS, ASPECT_HELP, subAbilityNodes,
-  FOCUS_FORMULA, CA_SHEET_ACL, CA_ITEM_TEMPLATE_NAMES,
+  FOCUS_FORMULA, CA_SHEET_ACL, CA_ITEM_TEMPLATE_NAMES, itemStatsLine, itemChipsLine,
   effectsNodes, WOUND_EFFECTS_HELP, ITEM_EFFECTS_HELP, USABLE_FORMULA, USABLE_NOTE,
   TEMP_HP_COLOR, TEMP_ENERGY_COLOR, TEMP_ENERGY_LINE,
   ATTR_BUDGET_FORMULA, SKILL_BUDGET_FORMULA, ATTR_BUDGET_NOTE, SKILL_BUDGET_NOTE,
@@ -63,7 +63,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 70;
+export const CA_KIT_LEVEL = 71;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -158,6 +158,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 68) await upgrade68(store);
   if (level < 69) await upgrade69(store);
   if (level < 70) await upgrade70(store);
+  if (level < 71) await upgrade71(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3441,29 +3442,13 @@ async function upgrade67(store: ScopeStore) {
 
       // Rebuilt rather than moved: a Yjs element belongs to one parent, so
       // the only way into a new one is as a fresh node from its own shape.
-      const inner = run.map(nodeOf);
+      const inner = run.map(readNodeBack);
       frag.delete(chipsAt, run.length);
       insertNodes(frag, chipsAt, [fold(ITEM_FOLD_ID, "Item", inner, note.name !== "CA Book" && !/\bBook\b/.test(note.name))]);
     });
   }
 }
 
-/** A live Yjs element read back as the plain shape the DSL builds from. */
-function nodeOf(el: Y.XmlElement): DocNode {
-  const attrs: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(el.getAttributes() ?? {})) attrs[k] = v;
-  const content: DocNode[] = [];
-  let text: Array<{ text: string; marks?: Record<string, unknown> }> = [];
-  for (const child of el.toArray()) {
-    if (child instanceof Y.XmlElement) content.push(nodeOf(child));
-    else if (child instanceof Y.XmlText) {
-      for (const d of child.toDelta() as any[]) {
-        if (typeof d.insert === "string") text.push({ text: d.insert, ...(d.attributes ? { marks: d.attributes } : {}) });
-      }
-    }
-  }
-  return { type: el.nodeName, attrs, ...(text.length ? { text } : {}), ...(content.length ? { content } : {}) } as DocNode;
-}
 
 
 /**
@@ -3558,4 +3543,55 @@ async function upgrade70(store: ScopeStore) {
     });
   }
   if (fixed) console.log(`[agnostic] CA kit: ${fixed} sheet(s) had a doubled Summary taken off`);
+}
+
+/**
+ * Put the words back on the item bookkeeping line.
+ *
+ * Folding that line into the Item block rebuilt it through a reader that
+ * collected the elements and the words separately and then wrote back only
+ * the elements. So the line that reads
+ *
+ *   QTY 1    WEIGHT 1 lb    VALUE 10    SELLS FOR 10    EQUIPPED [ ]
+ *
+ * came out as "111010" and a tick box with no labels at all, on every item
+ * and every item template in the game. The chips line above it lost the
+ * space between its two badges the same way.
+ *
+ * The reader is fixed where it lives. This puts right what it already did:
+ * inside the Item fold, a chips line or a stats line with no words left in
+ * it is replaced with the real one. A line that still has its words is
+ * somebody's own and is left alone, so this does nothing twice and nothing
+ * to a page a GM has written on.
+ */
+async function upgrade71(store: ScopeStore) {
+  const notes = Array.from(store.notes.values());
+  const itemTemplateIds = new Set(notes.filter((n) => n.isTemplate && CA_ITEM_TEMPLATE_NAMES.includes(n.name)).map((n) => n.id));
+  const items = notes.filter((n) => itemTemplateIds.has(n.id) || (n.templateId && itemTemplateIds.has(n.templateId)));
+  let fixed = 0;
+
+  /** A paragraph holding this value and no words at all is one that lost them. */
+  const stripped = (el: Y.XmlElement, ref: string) =>
+    el.nodeName === "paragraph"
+    && findAll(el, (f) => f.getAttribute("ref") === ref).length > 0
+    && !el.toArray().some((c) => c instanceof Y.XmlText && c.toString().trim().length > 0);
+
+  for (const note of items) {
+    await editPage(note, (_doc, frag) => {
+      for (const fold of findAll(frag, (e) => e.nodeName === "agFold" && e.getAttribute("foldId") === ITEM_FOLD_ID)) {
+        const kids = fold.toArray();
+        // Back to front, so an index still means what it meant.
+        for (let i = kids.length - 1; i >= 0; i--) {
+          const el = kids[i];
+          if (!(el instanceof Y.XmlElement)) continue;
+          const put = stripped(el, "qty") ? itemStatsLine() : stripped(el, "item_type") ? itemChipsLine() : null;
+          if (!put) continue;
+          fold.delete(i, 1);
+          insertNodes(fold, i, [put]);
+          fixed++;
+        }
+      }
+    });
+  }
+  if (fixed) console.log(`[agnostic] CA kit: ${fixed} item line(s) got their labels back`);
 }

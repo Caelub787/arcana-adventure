@@ -36,6 +36,34 @@ export function appendNodes(parent: Y.XmlFragment | Y.XmlElement, nodes: DocNode
 /** Insert nodes at a position in an existing element of a live document (kit upgrades). */
 export function insertNodes(parent: Y.XmlFragment | Y.XmlElement, index: number, nodes: DocNode[]) { fill(parent, nodes, index); }
 
+/**
+ * A live Yjs element read back as the plain shape the DSL builds from.
+ *
+ * One list, in document order, with the words in it.
+ *
+ * This used to put the elements in `content` and the words in a `text` key
+ * of its own, which the builder does not read: so anything rebuilt through
+ * here came back with its elements and none of its words. A line reading
+ * "QTY 1    WEIGHT 1 lb    VALUE 10    SELLS FOR 10    EQUIPPED [ ]" came
+ * back as "111010" and a tick box, on every item and every item template in
+ * the game. The words are half the line; they go back in order, where they
+ * were.
+ */
+export function readNodeBack(el: Y.XmlElement): DocNode {
+  const attrs: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(el.getAttributes() ?? {})) attrs[k] = v;
+  const content: Array<DocNode | DocText> = [];
+  for (const child of el.toArray()) {
+    if (child instanceof Y.XmlElement) content.push(readNodeBack(child));
+    else if (child instanceof Y.XmlText) {
+      for (const d of child.toDelta() as any[]) {
+        if (typeof d.insert === "string") content.push({ text: d.insert, ...(d.attributes ? { marks: d.attributes as any } : {}) });
+      }
+    }
+  }
+  return { type: el.nodeName, attrs, ...(content.length ? { content } : {}) };
+}
+
 /** A whole document (and its canvases) as the base64 Yjs state the server stores. */
 export function buildDocState(nodes: DocNode[], canvases: Record<string, Record<string, unknown>[]> = {}): string {
   const doc = new Y.Doc();

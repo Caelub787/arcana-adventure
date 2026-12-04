@@ -1091,6 +1091,29 @@ export function itemPage(kind: ItemKind, keeping: DocNode[], body: DocNode[]): D
   ];
 }
 
+/**
+ * The bookkeeping line on an item: how many, how heavy, what it is worth.
+ *
+ * Its own function so a kit step can put a correct one back. An upgrade
+ * rebuilt this line through a reader that dropped the words, leaving
+ * "111010" and a tick box on every item in the game, and a repair needs the
+ * real thing to put back rather than a second copy of it written out again.
+ */
+export function itemStatsLine(): DocNode {
+  return p(
+    muted("QTY "), val("qty", { look: { bold: true } }), "    ",
+    muted("WEIGHT "), val("weight", { look: { bold: true } }), muted(" lb"), "    ",
+    muted("VALUE "), val("value", { look: { bold: true, textColor: "#f97316" } }), "    ",
+    muted("SELLS FOR "), val("sell_value", { look: { bold: true, textColor: "#facc15" } }), "    ",
+    muted("EQUIPPED "), val("equipped", { display: "input" }),
+  );
+}
+
+/** The chips at the top of an item's bookkeeping: what kind it is, what rank. */
+export function itemChipsLine(): DocNode {
+  return p(val("item_type", { display: "badge" }), " ", val("rank_tag", { display: "badge" }));
+}
+
 export function itemTemplate(kind: ItemKind): AgSnapshot {
   const s = new Sheet();
   s.text("summary", "Summary", "").tip("summary", SHEET_SUMMARY_HELP);
@@ -1103,13 +1126,7 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
     .calc("sell_value", "Sells for", SELL_VALUE_FORMULA).tip("sell_value", SELL_HELP).bool("equipped", "Equipped", false);
 
   const body: DocNode[] = [];
-  const stats = p(
-    muted("QTY "), val("qty", { look: { bold: true } }), "    ",
-    muted("WEIGHT "), val("weight", { look: { bold: true } }), muted(" lb"), "    ",
-    muted("VALUE "), val("value", { look: { bold: true, textColor: "#f97316" } }), "    ",
-    muted("SELLS FOR "), val("sell_value", { look: { bold: true, textColor: "#facc15" } }), "    ",
-    muted("EQUIPPED "), val("equipped", { display: "input" }),
-  );
+  const stats = itemStatsLine();
 
   if (kind === "Weapon") {
     s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [NO_WEAPON_TYPE], NO_WEAPON_TYPE).tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP);
@@ -1262,7 +1279,7 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
   // way every other time; on a book it is in the way always, because you
   // opened it to read the page.
   const keeping: DocNode[] = [
-    p(val("item_type", { display: "badge" }), " ", val("rank_tag", { display: "badge" })),
+    itemChipsLine(),
     section("r_gm", { bg: "#451a0322", outline: "#f59e0b66", radius: 8, padding: 8 }),
     stats,
     block("durability", { maxRef: "durability_max", display: "bar", label: "Durability", showLabel: true, look: { color: "#22c55e", height: 8, radius: 4, labelPos: "left", numbers: "fraction", width: 60 } }),

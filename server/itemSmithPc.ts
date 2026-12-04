@@ -136,7 +136,7 @@ export interface PcAsk {
 /** What the computer hands back. The shapes match the API path's three tools exactly. */
 export interface PcAnswer {
   reply: string;
-  make: { template: string; name: string; values: { key: string; value: string }[]; note: string }[];
+  make: { template: string; type: string; name: string; values: { key: string; value: string }[]; note: string }[];
   change: { id: string; name: string; values: { key: string; value: string }[]; note: string }[];
   /** Sheets to put onto other sheets. The one thing that changes the campaign itself. */
   give: { sheet: string; to: string; qty: string; note: string }[];
@@ -360,6 +360,9 @@ export function readAnswer(raw: unknown): PcAnswer | null {
       name: String(s.name ?? "").slice(0, 200),
       values: pairs(s.values).slice(0, 100),
       note: String(s.note ?? "").slice(0, 300),
+      // What it says it is making. The template name is the unreliable
+      // half of the pair, so this is the one that decides.
+      type: String(s.type ?? "").slice(0, 60),
     }))
     .filter((s: any) => s.template && s.name);
   const change = (Array.isArray(o.change) ? o.change : [])

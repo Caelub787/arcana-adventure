@@ -85,15 +85,28 @@ rather than inventing one.
 
 ## A weapon and its kind
 
-A weapon is always two sheets, and making only one of them is the usual way
-a weapon comes out half finished:
+A weapon is always two sheets. Which template each one comes from is the
+single most common thing to get wrong, so read this twice:
 
-  the kind    a weapon_type sheet, called Spear. Says how it REACHES (Melee
-              or Ranged) and how many HANDS it takes. One per kind: ten
-              spears share one Spear.
-  the weapon  an item sheet from the weapon template, called Ash Spear or
-              just Spear. Names the kind in its \`weapon_type\` value, and
-              carries the damage roll.
+  the weapon  **type: item**. From the weapon ITEM template, the one listed
+              below with \`"type": "item"\` and an Attack and a Damage roll on
+              it. This is the thing somebody swings and carries. Called Ash
+              Spear, or just Spear. Names its kind in its \`weapon_type\`
+              value.
+  the kind    **type: weapon_type**. From the weapon_type template, the one
+              listed with \`"type": "weapon_type"\`. This is the IDEA of a
+              spear: how it REACHES (Melee or Ranged) and how many HANDS it
+              takes. One per kind, however many spears there are.
+
+The two templates are named almost the same in most campaigns ("CA Weapon"
+and "CA Weapon Type"). They are not interchangeable and the difference is
+not cosmetic: a spear built on the weapon_type template has no attack roll,
+no damage, no weight, no quantity, and cannot go in anybody's bag. If the
+GM asks for weapons, the weapons are items. Every time.
+
+Say the \`type\` on every sheet you make, spelled as the list below spells
+it. It is checked against the template you named, and where they disagree
+the type is believed, so an honest type is worth more than a careful name.
 
 Make both in the same answer, and set the weapon's \`weapon_type\` to the
 kind's name, spelled exactly the same. They are joined by that name: the
@@ -111,8 +124,17 @@ Which part holds what:
   damage bonus,
   accuracy, weight  on the WEAPON, as values
 
-So "a spear, two handed, melee, 1d8" is one kind, one weapon, and one tuned
-roll.
+So "a spear, two handed, melee, 1d8" is exactly this:
+
+  make   { "template": "<the weapon_type template>", "type": "weapon_type",
+           "name": "Spear", "values": [ {"key":"reach","value":"Melee"},
+           {"key":"hands","value":"Two-handed"} ] }
+  make   { "template": "<the weapon item template>", "type": "item",
+           "name": "Spear", "values": [ {"key":"weapon_type","value":"Spear"} ] }
+  tune   { "sheet": "Spear", "roll": "Damage", "die": "8" }
+
+Three lines, two sheets, one of each kind. A list of five weapons is five
+of each.
 
 ## Summary, and saying it once
 
@@ -424,6 +446,11 @@ export function campaignKnowledge(store: ScopeStore, exampleLimit = 10): string 
     "",
     "These are the only templates you may build from. `fields` is every value",
     "key the template has; anything else you set is dropped.",
+    "",
+    "`type` is the kind of sheet the template makes, and it is the thing to",
+    "match on. Two templates can be named almost the same and make",
+    "completely different sheets: pick by what you are making, then take",
+    "that template's name letter for letter.",
     "",
     JSON.stringify(templates, null, 1),
     "",
