@@ -960,7 +960,24 @@ export const US_HOLIDAYS: CalHoliday[] = [
  * quietly got Easter wrong would be worse than one that doesn't claim to
  * know.
  */
-export function gregorianCalendar(id: string, name = "Earth Calendar"): GameCalendar {
+/**
+ * What the real calendar is called when it is added to a campaign.
+ *
+ * Its actual name. It was "Earth Calendar" for a while, which is a fine name
+ * for a calendar in a setting that has an Earth and a silly one everywhere
+ * else: a table playing in Faerun has no Earth, and the calendar they are
+ * borrowing is the Gregorian one either way.
+ */
+export const GREGORIAN_NAME = "Gregorian Calendar";
+
+/**
+ * Names it has gone out under before, so a campaign that already has one
+ * gets it renamed on the next boot instead of keeping the old name forever.
+ * Add to this rather than editing it if it ever changes again.
+ */
+export const PAST_GREGORIAN_NAMES = ["Earth Calendar"];
+
+export function gregorianCalendar(id: string, name = GREGORIAN_NAME): GameCalendar {
   return {
     id,
     name,

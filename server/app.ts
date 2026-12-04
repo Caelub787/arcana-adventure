@@ -1,5 +1,6 @@
 import { type Server } from "node:http";
 import { DEFAULT_BATTLEMAP, PAST_DEFAULT_BATTLEMAPS } from "@shared/battlemapDefaults";
+import { GREGORIAN_NAME, PAST_GREGORIAN_NAMES } from "@shared/calendar";
 import path from "node:path";
 
 import express, { type Express, type Request, Response, NextFunction } from "express";
@@ -653,6 +654,16 @@ async function ensureKnowledgeSystemSchema() {
           WHERE c.user_id IS NOT NULL AND c.sender_avatar IS NULL
        ) v
       WHERE m.id = v.id AND v.avatar IS NOT NULL AND v.avatar NOT LIKE 'data:%'`,
+    // The real calendar used to be added to a campaign under the name "Earth
+    // Calendar", which is a silly thing to have sitting on top of a table
+    // playing somewhere that hasn't got an Earth. Every campaign that was
+    // given one before this gets it renamed, as long as it still looks like
+    // the one we made: the Gregorian months and a leap rule. A calendar a GM named
+    // that themselves and built themselves keeps its name.
+    `UPDATE world_calendars SET name = ${sqlText(GREGORIAN_NAME)}
+      WHERE name IN (${PAST_GREGORIAN_NAMES.map(sqlText).join(", ")})
+        AND leap IS NOT NULL
+        AND month_names @> '["January", "December"]'::jsonb`,
     // Agnostic system tables (+ tokens.agnostic_note_id) — see shared/agnostic-schema.ts.
     ...AGNOSTIC_SCHEMA_STATEMENTS,
   ];

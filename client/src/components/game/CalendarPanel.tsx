@@ -370,8 +370,8 @@ function CalendarsSection({ cal, calendars, activeId, isGM, campaignId, onProble
 
       {isGM && !calendars.some((c) => c.leap) && (
         <button type="button" className={`${small} w-full inline-flex items-center justify-center gap-1`}
-          onClick={() => run(cal.addEarthCalendar())} data-testid="calendar-add-earth">
-          <Globe className="h-3.5 w-3.5" /> Add the Earth calendar
+          onClick={() => run(cal.addRealCalendar())} data-testid="calendar-add-gregorian">
+          <Globe className="h-3.5 w-3.5" /> Add the real calendar
         </button>
       )}
 

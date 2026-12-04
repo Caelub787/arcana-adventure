@@ -162,8 +162,8 @@ export function useCampaignCalendars(campaignId: string | undefined) {
     onSuccess: () => qc.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] }),
   });
 
-  const addEarth = useMutation({
-    mutationFn: () => send(`/api/campaigns/${campaignId}/calendars/earth`, { method: "POST" }),
+  const addReal = useMutation({
+    mutationFn: () => send(`/api/campaigns/${campaignId}/calendars/gregorian`, { method: "POST" }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: calendarsKey(campaignId) });
       qc.invalidateQueries({ queryKey: [`/api/campaigns/${campaignId}`] });
@@ -228,8 +228,8 @@ export function useCampaignCalendars(campaignId: string | undefined) {
     deleteCalendar: remove.mutateAsync,
     chooseCalendar: choose.mutateAsync,
     importCalendar: importFrom.mutateAsync,
-    addEarthCalendar: addEarth.mutateAsync,
-    busy: patch.isPending || create.isPending || remove.isPending || choose.isPending || importFrom.isPending || setClock.isPending || addEarth.isPending,
+    addRealCalendar: addReal.mutateAsync,
+    busy: patch.isPending || create.isPending || remove.isPending || choose.isPending || importFrom.isPending || setClock.isPending || addReal.isPending,
   };
 }
 

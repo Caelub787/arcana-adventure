@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { DEFAULT_BATTLEMAP } from "@shared/battlemapDefaults";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
@@ -3994,7 +3994,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // made-up calendar gets pinned to later. A campaign that never opens
       // the calendar never notices it.
       try {
-        await seedEarthCalendar(campaign.id);
+        await seedRealCalendar(campaign.id);
       } catch (calErr) {
         // A campaign without a calendar is still a campaign; the GM can add
         // one from the panel. Better that than failing the whole creation.
@@ -22332,7 +22332,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
    * and a GM who wants a fantasy calendar pins it to a real date they can
    * recognise rather than to an arbitrary epoch.
    */
-  async function seedEarthCalendar(campaignId: string) {
+  async function seedRealCalendar(campaignId: string) {
     const cal = gregorianCalendar("seed");
     const now = dateAtInstant(cal, todayDay());
     const row = await storage.createWorldCalendar({
@@ -22348,22 +22348,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }
 
   /** The same thing, for a campaign that predates calendars. */
-  app.post("/api/campaigns/:campaignId/calendars/earth", requireAuth, async (req, res) => {
+  async function addRealCalendar(req: Request, res: Response) {
     try {
       const { campaignId } = req.params;
       const campaign = await storage.getCampaign(campaignId);
       if (!campaign) return res.status(404).json({ error: "Campaign not found" });
       const isGM = await hasGmAccess(req.session.userId!, campaignId, campaign.gmUserId, req);
       if (!isGM) return res.status(403).json({ error: "Only GMs can add calendars" });
-      const row = await seedEarthCalendar(campaignId);
+      const row = await seedRealCalendar(campaignId);
       broadcastToCampaign(campaignId, { type: "world_calendar_created", calendar: row });
       broadcastToCampaign(campaignId, { type: "calendar_active_changed", campaignId, calendarId: row.id });
       res.status(201).json(row);
     } catch (e) {
-      console.error("Failed to add the Earth calendar:", e);
+      console.error("Failed to add the real calendar:", e);
       res.status(500).json({ error: "Failed to add the calendar" });
     }
-  });
+  }
+
+  app.post("/api/campaigns/:campaignId/calendars/gregorian", requireAuth, addRealCalendar);
+  // The path this used to be at. A browser that had the table open across the
+  // deploy is still asking for it, and a 404 on a button press is a worse
+  // thing to ship than a spare line here.
+  app.post("/api/campaigns/:campaignId/calendars/earth", requireAuth, addRealCalendar);
 
   /**
    * Move the table's clock.

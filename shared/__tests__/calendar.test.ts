@@ -650,7 +650,7 @@ describe("what a player is allowed to see", () => {
  * browser's own Date says, because "I worked out the arithmetic and it
  * looked fine" is exactly how a calendar ends up a day out in 2100.
  */
-describe("the Earth calendar", () => {
+describe("the real calendar", () => {
   const g = gregorianCalendar("g");
   /** The same date, read by the thing that already knows. */
   const real = (iso: string) => new Date(`${iso}T00:00:00Z`);

@@ -33,7 +33,7 @@ import { useCampaignCalendars } from "./campaignCalendar";
 import { getQueryFn } from "./queryClient";
 import { dateAtInstant, formatDate, gregorianCalendar, instantOf, rowFromCalendar, rowFromDate } from "@shared/calendar";
 
-const earth = gregorianCalendar("cal1", "Earth Calendar");
+const earth = gregorianCalendar("cal1");
 const START = { year: 2026, month: 11, day: 2, hour: 9 };
 
 /** What the server would say, with the clock wherever we put it. */
