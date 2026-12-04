@@ -407,6 +407,16 @@ class AgnosticClient {
         this.scheduleSave(msg.scope);
         return;
       }
+      case "scope.members": {
+        // Somebody joined, left or changed role. A new object, not a mutated
+        // one, so everything reading the member list re-renders rather than
+        // keeping whoever was there when the page opened.
+        const s = this.scopes.get(msg.scope);
+        if (!s) return;
+        s.state = { ...s.state, members: msg.members, version: s.state.version + 1 };
+        s.listeners.forEach((l) => l());
+        return;
+      }
       case "scope.denied": {
         const s = this.scopes.get(msg.scope);
         if (!s) return;

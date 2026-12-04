@@ -254,7 +254,22 @@
   .overflow-auto,
   .overflow-x-auto {
     -webkit-overflow-scrolling: touch;
+  }
+
+  .overflow-y-auto,
+  .overflow-auto {
     overscroll-behavior: contain;
+  }
+
+  /* A sideways scroller only contains sideways scrolling.
+     `overscroll-behavior: contain` stops chaining on BOTH axes, so a table
+     in a sheet — which is wrapped in a horizontal scroller so wide columns
+     can be reached — swallowed the wheel and the panel behind it refused to
+     move. The mouse being over a table is not a reason to stop scrolling
+     the page it's on. */
+  .overflow-x-auto {
+    overscroll-behavior-x: contain;
+    overscroll-behavior-y: auto;
   }
 
   /* Themed scrollbars everywhere - applied globally (not opt-in) so every

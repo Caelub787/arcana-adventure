@@ -140,6 +140,15 @@ export type AgServerMsg =
       actions: AgActionView[]; components: AgComponentDef[]; settings: AgCampaignSettings | null;
     }
   | { t: "scope.denied"; scope: string; reason: string }
+  /**
+   * Who is at the table, after somebody joined or left or changed role.
+   *
+   * The list used to arrive only with the opening snapshot, so a player who
+   * joined mid-session did not exist as far as an already-open browser was
+   * concerned: the GM could not hand them a sheet or set a permission until
+   * they reloaded the page.
+   */
+  | { t: "scope.members"; scope: string; members: AgMember[] }
   | { t: "upsert"; scope: string; kind: "note"; item: AgNote }
   | { t: "upsert"; scope: string; kind: "field"; item: AgField }
   | { t: "upsert"; scope: string; kind: "region"; item: AgRegion }

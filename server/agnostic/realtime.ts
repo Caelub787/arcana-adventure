@@ -548,6 +548,30 @@ export function handleAgnosticUpgrade(req: IncomingMessage, socket: Socket, head
 }
 
 /** Server-side reads for other routes (e.g. the battlemap token list). */
+/**
+ * Tell everyone looking at this campaign that the people at the table
+ * changed.
+ *
+ * Called when somebody joins, leaves or changes role. Without it the member
+ * list is whatever it was when each browser opened the page, and handing a
+ * sheet to somebody who joined ten minutes ago means asking them to reload.
+ */
+export async function pushScopeMembers(campaignId: string): Promise<void> {
+  const scope: AgScope = { kind: "campaign", id: campaignId };
+  const key = scopeKey(scope);
+  // Nobody is looking: no work, and no query against the database for it.
+  const watching = Array.from(conns).filter((c) => c.scopes.has(key));
+  if (!watching.length) return;
+  let members;
+  try {
+    members = await scopeMembers(scope);
+  } catch (err) {
+    console.error("[agnostic] couldn't read the member list:", err);
+    return;
+  }
+  for (const c of watching) send(c, { t: "scope.members", scope: key, members });
+}
+
 export async function noteForViewer(scope: AgScope, noteId: string, userId: string): Promise<AgNote | null> {
   const viewer = await resolveScopeAccess(userId, scope);
   if (!viewer) return null;

@@ -152,18 +152,44 @@ export function LevelsPanel({ levels, viewLevelId, followSelection, tokenCounts,
   );
 }
 
-/** ▲ 10 ft ▼ — shown above a held token for anyone who controls it. */
+/**
+ * ▲ 10 ft ▼ — shown above a held token for anyone who controls it.
+ *
+ * It keeps its own idea of the number rather than reading the one that comes
+ * back from the server. Pressing ▲ twice quickly used to count as one step:
+ * the second press was worked out from a prop that hadn't caught up yet, so
+ * it asked for the same height again, and when the first answer arrived the
+ * number appeared to jump back. The outside value is taken again only once
+ * it agrees with what was last asked for — or when nothing has been asked.
+ */
 export function ElevationStepper({ elevation, step, onChange, testId }: { elevation: number; step: number; onChange: (e: number) => void; testId?: string }) {
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const [shown, setShown] = React.useState(elevation);
+  const asked = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    if (asked.current === null || elevation === asked.current) {
+      asked.current = null;
+      setShown(elevation);
+    }
+  }, [elevation]);
+
+  const bump = (dir: 1 | -1) => {
+    const next = Math.round((shown + dir * step) * 10) / 10;
+    asked.current = next;
+    setShown(next);
+    onChange(next);
+  };
+
   return (
     <div
       className="absolute left-1/2 -translate-x-1/2 -top-11 z-30 flex items-center gap-0.5 rounded-full bg-stone-900/95 border border-sky-500/70 shadow-lg px-1 py-0.5 pointer-events-auto touch-auto"
       onPointerDown={stop} onMouseDown={stop} onClick={stop} onDoubleClick={stop}
       data-testid={testId}
     >
-      <button type="button" className="h-6 w-6 grid place-items-center rounded-full hover:bg-sky-600/40 text-sky-200" title={`Lower ${step} ft`} onClick={(e) => { e.stopPropagation(); onChange(elevation - step); }} data-testid={testId ? `${testId}-down` : undefined}><ArrowDown className="h-3.5 w-3.5" /></button>
-      <span className="min-w-[44px] text-center text-[11px] font-semibold text-sky-100 tabular-nums">{elevation > 0 ? "+" : ""}{elevation} ft</span>
-      <button type="button" className="h-6 w-6 grid place-items-center rounded-full hover:bg-sky-600/40 text-sky-200" title={`Raise ${step} ft`} onClick={(e) => { e.stopPropagation(); onChange(elevation + step); }} data-testid={testId ? `${testId}-up` : undefined}><ArrowUp className="h-3.5 w-3.5" /></button>
+      <button type="button" className="h-6 w-6 grid place-items-center rounded-full hover:bg-sky-600/40 text-sky-200" title={`Lower ${step} ft`} onClick={(e) => { e.stopPropagation(); bump(-1); }} data-testid={testId ? `${testId}-down` : undefined}><ArrowDown className="h-3.5 w-3.5" /></button>
+      <span className="min-w-[44px] text-center text-[11px] font-semibold text-sky-100 tabular-nums">{shown > 0 ? "+" : ""}{shown} ft</span>
+      <button type="button" className="h-6 w-6 grid place-items-center rounded-full hover:bg-sky-600/40 text-sky-200" title={`Raise ${step} ft`} onClick={(e) => { e.stopPropagation(); bump(1); }} data-testid={testId ? `${testId}-up` : undefined}><ArrowUp className="h-3.5 w-3.5" /></button>
     </div>
   );
 }

@@ -4059,7 +4059,11 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
               {/* Only show if: nametags enabled AND (GM or player has view/edit permission for the character) */}
               {/* Players without permission don't see any name at all */}
               {/* Uses nickname if set, otherwise full name. Long names wrap to multiple lines */}
-              {showNametags && (role === 'gm' || (character && myPermissions?.permissions?.[character.id])) && (
+              {/* A token with nobody on it used to be labelled "Player" or
+                  "Enemy", which is a word taking up space under the bars
+                  to tell you what the token's own colour already says. A
+                  nameless token now has no nametag. */}
+              {showNametags && !!(character?.nickname || character?.name) && (role === 'gm' || (character && myPermissions?.permissions?.[character.id])) && (
                 <div 
                   className="absolute left-1/2 -translate-x-1/2 font-display text-white pointer-events-none text-center leading-tight"
                   style={{ 
@@ -4092,7 +4096,7 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
                     lineHeight: 1.1
                   }}
                 >
-                  {character?.nickname || character?.name || (token.type === 'player' ? 'Player' : 'Enemy')}
+                  {character?.nickname || character?.name}
                 </div>
               )}
               

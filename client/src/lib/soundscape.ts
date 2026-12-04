@@ -34,8 +34,8 @@ function loadPrefs(): SoundscapePrefs {
     const raw = JSON.parse(localStorage.getItem(PREFS_KEY) || "null");
     if (raw && typeof raw === "object") {
       return {
-        music: typeof raw.music === "number" ? raw.music : 0.8,
-        sfx: typeof raw.sfx === "number" ? raw.sfx : 0.9,
+        music: typeof raw.music === "number" ? raw.music : 1,
+        sfx: typeof raw.sfx === "number" ? raw.sfx : 1,
         muted: !!raw.muted,
       };
     }

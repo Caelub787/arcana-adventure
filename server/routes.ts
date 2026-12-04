@@ -26,7 +26,7 @@ import { isWoundSystem } from "@shared/systemRules";
 import { caAuraOf, isCASkillKey, normalizeCAWounds, normalizeCAConsumableWoundOptions, makeCAWound, CA_WOUND_SEVERITY_RANK, caNormalizeItemType, normalizeCASocketedRunes, normalizeCARuneBoosts, caMaxFocus } from "@shared/ca";
 import { isKnownSound, normalizeSoundscapeState, normalizeSceneLayers, EMPTY_SOUNDSCAPE, type SoundscapeState } from "@shared/soundscape";
 import { initCanvasRealtime, handleRealtimeUpgrade } from "./canvasrealms/realtime/server";
-import { initAgnosticRealtime, handleAgnosticUpgrade, removeSpawnedNote, mayControlAgnosticToken } from "./agnostic/realtime";
+import { initAgnosticRealtime, handleAgnosticUpgrade, removeSpawnedNote, mayControlAgnosticToken, pushScopeMembers } from "./agnostic/realtime";
 import { deleteAgnosticCampaignData } from "./agnostic/repo";
 import { resolveScopeAccessCached as resolveAgnosticScopeAccess } from "./agnostic/access";
 import { parseScopeKey as parseAgScope } from "@shared/agnostic/types";
@@ -1119,6 +1119,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
    */
   function broadcastToCampaign(campaignId: string, message: any): void {
     markTold();
+    /*
+     * Agnostic keeps its own list of who is at the table, and only ever
+     * learned it when a browser opened the page — so the GM could not hand a
+     * sheet to somebody who joined mid-session until both of them reloaded.
+     *
+     * Hooked here rather than at the nine places that announce a membership
+     * change, because nine places is nine chances to add a tenth and forget.
+     * It runs even when nobody is in the campaign room, since the Agnostic
+     * sockets are a different set of connections from this one.
+     */
+    if (message?.type === "members_updated") {
+      pushScopeMembers(campaignId).catch((e) => console.error("Couldn't push the member list:", e));
+    }
     const room = campaignRooms.get(campaignId);
     if (!room || room.size === 0) return;
 

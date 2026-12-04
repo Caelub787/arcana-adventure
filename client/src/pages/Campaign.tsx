@@ -8431,30 +8431,27 @@ export default function Campaign() {
     },
   });
 
-  // Show beacon color dialog when user joins and hasn't set a color yet (only once per session per campaign)
+  /*
+   * Everyone gets a beacon colour the moment they join, and nobody is asked
+   * about it.
+   *
+   * This used to open a colour picker in a new player's face before they had
+   * seen the table. Whatever they picked in that moment was a guess about a
+   * feature they had not used yet, and the one thing they definitely wanted
+   * was to get into the game. A random colour is a perfectly good answer,
+   * and Settings has the picker for the day they care.
+   */
   useEffect(() => {
-    if (!effectiveCampaignId || !myMembership || isNew || beaconColorDialogOpen) return;
-    
-    // Check if beacon color is already set
+    if (!effectiveCampaignId || !myMembership || isNew) return;
     if (myMembership.beaconColor) return;
-    
-    // Check if we've already shown the prompt for this campaign this session
     const sessionKey = `beaconColorPrompt_${effectiveCampaignId}`;
     if (sessionStorage.getItem(sessionKey)) return;
-    
-    // Show the dialog and mark as shown
-    const randomColor = '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6, '0').toUpperCase();
     sessionStorage.setItem(sessionKey, 'shown');
-    // CA Agnostic: no pop-up — a random colour is simply given (change it any time in Settings).
-    if ((campaign as any)?.system === 'ca-agnostic') {
-      api.updateBeaconColor(effectiveCampaignId, randomColor)
-        .then(() => queryClient.invalidateQueries({ queryKey: [`/api/campaigns/${effectiveCampaignId}/members`] }))
-        .catch(() => {});
-      return;
-    }
-    setPendingBeaconColor(randomColor);
-    setBeaconColorDialogOpen(true);
-  }, [effectiveCampaignId, myMembership, beaconColorDialogOpen, isNew, campaign]);
+    const randomColor = '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6, '0').toUpperCase();
+    api.updateBeaconColor(effectiveCampaignId, randomColor)
+      .then(() => queryClient.invalidateQueries({ queryKey: [`/api/campaigns/${effectiveCampaignId}/members`] }))
+      .catch(() => {});
+  }, [effectiveCampaignId, myMembership, isNew]);
 
   // Load current user's permissions for all characters in the campaign
   const { data: myPermissions } = useQuery({
@@ -10682,11 +10679,25 @@ export default function Campaign() {
   };
 
   // Battlemap levels: a token's elevation (instant locally, then saved + broadcast).
+  /**
+   * A token's height, changed as fast as somebody can press the button.
+   *
+   * The map updates at once and the server hears once, a moment later. Five
+   * quick presses used to be five requests whose answers raced each other
+   * home, and whichever landed last won — so the token would settle on a
+   * height from the middle of the run.
+   */
+  const elevationWrites = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const handleSetTokenElevation = useCallback((tokenId: string, elevation: number) => {
     setTokens(prev => prev.map(t => t.id === tokenId ? { ...t, elevation } as any : t));
-    api.updateToken(tokenId, { elevation } as any).catch(() => {
-      toast({ title: 'Could not change elevation', variant: 'destructive' });
-    });
+    const pending = elevationWrites.current.get(tokenId);
+    if (pending) clearTimeout(pending);
+    elevationWrites.current.set(tokenId, setTimeout(() => {
+      elevationWrites.current.delete(tokenId);
+      api.updateToken(tokenId, { elevation } as any).catch(() => {
+        toast({ title: 'Could not change elevation', variant: 'destructive' });
+      });
+    }, 180));
   }, []);
   const handleUpdateSceneLevels = useCallback((levels: any[]) => {
     const sceneId = activeSceneIdRef.current || activeScene?.id;

@@ -50,7 +50,7 @@ export interface SoundscapeScene {
   builtIn?: boolean;
 }
 
-export const EMPTY_SOUNDSCAPE: SoundscapeState = { layers: [], masterVolume: 0.8, updatedAt: 0 };
+export const EMPTY_SOUNDSCAPE: SoundscapeState = { layers: [], masterVolume: 1, updatedAt: 0 };
 
 const BY_ID = new Map<string, SoundDef>(SOUNDSCAPE_LIBRARY.map((s) => [s.id, s]));
 export const getSound = (id: string | null | undefined): SoundDef | undefined => (id ? BY_ID.get(id) : undefined);
@@ -110,7 +110,7 @@ export function normalizeSoundscapeState(raw: unknown): SoundscapeState {
       loop: !!l.loop,
       startedAt: Number.isFinite(Number(l.startedAt)) ? Number(l.startedAt) : Date.now(),
     }));
-  return { layers, masterVolume: clamp01(r.masterVolume, 0.8), updatedAt: Number(r.updatedAt) || Date.now() };
+  return { layers, masterVolume: clamp01(r.masterVolume, 1), updatedAt: Number(r.updatedAt) || Date.now() };
 }
 
 export function normalizeSceneLayers(raw: unknown): SoundscapeSceneLayer[] {
