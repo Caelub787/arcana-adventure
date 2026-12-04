@@ -17719,10 +17719,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  /**
+   * Tell the table that a scene's walls, doors, windows or lights moved.
+   *
+   * Creating one of these announced itself; changing or deleting one did
+   * not. So a GM could rub out a wall and everyone else's fog went on
+   * blocking there until they reloaded the page, which is a hard thing to
+   * even report: the map looks right to the person who changed it.
+   */
+  async function announceGeometry(sceneId: string | undefined | null, type: string) {
+    if (!sceneId) return;
+    try {
+      const scene = await storage.getScene(sceneId);
+      if (scene) broadcastToCampaign(scene.campaignId, { type, sceneId });
+    } catch (e) {
+      console.error("Couldn't announce a scene change:", e);
+    }
+  }
+
   app.put("/api/walls/:id", requireAuth, async (req, res) => {
     try {
       const wall = await storage.updateSceneWall(req.params.id, req.body);
       if (!wall) return res.status(404).json({ error: "Wall not found" });
+      await announceGeometry(wall.sceneId, "walls_changed");
       res.json(wall);
     } catch (e) {
       res.status(500).json({ error: "Failed to update wall" });
@@ -17731,7 +17750,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/walls/:id", requireAuth, async (req, res) => {
     try {
+      // Read it before it goes, or there is no scene left to tell.
+      const going = await storage.getSceneWall?.(req.params.id);
       await storage.deleteSceneWall(req.params.id);
+      await announceGeometry((going as any)?.sceneId ?? (req.query.sceneId as string), "walls_changed");
       res.json({ success: true });
     } catch (e) {
       res.status(500).json({ error: "Failed to delete wall" });
@@ -17797,6 +17819,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const door = await storage.updateSceneDoor(req.params.id, req.body);
       if (!door) return res.status(404).json({ error: "Door not found" });
+      await announceGeometry(door.sceneId, "doors_changed");
       res.json(door);
     } catch (e) {
       res.status(500).json({ error: "Failed to update door" });
@@ -17805,7 +17828,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/doors/:id", requireAuth, async (req, res) => {
     try {
+      const going = await storage.getSceneDoor(req.params.id);
       await storage.deleteSceneDoor(req.params.id);
+      await announceGeometry(going?.sceneId, "doors_changed");
       res.json({ success: true });
     } catch (e) {
       res.status(500).json({ error: "Failed to delete door" });
@@ -17856,6 +17881,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const win = await storage.updateSceneWindow(req.params.id, req.body);
       if (!win) return res.status(404).json({ error: "Window not found" });
+      await announceGeometry(win.sceneId, "windows_changed");
       res.json(win);
     } catch (e) {
       res.status(500).json({ error: "Failed to update window" });
@@ -17864,7 +17890,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/windows/:id", requireAuth, async (req, res) => {
     try {
+      const going = await storage.getSceneWindow?.(req.params.id);
       await storage.deleteSceneWindow(req.params.id);
+      await announceGeometry((going as any)?.sceneId ?? (req.query.sceneId as string), "windows_changed");
       res.json({ success: true });
     } catch (e) {
       res.status(500).json({ error: "Failed to delete window" });
@@ -17915,6 +17943,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const light = await storage.updateSceneLight(req.params.id, req.body);
       if (!light) return res.status(404).json({ error: "Light not found" });
+      await announceGeometry(light.sceneId, "lights_changed");
       res.json(light);
     } catch (e) {
       res.status(500).json({ error: "Failed to update light" });
@@ -17923,7 +17952,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.delete("/api/lights/:id", requireAuth, async (req, res) => {
     try {
+      const going = await storage.getSceneLight?.(req.params.id);
       await storage.deleteSceneLight(req.params.id);
+      await announceGeometry((going as any)?.sceneId ?? (req.query.sceneId as string), "lights_changed");
       res.json({ success: true });
     } catch (e) {
       res.status(500).json({ error: "Failed to delete light" });

@@ -373,6 +373,7 @@ export interface IStorage {
   createSceneWall(wall: InsertSceneWall): Promise<SceneWall>;
   createSceneWallsBatch(walls: InsertSceneWall[]): Promise<SceneWall[]>;
   updateSceneWall(id: string, data: Partial<InsertSceneWall>): Promise<SceneWall | undefined>;
+  getSceneWall(id: string): Promise<SceneWall | undefined>;
   deleteSceneWall(id: string): Promise<void>;
   deleteSceneWalls(sceneId: string): Promise<void>;
 
@@ -3301,6 +3302,27 @@ export class DatabaseStorage implements IStorage {
 
   async deleteSceneWalls(sceneId: string): Promise<void> {
     await db.delete(sceneWalls).where(eq(sceneWalls.sceneId, sceneId));
+  }
+
+  /**
+   * One wall, window or light by id.
+   *
+   * Needed because deleting one has to announce which scene changed, and
+   * after the row is gone there is nothing left to ask.
+   */
+  async getSceneWall(id: string): Promise<SceneWall | undefined> {
+    const [row] = await db.select().from(sceneWalls).where(eq(sceneWalls.id, id));
+    return row;
+  }
+
+  async getSceneWindow(id: string): Promise<SceneWindow | undefined> {
+    const [row] = await db.select().from(sceneWindows).where(eq(sceneWindows.id, id));
+    return row;
+  }
+
+  async getSceneLight(id: string): Promise<SceneLight | undefined> {
+    const [row] = await db.select().from(sceneLights).where(eq(sceneLights.id, id));
+    return row;
   }
 
   // Scene Door operations

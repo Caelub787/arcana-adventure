@@ -90,21 +90,149 @@ function lineSegmentIntersection(
   };
 }
 
-const ENDPOINT_U_MARGIN = 5e-4;
+/**
+ * How near a wall's end a hit has to be before it counts as hitting the end
+ * rather than the wall. In map pixels, deliberately.
+ *
+ * It used to be a fraction of the wall's length, which meant a 20 pixel wall
+ * and a 2000 pixel wall disagreed about what "the end" was by two orders of
+ * magnitude: corners held on some walls and leaked on others depending on
+ * how long somebody happened to draw them.
+ */
+const ENDPOINT_WORLD_MARGIN = 0.5;
+
+/**
+ * How close two wall ends have to be to count as the same corner.
+ *
+ * Walls drawn by hand rarely land on exactly the same coordinate. A gap of
+ * a pixel is not a doorway, and treating it as one lets sight leak out of a
+ * sealed room; treating a real pixel-wide gap as shut costs nobody anything.
+ */
+const CORNER_TOLERANCE = 2;
+
+interface PreparedSegment extends BlockingSegment {
+  /** Another wall ends here too, so this end is a corner and must stop sight. */
+  cornerAtStart: boolean;
+  cornerAtEnd: boolean;
+  /** ENDPOINT_WORLD_MARGIN as a fraction of this wall's own length. */
+  endMargin: number;
+}
+
+/**
+ * Work out which wall ends are corners, once per set of walls.
+ *
+ * Done with a grid of buckets and a real distance test rather than by
+ * rounding coordinates to a key: rounding puts a boundary somewhere, and two
+ * ends either side of it (2.4 and 2.6, say) would be read as a gap in a wall
+ * that is plainly joined on screen.
+ */
+function prepareSegments(segments: BlockingSegment[]): PreparedSegment[] {
+  const ends: { x: number; y: number; seg: number; start: boolean }[] = [];
+  for (let i = 0; i < segments.length; i++) {
+    ends.push({ x: segments[i].x1, y: segments[i].y1, seg: i, start: true });
+    ends.push({ x: segments[i].x2, y: segments[i].y2, seg: i, start: false });
+  }
+
+  const cell = (v: number) => Math.floor(v / CORNER_TOLERANCE);
+  const buckets = new Map<string, typeof ends>();
+  for (const e of ends) {
+    const key = `${cell(e.x)},${cell(e.y)}`;
+    const list = buckets.get(key);
+    if (list) list.push(e);
+    else buckets.set(key, [e]);
+  }
+
+  const prepared: PreparedSegment[] = segments.map((seg) => ({
+    ...seg,
+    cornerAtStart: false,
+    cornerAtEnd: false,
+    endMargin: Math.min(0.5, ENDPOINT_WORLD_MARGIN / Math.max(1e-6, Math.hypot(seg.x2 - seg.x1, seg.y2 - seg.y1))),
+  }));
+
+  const near = CORNER_TOLERANCE * CORNER_TOLERANCE;
+  for (const e of ends) {
+    const cx = cell(e.x), cy = cell(e.y);
+    let joined = false;
+    for (let gx = cx - 1; gx <= cx + 1 && !joined; gx++) {
+      for (let gy = cy - 1; gy <= cy + 1 && !joined; gy++) {
+        for (const other of buckets.get(`${gx},${gy}`) ?? []) {
+          // A wall's own two ends meeting would only mean somebody drew a
+          // wall of no length; that is not a corner.
+          if (other.seg === e.seg) continue;
+          const dx = other.x - e.x, dy = other.y - e.y;
+          if (dx * dx + dy * dy <= near) { joined = true; break; }
+        }
+      }
+    }
+    if (!joined) continue;
+    if (e.start) prepared[e.seg].cornerAtStart = true;
+    else prepared[e.seg].cornerAtEnd = true;
+  }
+
+  return prepared;
+}
+
+/**
+ * Preparing is the same work for every token on the map, and the overlay
+ * hands the same array to all of them, so it is done once per array.
+ */
+const preparedCache = new WeakMap<BlockingSegment[], PreparedSegment[]>();
+function prepared(segments: BlockingSegment[]): PreparedSegment[] {
+  const hit = preparedCache.get(segments);
+  if (hit) return hit;
+  const made = prepareSegments(segments);
+  preparedCache.set(segments, made);
+  return made;
+}
+
+/**
+ * Does a hit this close to the end of a wall stop the ray?
+ *
+ * At a corner, always: two walls meeting leave no gap, and a ray aimed
+ * exactly at the join used to slip between them because each wall assumed
+ * the other would stop it. That is the leak that let a token in a sealed
+ * room see the floor outside, as one thin wedge poking out of the corner.
+ *
+ * At a free end, never: the ray only grazes the very tip, and stopping it
+ * there hangs a hairline shadow off the end of every wall.
+ */
+function endStopsRay(seg: PreparedSegment, u: number): boolean {
+  return u < 0.5 ? seg.cornerAtStart : seg.cornerAtEnd;
+}
+
+/** Closest approach of a point to a segment, for throwing far walls away. */
+function distToSegment(px: number, py: number, seg: BlockingSegment): number {
+  const dx = seg.x2 - seg.x1;
+  const dy = seg.y2 - seg.y1;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-12) return Math.hypot(px - seg.x1, py - seg.y1);
+  let t = ((px - seg.x1) * dx + (py - seg.y1) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (seg.x1 + t * dx), py - (seg.y1 + t * dy));
+}
+
+/**
+ * The walls a token at this spot could possibly be stopped by.
+ *
+ * Every ray used to be tested against every wall on the map, so a big
+ * dungeon cost hundreds of thousands of intersection tests per token per
+ * move. A wall further away than the token can see cannot be hit by any of
+ * its rays, and checking that once per wall beats checking it once per ray.
+ */
+function withinReach(segs: PreparedSegment[], x: number, y: number, radius: number): PreparedSegment[] {
+  if (segs.length < 16) return segs;
+  return segs.filter((s) => distToSegment(x, y, s) <= radius);
+}
 
 function castRay(
   originX: number,
   originY: number,
   angle: number,
   visionRadius: number,
-  segments: BlockingSegment[],
-  skipEndpointCheck = false,
-  cornerEndpoints?: Set<string>
+  segments: PreparedSegment[]
 ): RayIntersection {
   const farX = originX + Math.cos(angle) * visionRadius;
   const farY = originY + Math.sin(angle) * visionRadius;
-  const rayDx = Math.cos(angle);
-  const rayDy = Math.sin(angle);
 
   let closestDist = visionRadius;
   let closestX = farX;
@@ -115,47 +243,14 @@ function castRay(
       originX, originY, farX, farY,
       seg.x1, seg.y1, seg.x2, seg.y2
     );
+    if (!hit || hit.t <= 1e-6) continue;
+    if ((hit.u < seg.endMargin || hit.u > 1 - seg.endMargin) && !endStopsRay(seg, hit.u)) continue;
 
-    if (hit && hit.t > 1e-6) {
-      if (hit.u < ENDPOINT_U_MARGIN || hit.u > 1 - ENDPOINT_U_MARGIN) {
-        if (skipEndpointCheck && cornerEndpoints) {
-          const epX = hit.u < 0.5 ? seg.x1 : seg.x2;
-          const epY = hit.u < 0.5 ? seg.y1 : seg.y2;
-          const snapEp = (v: number) => Math.round(v * 2) / 2;
-          const key = `${snapEp(epX)},${snapEp(epY)}`;
-          if (cornerEndpoints.has(key)) {
-            const dist = hit.t * visionRadius;
-            if (dist < closestDist) {
-              closestDist = dist;
-              closestX = hit.x;
-              closestY = hit.y;
-            }
-          }
-          continue;
-        }
-
-        {
-          let bodyDx: number, bodyDy: number;
-          if (hit.u < 0.5) {
-            bodyDx = seg.x2 - seg.x1;
-            bodyDy = seg.y2 - seg.y1;
-          } else {
-            bodyDx = seg.x1 - seg.x2;
-            bodyDy = seg.y1 - seg.y2;
-          }
-          const dot = bodyDx * rayDx + bodyDy * rayDy;
-          if (dot <= 0) {
-            continue;
-          }
-        }
-      }
-
-      const dist = hit.t * visionRadius;
-      if (dist < closestDist) {
-        closestDist = dist;
-        closestX = hit.x;
-        closestY = hit.y;
-      }
+    const dist = hit.t * visionRadius;
+    if (dist < closestDist) {
+      closestDist = dist;
+      closestX = hit.x;
+      closestY = hit.y;
     }
   }
 
@@ -173,58 +268,48 @@ export function calculateVisionPolygon(
   tokenY: number,
   visionRadius: number,
   blockingSegments: BlockingSegment[],
-  skipEndpointCheck = false
+  fineDetail = false
 ): VisionPolygon {
   if (visionRadius <= 0) {
     return { tokenX, tokenY, radius: visionRadius, points: [] };
   }
 
-  let cornerEndpoints: Set<string> | undefined;
-  if (skipEndpointCheck) {
-    const snapEp = (v: number) => Math.round(v * 2) / 2;
-    const epCount = new Map<string, number>();
-    for (const seg of blockingSegments) {
-      const k1 = `${snapEp(seg.x1)},${snapEp(seg.y1)}`;
-      const k2 = `${snapEp(seg.x2)},${snapEp(seg.y2)}`;
-      epCount.set(k1, (epCount.get(k1) || 0) + 1);
-      epCount.set(k2, (epCount.get(k2) || 0) + 1);
-    }
-    cornerEndpoints = new Set<string>();
-    epCount.forEach((count, k) => {
-      if (count >= 2) cornerEndpoints!.add(k);
-    });
-  }
+  const reachable = withinReach(prepared(blockingSegments), tokenX, tokenY, visionRadius);
 
   const angles: number[] = [];
   const EPSILON = 0.001;
 
-  for (const seg of blockingSegments) {
-    const dx1 = seg.x1 - tokenX;
-    const dy1 = seg.y1 - tokenY;
-    const dx2 = seg.x2 - tokenX;
-    const dy2 = seg.y2 - tokenY;
-    const dist1 = Math.hypot(dx1, dy1);
-    const dist2 = Math.hypot(dx2, dy2);
-    if (dist1 > visionRadius * 1.5 && dist2 > visionRadius * 1.5) continue;
-
-    const a1 = Math.atan2(dy1, dx1);
-    const a2 = Math.atan2(dy2, dx2);
-
+  // Three rays at every wall end: one either side to get round it, and one
+  // straight at it so the shape has a real vertex there instead of a chord
+  // cutting the corner off.
+  for (const seg of reachable) {
+    const a1 = Math.atan2(seg.y1 - tokenY, seg.x1 - tokenX);
+    const a2 = Math.atan2(seg.y2 - tokenY, seg.x2 - tokenX);
     angles.push(a1 - EPSILON, a1, a1 + EPSILON);
     angles.push(a2 - EPSILON, a2, a2 + EPSILON);
   }
 
-  const STEP = skipEndpointCheck ? Math.PI / 180 : Math.PI / 90;
+  const STEP = fineDetail ? Math.PI / 180 : Math.PI / 90;
   for (let a = -Math.PI; a < Math.PI; a += STEP) {
     angles.push(a);
   }
 
+  /*
+   * Cast each direction once.
+   *
+   * Every wall contributes three rays per end, and at a corner two walls
+   * share that end, so the same direction was being traced twice. Sorting
+   * first and dropping the repeats is far cheaper than tracing them: in a
+   * room grid, where nearly every corner is shared, it is most of a half.
+   */
+  angles.sort((a, b) => a - b);
   const rayResults: RayIntersection[] = [];
+  let lastCast = -Infinity;
   for (const angle of angles) {
-    rayResults.push(castRay(tokenX, tokenY, angle, visionRadius, blockingSegments, skipEndpointCheck, cornerEndpoints));
+    if (angle - lastCast <= 1e-9) continue;
+    lastCast = angle;
+    rayResults.push(castRay(tokenX, tokenY, angle, visionRadius, reachable));
   }
-
-  rayResults.sort((a, b) => a.angle - b.angle);
 
   const uniqueResults: RayIntersection[] = [];
   let lastAngle = -Infinity;
@@ -308,18 +393,9 @@ export function calculateVisionInLight(
     ? Math.PI
     : Math.asin(Math.min(1, lightRadius / Math.max(1, distToLight)));
 
-  const snapEp = (v: number) => Math.round(v * 2) / 2;
-  const epCount = new Map<string, number>();
-  for (const seg of blockingSegments) {
-    const k1 = `${snapEp(seg.x1)},${snapEp(seg.y1)}`;
-    const k2 = `${snapEp(seg.x2)},${snapEp(seg.y2)}`;
-    epCount.set(k1, (epCount.get(k1) || 0) + 1);
-    epCount.set(k2, (epCount.get(k2) || 0) + 1);
-  }
-  const cornerEps = new Set<string>();
-  epCount.forEach((count, k) => {
-    if (count >= 2) cornerEps.add(k);
-  });
+  // Light and sight follow the same rule about corners now. They used to
+  // each keep their own idea of which wall ends were joined, and disagreed.
+  const reachable = withinReach(prepared(blockingSegments), tokenX, tokenY, maxReach);
 
   const angles: number[] = [];
   const EPSILON = 0.001;
@@ -374,7 +450,7 @@ export function calculateVisionInLight(
   const rayResults: RayIntersection[] = [];
 
   for (const angle of angles) {
-    const ray = castRay(tokenX, tokenY, angle, maxReach, blockingSegments, true, cornerEps);
+    const ray = castRay(tokenX, tokenY, angle, maxReach, reachable);
     const wallDist = ray.dist;
 
     const cosA = Math.cos(angle);
@@ -460,6 +536,10 @@ export function calculateVisionInLight(
   };
 }
 
+/**
+ * Can one spot see another? The same rules as a ray in the sweep, so the
+ * answer never disagrees with the shape drawn on screen.
+ */
 export function isPointVisible(
   fromX: number,
   fromY: number,
@@ -467,36 +547,15 @@ export function isPointVisible(
   toY: number,
   blockingSegments: BlockingSegment[]
 ): boolean {
-  const rayDx = toX - fromX;
-  const rayDy = toY - fromY;
-  const rayLen = Math.hypot(rayDx, rayDy);
-  const nRayDx = rayLen > 0 ? rayDx / rayLen : 0;
-  const nRayDy = rayLen > 0 ? rayDy / rayLen : 0;
-
-  for (const seg of blockingSegments) {
+  const reach = Math.hypot(toX - fromX, toY - fromY);
+  for (const seg of withinReach(prepared(blockingSegments), fromX, fromY, reach)) {
     const hit = lineSegmentIntersection(
       fromX, fromY, toX, toY,
       seg.x1, seg.y1, seg.x2, seg.y2
     );
-
-    if (hit && hit.t > 1e-6 && hit.t < 1) {
-      if (hit.u < ENDPOINT_U_MARGIN || hit.u > 1 - ENDPOINT_U_MARGIN) {
-        let bodyDx: number, bodyDy: number;
-        if (hit.u < 0.5) {
-          bodyDx = seg.x2 - seg.x1;
-          bodyDy = seg.y2 - seg.y1;
-        } else {
-          bodyDx = seg.x1 - seg.x2;
-          bodyDy = seg.y1 - seg.y2;
-        }
-        const dot = bodyDx * nRayDx + bodyDy * nRayDy;
-        if (dot <= 0) {
-          continue;
-        }
-      }
-      return false;
-    }
+    if (!hit || hit.t <= 1e-6 || hit.t >= 1) continue;
+    if ((hit.u < seg.endMargin || hit.u > 1 - seg.endMargin) && !endStopsRay(seg, hit.u)) continue;
+    return false;
   }
-
   return true;
 }

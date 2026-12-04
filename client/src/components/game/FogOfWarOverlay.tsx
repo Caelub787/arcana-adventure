@@ -506,20 +506,47 @@ export function FogOfWarOverlay({ scene, isGM, gridSize, fogToolActive, onFogToo
     return tokens.map(t => `${t.id}:${t.x}:${t.y}:${t.characterId}:${(t as any).isBlind}:${t.visionOverrideDistance}:${t.visionOverrideType}`).join('|');
   }, [fogEnabled, tokens]);
 
+  /*
+   * Fog keeps up with a token being dragged.
+   *
+   * This used to wait 100ms after the LAST move before recomputing, which
+   * meant that during a drag it did not recompute at all: the fog sat still
+   * while the token walked through it and then snapped when you let go. The
+   * wait was there because working out what every token could see was
+   * expensive, and it is not any more, so it now redraws as you go and is
+   * only capped so a very dense map cannot pin a slow machine.
+   *
+   * Leading and trailing: the first move lands at once, moves after that are
+   * spaced out, and the position you finally stop on always gets drawn.
+   */
+  const FOG_FRAME_MS = 33;
   const [debouncedTokenKey, setDebouncedTokenKey] = useState(tokenPositionKey);
   const tokenKeyTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastFogAt = useRef(0);
+  const latestTokenKey = useRef(tokenPositionKey);
+  latestTokenKey.current = tokenPositionKey;
 
   useEffect(() => {
-    if (tokenKeyTimerRef.current) {
-      clearTimeout(tokenKeyTimerRef.current);
-    }
-    tokenKeyTimerRef.current = setTimeout(() => {
+    const since = Date.now() - lastFogAt.current;
+    if (since >= FOG_FRAME_MS) {
+      lastFogAt.current = Date.now();
       setDebouncedTokenKey(tokenPositionKey);
-    }, 100);
-    return () => {
-      if (tokenKeyTimerRef.current) clearTimeout(tokenKeyTimerRef.current);
-    };
+      return;
+    }
+    // One is already queued, and it will pick up wherever the token has got
+    // to by then. Resetting it here is what turned this into a wait-for-the
+    // -end debounce in the first place.
+    if (tokenKeyTimerRef.current) return;
+    tokenKeyTimerRef.current = setTimeout(() => {
+      tokenKeyTimerRef.current = null;
+      lastFogAt.current = Date.now();
+      setDebouncedTokenKey(latestTokenKey.current);
+    }, FOG_FRAME_MS - since);
   }, [tokenPositionKey]);
+
+  useEffect(() => () => {
+    if (tokenKeyTimerRef.current) clearTimeout(tokenKeyTimerRef.current);
+  }, []);
 
   const visionPolygons = useMemo(() => {
     if (!fogEnabled) return [];
