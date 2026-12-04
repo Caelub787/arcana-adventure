@@ -3150,6 +3150,9 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
             ref={leftToolbarColumnRef}
             className="absolute z-40 flex flex-col gap-2 pointer-events-auto"
             style={{ left: '16px', top: `${leftToolbarTop}px` }}
+            /* Furniture: something centred on the screen can centre itself
+               in what is left instead (see lib/screenFurniture). */
+            data-edge="left"
           >
             <HoldMenuButton
               testId="button-camera-controls"

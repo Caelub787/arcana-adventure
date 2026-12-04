@@ -11445,6 +11445,8 @@ export default function Campaign() {
               left: '16px',
               top: `${(leftToolbarBottom ?? (selectionToolsTop + 88 + 8 + 5 * 40 + 4 * 8)) + 8}px`,
             }}
+            /* Furniture: see lib/screenFurniture. */
+            data-edge="left"
           >
             <PinnedRosterBar
               members={(members as any[]) || []}
@@ -11502,6 +11504,9 @@ export default function Campaign() {
         <div
           className={`absolute pointer-events-auto flex gap-2 ${isMobile ? 'right-2 top-4 flex-col' : 'right-4 top-4 flex-row flex-wrap justify-end max-w-[70vw]'}`}
           data-testid="panel-tabs"
+          /* Furniture: something centred on the screen can centre itself in
+             what is left instead (see lib/screenFurniture). */
+          data-edge="right"
         >
           <TooltipProvider>
             <Tooltip>
@@ -14425,6 +14430,10 @@ export default function Campaign() {
       {!spectatorMode && activeSidePanel && !sidePanelMinimized && (
         <div
           className={`fixed right-0 z-40 pointer-events-auto flex flex-row-reverse`}
+          /* Furniture: see lib/screenFurniture. The biggest thing on the
+             right edge, and the one that most wants the calendar and the
+             hotbar to shuffle out of its way on a folding phone. */
+          data-edge="right"
           style={{
             width: isMobile ? '100vw' : `${effectivePanelWidth}px`,
             maxWidth: isMobile ? '100vw' : '90vw',

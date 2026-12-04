@@ -174,7 +174,15 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   if (!notes.length && !viewer.isGM) return null;
   return (
     <>
-      <div className="absolute z-30 pointer-events-none" style={pos} data-testid="ag-tracker">
+      {/* Furniture down one edge, when it is down an edge: something
+          centred on the screen can centre itself in what is left instead
+          (see lib/screenFurniture). */}
+      <div
+        className="absolute z-30 pointer-events-none"
+        style={pos}
+        data-testid="ag-tracker"
+        data-edge={t.placement === "left" ? "left" : t.placement === "right" ? "right" : undefined}
+      >
         <div className={`flex ${vertical ? "flex-col overflow-y-auto" : "flex-row overflow-x-auto"} gap-2 no-scrollbar p-0.5`}
           style={{ maxHeight: pos.maxHeight, maxWidth: pos.maxWidth }}>
           {notes.map((n) => {

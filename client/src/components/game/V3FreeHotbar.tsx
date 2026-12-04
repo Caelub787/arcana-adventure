@@ -18,10 +18,11 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { ChevronUp, ChevronDown, Plus, User, Package, ArrowLeft, X, Library, Filter, Eye, Dices, Flame, Zap, RotateCcw, Music, Play, Square } from "lucide-react";
+import { ChevronUp, ChevronDown, Plus, User, Package, ArrowLeft, X, Library, Filter, Eye, Dices, Flame, Zap, RotateCcw, Check, Music, Play, Square } from "lucide-react";
 import { LazyItemImage, executeCharacterRollEntry } from "./GameComponents";
 import { vitalBarColor } from "@/lib/vitalBarColor";
 import { getHotbarPosition, setHotbarPosition, clearHotbarPosition, type HotbarPosition } from "@/lib/hotbarPosition";
+import { centringOn, setCentring, centringShift } from "@/lib/screenFurniture";
 import { isWoundSystem, woundSystemRules, type WoundSystemRules } from "@shared/systemRules";
 import { isSwampySystem } from "@shared/systems";
 import { SWAMPY_MAX_HOPE } from "@shared/swampy";
@@ -174,6 +175,29 @@ export function V3FreeHotbar({ campaignId, isGM, onOpenCharacterSheet, onOpenIte
   // position" (bottom-center desktop / bottom-right mobile, unchanged).
   const hotbarRef = useRef<HTMLDivElement | null>(null);
   const [customPos, setCustomPos] = useState<HotbarPosition | null>(() => getHotbarPosition());
+  // Same switch as the calendar's, same store, same meaning: this device
+  // centres in the open space rather than on the window.
+  const [centred, setCentred] = useState(() => centringOn());
+  const [openShift, setOpenShift] = useState(0);
+  useEffect(() => {
+    const heard = () => setCentred(centringOn());
+    window.addEventListener("arcana-centring-changed", heard);
+    return () => window.removeEventListener("arcana-centring-changed", heard);
+  }, []);
+  useEffect(() => {
+    if (customPos) { setOpenShift(0); return; }
+    const fit = () => setOpenShift(centringShift(hotbarRef.current, centred));
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(document.documentElement);
+    if (hotbarRef.current) watch.observe(hotbarRef.current);
+    window.addEventListener("resize", fit);
+    // The furniture that matters here (the side panel, the player cards)
+    // comes and goes, and an observer set up now is not watching an element
+    // that does not exist yet.
+    const beat = setInterval(fit, 1000);
+    return () => { watch.disconnect(); window.removeEventListener("resize", fit); clearInterval(beat); };
+  }, [centred, customPos]);
   const [resetPopoverOpen, setResetPopoverOpen] = useState(false);
   const dragState = useRef<{ dragging: boolean; startX: number; startY: number; baseX: number; baseY: number }>({
     dragging: false, startX: 0, startY: 0, baseX: 0, baseY: 0,
@@ -538,8 +562,14 @@ export function V3FreeHotbar({ campaignId, isGM, onOpenCharacterSheet, onOpenIte
   return (
     <div
       ref={hotbarRef}
-      className={customPos ? 'fixed z-30 pointer-events-auto' : `fixed bottom-[calc(0.5rem+var(--sa-b))] sm:bottom-[calc(1rem+var(--sa-b))] z-30 pointer-events-auto ${isMobile ? 'right-[calc(0.5rem+var(--sa-r))]' : 'left-1/2 -translate-x-1/2'}`}
-      style={customPos ? { left: customPos.x, top: customPos.y } : undefined}
+      className={customPos ? 'fixed z-30 pointer-events-auto' : `fixed bottom-[calc(0.5rem+var(--sa-b))] sm:bottom-[calc(1rem+var(--sa-b))] z-30 pointer-events-auto ${isMobile ? 'right-[calc(0.5rem+var(--sa-r))]' : 'left-1/2'}`}
+      // Docked and centred, the bar can centre itself in the part of the
+      // screen nothing is sitting on rather than on the window: a folding
+      // phone's middle is somewhere under the player cards or the side
+      // panel. Off on a desktop, where the two are the same thing.
+      // See lib/screenFurniture.
+      style={customPos ? { left: customPos.x, top: customPos.y }
+        : (!isMobile ? { transform: `translateX(calc(-50% + ${openShift}px))` } : undefined)}
       data-testid="v3-free-hotbar"
     >
       <div className="chrome-frame chrome-frame-lg relative flex items-center gap-1 sm:gap-2 bg-stone-900/95 border border-stone-700 rounded-xl p-1 sm:p-2 pb-2.5 sm:pb-3 shadow-xl backdrop-blur-sm">
@@ -574,6 +604,20 @@ export function V3FreeHotbar({ campaignId, isGM, onOpenCharacterSheet, onOpenIte
               data-testid="button-reset-hotbar-position"
             >
               <RotateCcw className="h-3 w-3" /> Reset Position
+            </button>
+            {/* The same switch as the calendar's, because it is the same
+                switch: one choice per device about what "centred" means. */}
+            <button
+              type="button"
+              onClick={() => { setCentring(!centred); setCentred(!centred); }}
+              className="flex items-start gap-1.5 px-2.5 py-1 rounded text-left text-xs text-stone-300 hover:text-amber-400 hover:bg-stone-700 max-w-[15rem]"
+              data-testid="button-hotbar-centre-open-space"
+            >
+              <Check className={`h-3 w-3 mt-0.5 shrink-0 ${centred ? "text-amber-400" : "text-transparent"}`} />
+              <span>
+                Centre in the open space
+                <span className="block text-[10px] text-stone-500 leading-snug">This device only.</span>
+              </span>
             </button>
           </div>
         )}
