@@ -29,6 +29,7 @@ import { applyWeaponType, refreshWeaponTypeChoices, renameWeaponTypeOn, clearWea
 import { syncSkill, syncSkillDefaults, clearSkillFromTemplates } from "./skills";
 import { applyCAKit } from "./kits/ca";
 import { runCraftOp, CraftError, syncScrolls } from "./crafting";
+import { afterSheetMade, afterValueSet } from "./afterEdit";
 import { systemOfScope } from "./systemSeed";
 import * as repo from "./repo";
 
@@ -411,9 +412,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
             name, folder: normalizeFolder(body.folder) || null, portrait: body.portrait ?? null,
             ownerIds: viewer.isGM ? (body.ownerIds ?? []).slice(0, 50) : [viewer.userId],
           }, cs, { fromTemplateId: t.id });
-          if (n.type === "species") await refreshSpeciesChoices(store, cs);
-          if (n.type === "weapon_type") await refreshWeaponTypeChoices(store, cs);
-          if (n.type === "skill") await syncSkillDefaults(store, cs);
+          await afterSheetMade(store, n, cs);
           return { noteId: n.id };
         }
         const n = newNote(store, {
@@ -432,8 +431,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         for (const f of starterFields(type)) {
           await store.putField({ id: randomUUID(), noteId: n.id, ...f, options: {}, acl: { view: "inherit", edit: "inherit" }, sortOrder: order++, templateFieldId: null }, cs);
         }
-        if (n.type === "species") await refreshSpeciesChoices(store, cs);
-        if (n.type === "weapon_type") await refreshWeaponTypeChoices(store, cs);
+        await afterSheetMade(store, n, cs);
         return { noteId: n.id };
       });
     }
@@ -877,19 +875,7 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         }
         delete f.eff; delete f.err;
         await store.putField(f, cs);
-        // A recipe's setup: the scrolls that teach it follow, live.
-        if (f.key === "craft") await syncScrolls(store, f.noteId, cs);
-        // The Species box: its traits arrive, the old lot leave (see ./species).
-        if (f.key === SPECIES_FIELD) await applySpecies(store, f.noteId, cs);
-        // The Weapon Type box: the weapon joins that kind's list (see ./weaponTypes).
-        if (f.key === WEAPON_TYPE_FIELD) await applyWeaponType(store, f.noteId, cs);
-        // A skill sheet is the definition of that skill: what it is for and
-        // which attribute it hangs off reach every character that has it, and
-        // "on by default" reaches the character templates (see ./skills).
-        if (store.notes.get(f.noteId)?.type === "skill") {
-          if (f.key === "summary" || f.key === "attribute" || f.key === "skill_key") await syncSkill(store, f.noteId, cs);
-          if (f.key === "on_by_default" || f.key === "skill_key") await syncSkillDefaults(store, cs);
-        }
+        await afterValueSet(store, f, cs);
         return { ok: true as const };
       });
     }

@@ -35,6 +35,13 @@ vi.mock("../agnostic/snapshot", () => ({
  */
 vi.mock("../agnostic/ops", () => ({
   runOp: vi.fn(async (ctx: any, body: any) => {
+    // Deleting goes through the ops layer too, so a kind of weapon takes its
+    // tidying up with it rather than leaving weapons naming something gone.
+    if (body.op === "note.delete") {
+      ctx.store.notes.delete(body.id);
+      ctx.store.fieldsByNote.delete(body.id);
+      return { ok: true };
+    }
     if (body.op !== "note.attach") throw new Error(`unexpected op ${body.op}`);
     if (ctx.store.__attachThrows) throw ctx.store.__attachThrows;
     ctx.store.__attached.push({ hostNoteId: body.hostNoteId, noteId: body.noteId, qty: body.qty });
@@ -71,6 +78,7 @@ function store() {
     run: async (fn: any) => fn({}),
     putField: vi.fn(async (f: any) => { fieldsByNote.get(f.noteId ?? "")?.set(f.key, f); s.__written.push(f); }),
     putNote: vi.fn(async (n: any) => { notes.set(n.id, n); }),
+    removeNote: vi.fn(async (id: string) => { notes.delete(id); fieldsByNote.delete(id); }),
     __written: [] as any[],
     // What note.attach was asked to do, and what it should do about it.
     __attached: [] as any[],
@@ -154,7 +162,7 @@ describe("the request that goes up", () => {
     // a question instead, which is what makes it a conversation.
     const { smith, sent } = smithThatSays(text("Which kind of damage?"));
     await runTurn({ smith, store: store(), history: [], message: "make a sword" });
-    expect(sent[0].tools.map((t: any) => t.name).sort()).toEqual(["draft", "give", "picture", "revise", "tune"]);
+    expect(sent[0].tools.map((t: any) => t.name).sort()).toEqual(["draft", "give", "picture", "revise", "scrap", "tune"]);
     expect(sent[0].tool_choice).toBeUndefined();
   });
 
@@ -988,5 +996,87 @@ describe("changing a roll", () => {
     expect(s.__actions[0].options.roll.die).toBe("6");
     expect(s.__attached).toEqual([{ hostNoteId: "c1", noteId: "w1", qty: 1 }]);
     expect(s.notes.get("w1").folder).toBe(approvedFolderFor("item"));
+  });
+});
+
+/**
+ * Throwing a draft away because the GM said it was wrong.
+ *
+ * The other half of being able to argue with the smith. It only reaches
+ * what is waiting, which is the line that matters: a conversation that can
+ * delete a campaign is a conversation nobody should have.
+ */
+describe("scrapping a draft", () => {
+  // pcOn: false throughout: these are about what the server does with the
+  // answer, and the owner's computer gets eight seconds to pick a job up
+  // before the API is tried, which is eight seconds per test of nothing.
+  const scrapCall = (sheets: any[]) => ({ content: [{ type: "tool_use", id: "tu_s", name: "scrap", input: { sheets } }] });
+  const gm = { viewer: { userId: "u1", isGM: true } as any, host: {} as any };
+  const waiting = (s: any, id: string, name: string) => {
+    s.notes.set(id, { id, name, type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items" });
+    s.fieldsByNote.set(id, new Map());
+  };
+
+  it("throws away a sheet that is waiting", async () => {
+    const s = store();
+    waiting(s, "p1", "Boomerang");
+    const { smith } = smithThatSays(scrapCall([{ sheet: "Boomerang", note: "wrong kind" }]), text("Gone."));
+    await runTurn({ smith, store: s, history: [], pcOn: false, act: gm, message: "bin the boomerang" });
+    expect(s.notes.has("p1")).toBe(false);
+  });
+
+  it("will not touch something already approved", async () => {
+    const s = store();
+    s.notes.set("ok1", { id: "ok1", name: "Real Sword", type: "item", isTemplate: false, folder: "Gear/Weapons" });
+    s.fieldsByNote.set("ok1", new Map());
+    const { smith } = smithThatSays(scrapCall([{ sheet: "Real Sword", note: "" }]), text("Couldn't."));
+    const out = await runTurn({ smith, store: s, history: [], pcOn: false, act: gm, message: "delete the real sword" });
+    expect(s.notes.has("ok1")).toBe(true);
+    expect(out.reply).toBeTruthy();
+  });
+
+  it("will not touch a template", async () => {
+    const s = store();
+    const { smith } = smithThatSays(scrapCall([{ sheet: "Weapon", note: "" }]), text("No."));
+    await runTurn({ smith, store: s, history: [], pcOn: false, act: gm, message: "delete the weapon template" });
+    expect(s.notes.has("t1")).toBe(true);
+  });
+
+  it("says so when there is nothing by that name", async () => {
+    const s = store();
+    const { smith, sent } = smithThatSays(scrapCall([{ sheet: "Nonesuch", note: "" }]), text("Nothing there."));
+    await runTurn({ smith, store: s, history: [], pcOn: false, act: gm, message: "bin the nonesuch" });
+    const back = sent[1].messages.at(-1).content[0].content as string;
+    expect(back).toMatch(/Nonesuch/);
+  });
+
+  it("scraps before it makes, so a replacement in the same answer survives", async () => {
+    // "That boomerang is wrong, do it again" is one answer with both in it.
+    // Scrapping afterwards would find two and delete whichever it matched.
+    const s = store();
+    waiting(s, "p1", "Boomerang");
+    const answer = {
+      reply: "Replaced it.",
+      make: [{ template: "Weapon", name: "Boomerang", values: [], note: "" }],
+      change: [], give: [], tune: [], picture: [],
+      scrap: [{ sheet: "Boomerang", note: "wrong damage" }],
+    };
+    vi.spyOn(pc, "ask").mockResolvedValueOnce(answer as any);
+    await runPcTurn({ smith: {} as any, store: s, history: [], act: gm, message: "redo the boomerang" });
+    const left = Array.from(s.notes.values()).filter((n: any) => n.name === "Boomerang");
+    expect(left).toHaveLength(1);
+    expect(left[0].id).not.toBe("p1");
+  });
+
+  it("does nothing at all when the conversation may not change anything", async () => {
+    // Same rule as giving: no one to act as, nothing happens. A read-only
+    // conversation that could delete sheets would not be read-only.
+    const s = store();
+    waiting(s, "p1", "Boomerang");
+    const answer = { reply: "ok", make: [], change: [], give: [], tune: [], picture: [], scrap: [{ sheet: "Boomerang", note: "" }] };
+    vi.spyOn(pc, "ask").mockResolvedValueOnce(answer as any);
+    const out = await runPcTurn({ smith: {} as any, store: s, history: [], message: "bin it" });
+    expect(s.notes.has("p1")).toBe(true);
+    expect(out.reply).toMatch(/isn't allowed/);
   });
 });

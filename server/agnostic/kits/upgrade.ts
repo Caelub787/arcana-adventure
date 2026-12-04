@@ -14,7 +14,7 @@ import { normalizeFolder } from "@shared/agnostic/folders";
 import { refreshSpeciesChoices } from "../species";
 import { applyWeaponType, refreshWeaponTypeChoices } from "../weaponTypes";
 import { syncCopyOwners } from "../copies";
-import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, block, type DocNode } from "./doc";
+import { appendNodes, insertNodes, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, block, isSummaryBlock, type DocNode } from "./doc";
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
 import { ensureCraftGuide } from "./caGuide";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
@@ -63,7 +63,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 69;
+export const CA_KIT_LEVEL = 70;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -157,6 +157,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 67) await upgrade67(store);
   if (level < 68) await upgrade68(store);
   if (level < 69) await upgrade69(store);
+  if (level < 70) await upgrade70(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -247,6 +248,14 @@ async function editPage(note: AgNote, fn: (doc: Y.Doc, frag: Y.XmlFragment) => v
   docs.subscribe(entry, "kit-upgrade");
   docs.unsubscribe(name, "kit-upgrade");
 }
+
+/**
+ * The kinds of sheet that carry a Summary line at the top of their page.
+ *
+ * One list: two steps work off it, and when it was written out twice the
+ * second copy was the one that went wrong.
+ */
+const SUMMARY_TYPES = ["item", "species", "trait", "weapon_type", "wound", "table_token"];
 
 /** "2d6 + 3" → dice, die, bonus (null if it's anything fancier). */
 function parseDice(expr: string): { count: string; die: string; bonus: string } | null {
@@ -2741,7 +2750,7 @@ async function upgrade65(store: ScopeStore) {
   const needSummary: AgNote[] = [];
   await store.run(async (cs) => {
     for (const n of Array.from(store.notes.values())) {
-      if (!["item", "species", "trait", "weapon_type", "wound", "table_token"].includes(n.type)) continue;
+      if (!SUMMARY_TYPES.includes(n.type)) continue;
       const fields = store.fieldsByNote.get(n.id);
       if (!fields) continue;
       // A Table Token says what it does in its own box, so it needs no second one.
@@ -2754,7 +2763,7 @@ async function upgrade65(store: ScopeStore) {
   });
 
   for (const n of Array.from(store.notes.values())) {
-    if (!["item", "species", "trait", "weapon_type", "wound", "table_token"].includes(n.type)) continue;
+    if (!SUMMARY_TYPES.includes(n.type)) continue;
     const wantsBlock = n.type !== "table_token" && store.fieldsByNote.get(n.id)?.get("summary");
     await editPage(n, (_doc, frag) => {
       // The kit's sentence, wherever it sits on the page.
@@ -2765,7 +2774,7 @@ async function upgrade65(store: ScopeStore) {
         if (at >= 0) frag.delete(at, 1);
       }
       // And a Summary at the top for anything that had none.
-      if (wantsBlock && !findAll(frag, (e) => e.nodeName === "agField" && e.getAttribute("ref") === "summary").length) {
+      if (wantsBlock && !findAll(frag, (e) => isSummaryBlock(e.nodeName, e.getAttribute("ref"))).length) {
         insertNodes(frag, 0, [block("summary", { display: "value", showLabel: false, look: { bold: true } })]);
       }
     });
@@ -3513,4 +3522,40 @@ async function upgrade69(store: ScopeStore) {
       await store.putField({ ...f, options: { ...f.options, isDate: true } }, cs);
     }
   });
+}
+
+/**
+ * One Summary per sheet, not two.
+ *
+ * The step that put a Summary on everything checked whether a page already
+ * had one by looking for an "agField" node. `block()` makes an
+ * "agFieldBlock". So the check found nothing on any page, including the
+ * pages that had had a Summary since the day they were written, and put a
+ * second one at the top of each. Templates got it too, which is why every
+ * sheet made from one since says its own sentence twice.
+ *
+ * The check is fixed where it lives (see isSummaryBlock in ./doc). This
+ * clears up after it: anything with more than one Summary at the top of its
+ * page keeps the first and loses the rest. Pages with one are untouched, so
+ * it costs a read on a campaign that never had the problem.
+ */
+async function upgrade70(store: ScopeStore) {
+  let fixed = 0;
+  for (const note of Array.from(store.notes.values())) {
+    if (!SUMMARY_TYPES.includes(note.type)) continue;
+    await editPage(note, (_doc, frag) => {
+      // Only the top level of the page, which is where both the template's
+      // own Summary and the extra one sit. A value written into the middle
+      // of a sentence somewhere is somebody's own and is left alone.
+      const at: number[] = [];
+      frag.toArray().forEach((c, i) => {
+        if (c instanceof Y.XmlElement && isSummaryBlock(c.nodeName, c.getAttribute("ref"))) at.push(i);
+      });
+      if (at.length < 2) return;
+      // Back to front, so the indexes still mean what they meant.
+      for (let i = at.length - 1; i >= 1; i--) frag.delete(at[i], 1);
+      fixed++;
+    });
+  }
+  if (fixed) console.log(`[agnostic] CA kit: ${fixed} sheet(s) had a doubled Summary taken off`);
 }

@@ -153,7 +153,7 @@ describe("turning what the model wrote into what the field wants", () => {
 
 describe("the tools the smith is given", () => {
   it("offers exactly these, and nothing else", () => {
-    expect(SMITH_TOOLS.map((t) => t.name).sort()).toEqual(["draft", "give", "picture", "revise", "tune"]);
+    expect(SMITH_TOOLS.map((t) => t.name).sort()).toEqual(["draft", "give", "picture", "revise", "scrap", "tune"]);
   });
 
   it("holds to a strict schema, so the arguments are always the right shape", () => {
@@ -180,6 +180,7 @@ describe("the tools the smith is given", () => {
       const sheets: any = (tool.input_schema as any).properties.sheets;
       if (!sheets) continue;   // `give` names two sheets rather than filling one in
       const values = sheets.items.properties.values;
+      if (!values) continue;   // `scrap` only names a sheet; there is nothing to fill in
       expect(values.type).toBe("array");
       expect(values.items.properties.value.type).toBe("string");
       expect(values.items.additionalProperties).toBe(false);

@@ -144,6 +144,8 @@ export interface PcAnswer {
   tune: { sheet: string; roll: string; die: string; count: string; bonus: string; costs: { key: string; amount: string }[]; note: string }[];
   /** Pictures to find in the library and put on sheets. */
   picture: { sheet: string; looking_for: string; note: string }[];
+  /** Sheets still waiting for review to throw away, when the GM says one is wrong. */
+  scrap: { sheet: string; note: string }[];
 }
 
 interface Job {
@@ -408,10 +410,20 @@ export function readAnswer(raw: unknown): PcAnswer | null {
     }))
     // Both halves or nothing: a sheet with nothing to look for names no search.
     .filter((w: any) => w.sheet && w.looking_for);
+  const scrap = (Array.isArray(o.scrap) ? o.scrap : [])
+    .filter((x: any) => x && typeof x === "object")
+    .slice(0, 50)
+    .map((x: any) => ({
+      sheet: String(x.sheet ?? "").slice(0, 200),
+      note: String(x.note ?? "").slice(0, 300),
+    }))
+    // Nothing named is nothing to throw away, and guessing is the one thing
+    // that must not happen here.
+    .filter((x: any) => x.sheet);
   const reply = String(o.reply ?? "").slice(0, 8000);
   // A reply with nothing in it and nothing to do is not an answer.
-  if (!reply && !make.length && !change.length && !give.length && !tune.length && !picture.length) return null;
-  return { reply, make, change, give, tune, picture };
+  if (!reply && !make.length && !change.length && !give.length && !tune.length && !picture.length && !scrap.length) return null;
+  return { reply, make, change, give, tune, picture, scrap };
 }
 
 // --- the owner's preference ------------------------------------------------------

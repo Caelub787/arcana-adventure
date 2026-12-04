@@ -10,7 +10,7 @@
 // and edits exactly like any other, and approving is only moving it out. No
 // separate editor, no second idea of what a sheet is.
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink, Laptop, Cloud, Download, X, Plus, MessageSquare, Images } from "lucide-react";
+import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink, Laptop, Cloud, Download, X, Plus, MessageSquare, Images, ChevronDown, GripHorizontal } from "lucide-react";
 import { AgPanel } from "./float";
 import { useAg } from "./hooks";
 import { useToast } from "@/hooks/use-toast";
@@ -506,9 +506,25 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
     }
   };
 
-  const discard = async (id: string) => {
-    try { await request({ op: "note.delete", id }); }
-    catch (e: any) { toast({ title: "Couldn't discard it", description: e.message, variant: "destructive" }); }
+  /**
+   * Throw sheets away.
+   *
+   * One at a time rather than in one call, because deleting a sheet is an
+   * ordinary op and there is no batch one: twenty-five of them is
+   * twenty-five small requests, which is fine for something a GM does once
+   * and is a great deal less code than a new op nothing else would use.
+   */
+  const discardMany = async (ids: string[]) => {
+    if (!ids.length) return;
+    let gone = 0;
+    for (const id of ids) {
+      try { await request({ op: "note.delete", id }); gone++; }
+      catch (e: any) {
+        toast({ title: gone ? `Discarded ${gone}, then stopped` : "Couldn't discard it", description: e.message, variant: "destructive" });
+        return;
+      }
+    }
+    if (ids.length > 1) toast({ title: `${gone} discarded`, description: "Gone for good: they were never in the campaign." });
   };
 
   return (
@@ -612,35 +628,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
 
         {/* Waiting for review. Live from the campaign, so it is right even when
             something is approved or deleted in the Sheets panel instead. */}
-        {!!pending.length && (
-          <div className="border-t border-stone-800 px-3 py-2 max-h-44 overflow-y-auto" data-testid="ag-smith-pending">
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] uppercase tracking-wide text-stone-500">Waiting for you ({pending.length})</span>
-              <button type="button" onClick={() => approve(pending.map((n) => n.id))}
-                className="text-[10px] text-amber-400 hover:text-amber-300 inline-flex items-center gap-1" data-testid="ag-smith-approve-all">
-                <Check className="h-3 w-3" /> Approve all
-              </button>
-            </div>
-            <div className="space-y-0.5">
-              {pending.map((n) => (
-                <div key={n.id} className="flex items-center gap-1.5 text-[11px] group">
-                  <button type="button" onClick={() => openNote(n.id)} className="flex-1 min-w-0 text-left truncate text-stone-300 hover:text-amber-300 inline-flex items-center gap-1"
-                    title="Open it and change anything you like">
-                    <span className="truncate">{n.name}</span>
-                    <ExternalLink className="h-2.5 w-2.5 opacity-0 group-hover:opacity-60 shrink-0" />
-                  </button>
-                  <span className="text-[10px] text-stone-600 shrink-0">{agTypeLabel(n.type)}</span>
-                  <button type="button" onClick={() => approve([n.id])} className="h-5 w-5 grid place-items-center text-stone-500 hover:text-emerald-400 shrink-0" title="Approve it">
-                    <Check className="h-3 w-3" />
-                  </button>
-                  <button type="button" onClick={() => discard(n.id)} className="h-5 w-5 grid place-items-center text-stone-500 hover:text-red-400 shrink-0" title="Discard it">
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+        <WaitingList pending={pending} onOpen={openNote} onApprove={approve} onDiscard={discardMany} />
 
         {/* Saying something */}
         <div className="border-t border-stone-800 p-2">
@@ -674,5 +662,208 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
       </div>
       )}
     </AgPanel>
+  );
+}
+
+/**
+ * What the smith has made and the GM hasn't looked at yet.
+ *
+ * It used to be a fixed strip with one button on it: Approve all. That is
+ * the wrong shape for what actually happens, which is that a long answer
+ * comes back and about two thirds of it is right. So: tick the ones that
+ * are, approve those, and the rest are still there to argue with.
+ *
+ * It can also be folded away and dragged taller, because twenty-five sheets
+ * in a strip four lines deep is a scroll bar in a panel that already has
+ * one, and because while you are telling the smith what to fix you want to
+ * be looking at the list, not at four lines of it.
+ */
+const WAITING_MIN = 90;
+const WAITING_MAX = 460;
+const WAITING_DEFAULT = 176;
+/** Remembered per browser: a GM who wants it tall wants it tall tomorrow. */
+const WAITING_KEY = "ag.smith.waiting";
+
+/** A number out of local storage, or the fallback. Never throws, never NaN. */
+function rememberedSize(key: string, fallback: number): number {
+  try {
+    const n = Number(localStorage.getItem(key));
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+  } catch { return fallback; }
+}
+
+export function WaitingList({ pending, onOpen, onApprove, onDiscard }: {
+  pending: AgNote[];
+  onOpen: (id: string) => void;
+  onApprove: (ids: string[]) => void | Promise<void>;
+  onDiscard: (ids: string[]) => void | Promise<void>;
+}) {
+  const [shut, setShut] = useState(false);
+  const [height, setHeight] = useState(() => rememberedSize(`${WAITING_KEY}.h`, WAITING_DEFAULT));
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // Discarding everything is not undoable, so it asks once. A second press
+  // within a few seconds does it; anything else puts the question away.
+  const [armed, setArmed] = useState(false);
+
+  const here = new Set(pending.map((n) => n.id));
+  // A sheet approved or deleted somewhere else stops being selected, rather
+  // than leaving a count that counts things that have gone.
+  const chosen = pending.filter((n) => picked.has(n.id));
+  useEffect(() => {
+    setPicked((was) => {
+      const still = new Set(Array.from(was).filter((id) => here.has(id)));
+      return still.size === was.size ? was : still;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending.length, pending.map((n) => n.id).join(",")]);
+
+  useEffect(() => {
+    if (!armed) return;
+    const t = setTimeout(() => setArmed(false), 4000);
+    return () => clearTimeout(t);
+  }, [armed]);
+
+  /**
+   * Dragging the top edge. Up is taller, because the list grows upward out
+   * of the bottom of the panel.
+   *
+   * The listeners go on in the handler rather than in an effect. An effect
+   * would need something to depend on to re-run, and the obvious something
+   * (setting a ref and nudging state) does not re-render when the nudge
+   * lands on the same value, so the drag would do nothing at all.
+   */
+  const startDrag = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const from = height, at = e.clientY;
+    let last = from;
+    const move = (ev: PointerEvent) => {
+      last = Math.min(WAITING_MAX, Math.max(WAITING_MIN, from + (at - ev.clientY)));
+      setHeight(last);
+    };
+    const up = () => {
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      try { localStorage.setItem(`${WAITING_KEY}.h`, String(last)); } catch { /* private window */ }
+    };
+    document.addEventListener("pointermove", move);
+    document.addEventListener("pointerup", up);
+  };
+
+  if (!pending.length) return null;
+
+  const toggle = (id: string) => setPicked((was) => {
+    const next = new Set(was);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+  const act = (fn: (ids: string[]) => void | Promise<void>, ids: string[]) => { setPicked(new Set()); setArmed(false); void fn(ids); };
+  const all = pending.map((n) => n.id);
+  const rest = all.filter((id) => !picked.has(id));
+
+  return (
+    <div className="border-t border-stone-800 shrink-0" data-testid="ag-smith-pending">
+      {/* The drag handle doubles as the top border. Only when it is open:
+          there is nothing to make taller when it is folded away. */}
+      {!shut && (
+        <div
+          className="h-2 -mt-1 cursor-ns-resize flex items-center justify-center group touch-none"
+          onPointerDown={startDrag}
+          title="Drag to resize"
+          data-testid="ag-smith-pending-grip"
+        >
+          <GripHorizontal className="h-2.5 w-2.5 text-stone-700 group-hover:text-amber-600" />
+        </div>
+      )}
+
+      <div className="flex items-center gap-1.5 px-3 py-1.5">
+        <button
+          type="button"
+          onClick={() => setShut((v) => !v)}
+          className="flex-1 min-w-0 text-left text-[10px] uppercase tracking-wide text-stone-500 hover:text-stone-300 inline-flex items-center gap-1"
+          title={shut ? "Show them" : "Fold it away"}
+          data-testid="ag-smith-pending-fold"
+        >
+          <ChevronDown className={`h-3 w-3 transition-transform ${shut ? "-rotate-90" : ""}`} />
+          Waiting for you ({pending.length})
+          {chosen.length > 0 && <span className="text-amber-500 normal-case tracking-normal">· {chosen.length} picked</span>}
+        </button>
+
+        {chosen.length > 0 ? (
+          <>
+            <button type="button" onClick={() => act(onApprove, chosen.map((n) => n.id))}
+              className="text-[10px] text-emerald-400 hover:text-emerald-300 inline-flex items-center gap-1" data-testid="ag-smith-approve-picked">
+              <Check className="h-3 w-3" /> Approve {chosen.length}
+            </button>
+            <button type="button" onClick={() => act(onDiscard, chosen.map((n) => n.id))}
+              className="text-[10px] text-red-400 hover:text-red-300 inline-flex items-center gap-1" data-testid="ag-smith-discard-picked">
+              <Trash2 className="h-3 w-3" /> Discard {chosen.length}
+            </button>
+            <button type="button" onClick={() => setPicked(new Set())}
+              className="text-[10px] text-stone-500 hover:text-stone-300" data-testid="ag-smith-pick-none">
+              Clear
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" onClick={() => act(onApprove, all)}
+              className="text-[10px] text-amber-400 hover:text-amber-300 inline-flex items-center gap-1" data-testid="ag-smith-approve-all">
+              <Check className="h-3 w-3" /> Approve all
+            </button>
+            <button type="button" onClick={() => (armed ? act(onDiscard, all) : setArmed(true))}
+              className={`text-[10px] inline-flex items-center gap-1 ${armed ? "text-red-300 font-semibold" : "text-stone-500 hover:text-red-400"}`}
+              title="Throw all of them away"
+              data-testid="ag-smith-discard-all">
+              <Trash2 className="h-3 w-3" /> {armed ? `Sure? Discard all ${pending.length}` : "Discard all"}
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* When some are picked, the buttons above act on those and the rest
+          are still there. "Approve the other 22" is the move after that, and
+          having to tick 22 boxes to get it is the thing this is meant to
+          avoid. */}
+      {!shut && chosen.length > 0 && rest.length > 0 && (
+        <div className="flex items-center gap-2 px-3 pb-1 text-[10px] text-stone-500">
+          <span>then the other {rest.length}:</span>
+          <button type="button" onClick={() => act(onApprove, rest)} className="text-emerald-500 hover:text-emerald-300" data-testid="ag-smith-approve-rest">approve</button>
+          <button type="button" onClick={() => act(onDiscard, rest)} className="text-red-500 hover:text-red-300" data-testid="ag-smith-discard-rest">discard</button>
+        </div>
+      )}
+
+      {!shut && (
+        <div className="px-3 pb-2 overflow-y-auto" style={{ height }}>
+          <div className="space-y-0.5">
+            {pending.map((n) => {
+              const on = picked.has(n.id);
+              return (
+                <div key={n.id} className={`flex items-center gap-1.5 text-[11px] group rounded px-1 -mx-1 ${on ? "bg-amber-500/10" : ""}`}>
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    onChange={() => toggle(n.id)}
+                    className="h-3 w-3 shrink-0 accent-amber-600 cursor-pointer"
+                    aria-label={`Pick ${n.name}`}
+                    data-testid={`ag-smith-pick-${n.id}`}
+                  />
+                  <button type="button" onClick={() => onOpen(n.id)} className="flex-1 min-w-0 text-left truncate text-stone-300 hover:text-amber-300 inline-flex items-center gap-1"
+                    title="Open it and change anything you like">
+                    <span className="truncate">{n.name}</span>
+                    <ExternalLink className="h-2.5 w-2.5 opacity-0 group-hover:opacity-60 shrink-0" />
+                  </button>
+                  <span className="text-[10px] text-stone-600 shrink-0">{agTypeLabel(n.type)}</span>
+                  <button type="button" onClick={() => act(onApprove, [n.id])} className="h-5 w-5 grid place-items-center text-stone-500 hover:text-emerald-400 shrink-0" title="Approve it">
+                    <Check className="h-3 w-3" />
+                  </button>
+                  <button type="button" onClick={() => act(onDiscard, [n.id])} className="h-5 w-5 grid place-items-center text-stone-500 hover:text-red-400 shrink-0" title="Discard it">
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

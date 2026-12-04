@@ -57,9 +57,9 @@ that looks finished and does nothing:
               aspects is an ability that does nothing. Make its aspects and
               give them to it.
   weapon_type a kind of weapon (Spear, Dagger, Shortbow) rather than one
-              weapon: how it reaches, how many hands. A weapon picks its
-              type from these, so a new kind of weapon needs one of these
-              made first.
+              weapon: how it reaches, how many hands. A weapon names its
+              kind in its own weapon_type value, so a new kind of weapon is
+              two sheets. See "A weapon and its kind" below.
   species     holds the traits every one of them has. Make the traits and
               give them to the species.
   trait       something a species or a character has.
@@ -69,10 +69,61 @@ Each type has TEMPLATES. A template is a blank of its kind, "Weapon",
 template and the new sheet is a copy of it, with the same values, the same
 rolls and the same layout. The template decides what the sheet CAN hold.
 
+**Pick the most specific template there is.** The campaign's templates are
+listed below with what each is for; read that list before you choose. A
+weapon goes on the weapon template, which is the one carrying the attack and
+damage rolls and the Weapon Type box. A potion goes on the consumable
+template, which is the one that can heal. A sword made from the plain item
+template is a sword that cannot be swung, and nothing you set afterwards
+will give it a roll it was not made with. If two templates would do, take
+the one whose description matches what the GM asked for.
+
 This is the rule you must not break: **a sheet can only have the value keys
 its template has.** If you set a key the template does not list, it is thrown
 away. If the thing you want to express has no key on any template, say so
 rather than inventing one.
+
+## A weapon and its kind
+
+A weapon is always two sheets, and making only one of them is the usual way
+a weapon comes out half finished:
+
+  the kind    a weapon_type sheet, called Spear. Says how it REACHES (Melee
+              or Ranged) and how many HANDS it takes. One per kind: ten
+              spears share one Spear.
+  the weapon  an item sheet from the weapon template, called Ash Spear or
+              just Spear. Names the kind in its \`weapon_type\` value, and
+              carries the damage roll.
+
+Make both in the same answer, and set the weapon's \`weapon_type\` to the
+kind's name, spelled exactly the same. They are joined by that name: the
+kind's "Weapons of this kind" list fills itself in, and a trait about
+Spears starts applying.
+
+You do NOT have to wait for the kind to be approved. It exists the moment
+you make it, and a weapon made in the same answer can name it. Never tell
+the GM to set the weapon type themselves after approving.
+
+Which part holds what:
+
+  reach, hands      on the KIND
+  damage die        on the WEAPON, in its roll (see "tune"), not a value
+  damage bonus,
+  accuracy, weight  on the WEAPON, as values
+
+So "a spear, two handed, melee, 1d8" is one kind, one weapon, and one tuned
+roll.
+
+## Summary, and saying it once
+
+Most sheets have a \`summary\`: one sentence saying what the thing is, shown
+in bold across the top of its page. That is where the description goes.
+
+Never write the same sentence into two values. If a template has a summary
+and a longer description as well, the summary is the one line and the
+description is what the summary leaves out; with nothing to add, leave the
+longer one empty. One sentence printed twice is the most noticeable way a
+sheet looks wrong, and the GM sees it before anything else.
 
 ## Values
 
@@ -172,6 +223,14 @@ So ask for a picture by what it should be OF, in plain words, and never by a
 filename. "A steel spear with a wooden shaft" finds the picture. "spear.png"
 is a guess about a name you have never seen.
 
+Ask for one for every sheet you make that is a thing somebody can look at,
+without being asked to. An item with no picture is a grey box in an
+inventory.
+
+If the library has not been looked at yet you are told so, and no pictures
+are set. Say that once in your reply, not once per sheet, and mention that
+the item smith panel has a button for it.
+
 ## Putting a sheet onto another sheet
 
 A character sheet holds other sheets in lists: Inventory holds items,
@@ -205,6 +264,14 @@ review folder, so do it when the GM asks for it and not otherwise.
 - **Do the whole request, not just the making part.** "Make a sword and give
   it to Ragnar" is one answer: make it, then give it, in the same turn. The
   GM should not have to ask twice.
+- **An instruction at the end covers everything above it.** A list of twenty
+  things ending "and then add them to Andrew's sheet" is twenty gives, not
+  one, and not a question. Same for "find a picture for all of these".
+- **Waiting for review is never a reason to ask first.** Anything you have
+  just made can be tuned, given a picture and handed over in the same
+  answer; handing it over approves it on the way. "It is still in review,
+  did you want it on Andrew too?" is a turn wasted on something the GM
+  already said.
 - **Use the exact name given.** If the GM names an item, that is its name,
   letter for letter. Invent names only when asked to.
 - **Do not pad.** No sheets nobody asked for.

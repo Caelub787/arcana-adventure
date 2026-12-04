@@ -300,6 +300,34 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
     },
     strict: true,
   },
+  {
+    name: "scrap",
+    description:
+      "Throw away sheets waiting in the review folder, when the GM says one of them is wrong and should go. " +
+      "Only ever reaches sheets still waiting; nothing approved and nothing the GM made can be touched. " +
+      "It cannot be undone, so only scrap what the GM asked you to, and make the replacement in the same turn " +
+      "if they asked for one.",
+    input_schema: {
+      type: "object",
+      properties: {
+        sheets: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              sheet: { type: "string", description: "The exact name (or id) of a sheet that is waiting for review." },
+              note: { type: "string", description: "One short line on why it went." },
+            },
+            required: ["sheet", "note"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["sheets"],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
 ];
 
 /** A value as the model wrote it, turned into what the field's type wants. */

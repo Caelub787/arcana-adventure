@@ -23,6 +23,7 @@ import { agTypeLabel } from "@shared/agnostic/types";
 import { normalizeFolder } from "@shared/agnostic/folders";
 import { defaultScaleStep, scaleFollowsDie } from "@shared/agnostic/types";
 import * as agSnap from "./agnostic/snapshot";
+import { afterSheetMade, afterValueSet, kindsFirst } from "./agnostic/afterEdit";
 import {
   type Smith, MODEL_FOR_SMITH, EFFORT_FOR_SMITH, MAX_TOKENS, MAX_STEPS,
   SMITH_ROOT, SMITH_WAITING, SMITH_APPROVED, SMITH_TOOLS, coerce, textOf, toolUsesOf,
@@ -81,7 +82,14 @@ function findTemplate(store: ScopeStore, name: string): AgNote | undefined {
 async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftResult[]; failed: string[] }> {
   const made: DraftResult[] = [];
   const failed: string[] = [];
-  const sheets = Array.isArray(input?.sheets) ? input.sheets : [];
+  const asked = Array.isArray(input?.sheets) ? input.sheets : [];
+
+  // A weapon can only name a kind of weapon that already exists, and "make
+  // me a spear and a kind called Spear" is one answer, not two turns. So the
+  // sheets other sheets pick from are made first, whatever order they came
+  // in. Worked out from the template's type rather than from the order the
+  // model happened to use, because that order is a guess and this isn't.
+  const sheets = kindsFirst(asked, (s: any) => findTemplate(store, String(s?.template ?? ""))?.type);
 
   for (const s of sheets) {
     const templateName = String(s?.template ?? "");
@@ -100,6 +108,11 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
           { name, folder: pendingFolderFor(template.type), ownerIds: [] },
           cs, { fromTemplateId: template.id },
         );
+        // Everything the rest of the campaign has to be told about a new
+        // sheet: a kind of weapon joining the list every weapon picks from,
+        // a species joining the Species box. Skipping it is what made the
+        // smith's weapons unable to name the kinds it had just made.
+        await afterSheetMade(store, node, cs);
         const fields = store.fieldsByNote.get(node.id);
         for (const { key, value } of pairs) {
           const f = fields?.get(String(key));
@@ -107,7 +120,11 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
           // invented key has nowhere to go. Both are told to the GM rather
           // than failing the sheet, which is usually right apart from them.
           if (!f || f.type === "formula") { ignored.push(String(key)); continue; }
-          await store.putField({ ...f, value: coerce(String(value), f.type) }, cs);
+          const put = { ...f, value: coerce(String(value), f.type) };
+          await store.putField(put, cs);
+          // Some boxes are a choice that does something: naming a kind of
+          // weapon is what joins the weapon to that kind.
+          await afterValueSet(store, put, cs);
         }
         made.push({
           id: node.id, name, type: template.type, template: template.name,
@@ -146,7 +163,9 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
         for (const { key, value } of pairs) {
           const f = fields?.get(String(key));
           if (!f || f.type === "formula") { ignored.push(String(key)); continue; }
-          await store.putField({ ...f, value: coerce(String(value), f.type) }, cs);
+          const put = { ...f, value: coerce(String(value), f.type) };
+          await store.putField(put, cs);
+          await afterValueSet(store, put, cs);
         }
       });
       made.push({
@@ -156,6 +175,51 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
     } catch (e: any) {
       console.error("Item smith: couldn't change a sheet:", e?.message || e);
       failed.push(`"${note.name}" couldn't be changed.`);
+    }
+  }
+  return { made, failed };
+}
+
+/**
+ * Throwing away a sheet that is still waiting for review.
+ *
+ * The other half of being able to talk to the smith about what it made. A
+ * GM reading twenty-five drafts does not want to describe a fix for the
+ * three that are wrong; they want to say "the boomerang is wrong, bin it
+ * and do it again", and have that be one turn.
+ *
+ * Only ever a sheet that is waiting. Nothing approved, nothing the GM made
+ * themselves, nothing in the campaign proper — the same rule as `revise`,
+ * and for the same reason: a conversation must not be able to delete the
+ * campaign.
+ */
+export interface Scrap { sheet: string; note?: string }
+
+async function runScrap(store: ScopeStore, sheets: Scrap[], act?: Acting): Promise<{ made: DraftResult[]; failed: string[] }> {
+  const made: DraftResult[] = [];
+  const failed: string[] = [];
+  if (!sheets.length) return { made, failed };
+  if (!act) return { made, failed: ["Couldn't throw anything away: this conversation isn't allowed to."] };
+
+  for (const s of sheets.slice(0, 50)) {
+    const found = findSheet(store, s?.sheet);
+    const note = found.note;
+    if (!note) { failed.push(`Couldn't scrap "${s?.sheet}": ${found.why}`); continue; }
+    if (!isPending(note)) { failed.push(`"${note.name}" isn't waiting for review, so it wasn't touched.`); continue; }
+    try {
+      // Through the ops layer, not store.removeNote: deleting a sheet is
+      // more than removing a row. A kind of weapon has to let go of its
+      // weapons first, and the choices every weapon offers have to lose its
+      // name, or the campaign is left pointing at something that is gone.
+      const runOp = await opsOf();
+      await runOp({ store, viewer: act.viewer, host: act.host }, { op: "note.delete", id: note.id } as any);
+      made.push({
+        id: note.id, name: note.name, type: note.type, template: "",
+        note: `scrapped${s?.note ? `: ${String(s.note).slice(0, 200)}` : ""}`, ignored: [],
+      });
+    } catch (e: any) {
+      console.error("Item smith: couldn't scrap a sheet:", e?.message || e);
+      failed.push(`"${note.name}" couldn't be scrapped.`);
     }
   }
   return { made, failed };
@@ -572,6 +636,12 @@ markdown fence. This exact shape:
       "note": "one short line for the GM"
     }
   ],
+  "scrap": [
+    {
+      "sheet": "the exact name (or id) of a sheet waiting for review, to throw away",
+      "note": "one short line on why it went"
+    }
+  ],
   "give": [
     {
       "sheet": "the exact name (or id) of the sheet to hand over",
@@ -584,9 +654,10 @@ markdown fence. This exact shape:
 
 Rules:
 
-- "reply" is always there. "make", "change", "tune", "picture" and "give" are
-  [] when there is nothing to do, which is the right answer when you need to ask the GM
-  something first. Ask in "reply" and leave all three empty.
+- "reply" is always there. "make", "change", "tune", "picture", "scrap" and
+  "give" are [] when there is nothing to do, which is the right answer when
+  you need to ask the GM something first. Ask in "reply" and leave the rest
+  empty.
 - Put EVERY sheet the GM asked for in the one "make" list.
 - "change" is only ever for sheets already waiting for review. You cannot
   touch anything else, and trying is dropped.
@@ -612,6 +683,12 @@ Rules:
   is approved on its way over.
 - "give" changes the campaign itself rather than the review folder, so only do
   it when the GM asked for it.
+- "scrap" throws a waiting sheet away for good. Use it when the GM says one
+  of them is wrong and should go, and make the replacement in the same
+  answer if they asked for one. It happens before anything in "make", so
+  binning a boomerang and making a better one in one answer keeps the new
+  one. Only ever a sheet still waiting for review, and only ones the GM
+  named.
 - Every value is a string, even a number ("2", not 2), even a tick box
   ("true", not true).
 - Only use value keys the chosen template actually lists. A key it hasn't got
@@ -646,7 +723,11 @@ async function runBoth(
   act?: Acting,
   tunings: Tuning[] = [],
   wants: Wanted[] = [],
+  scraps: Scrap[] = [],
 ): Promise<{ made: DraftResult[]; failed: string[] }> {
+  // Scrapping first, so "bin the boomerang and make a better one" doesn't
+  // find two boomerangs and delete the new one.
+  const s0 = await runScrap(store, Array.isArray(scraps) ? scraps : [], act);
   const a = await runDraft(store, { sheets: make });
   const b = await runRevise(store, { sheets: change });
   // Before giving, not after: handing a sheet over approves it, and an
@@ -661,8 +742,8 @@ async function runBoth(
       : { made: [], failed: ["Couldn't put anything on a sheet: this conversation isn't allowed to change the campaign."] }
     : { made: [], failed: [] };
   return {
-    made: [...a.made, ...b.made, ...t.made, ...p.made, ...c.made],
-    failed: [...a.failed, ...b.failed, ...t.failed, ...p.failed, ...c.failed],
+    made: [...s0.made, ...a.made, ...b.made, ...t.made, ...p.made, ...c.made],
+    failed: [...s0.failed, ...a.failed, ...b.failed, ...t.failed, ...p.failed, ...c.failed],
   };
 }
 type PcLikeMake = pc.PcAnswer["make"][number];
@@ -682,7 +763,7 @@ export async function runPcTurn({ store, history, message, act }: TurnInput): Pr
     system: `${APP_KNOWLEDGE}\n\n${campaignKnowledge(store)}`,
     ask: askText(store, history, message),
   });
-  const { made, failed } = await runBoth(store, answer.make, answer.change, answer.give, act, answer.tune, answer.picture);
+  const { made, failed } = await runBoth(store, answer.make, answer.change, answer.give, act, answer.tune, answer.picture, answer.scrap);
   const notes = failed.length ? `\n\n${failed.map((f) => `- ${f}`).join("\n")}` : "";
   return {
     reply: (answer.reply || "(nothing said)") + notes,
@@ -801,6 +882,7 @@ export async function runApiTurn({ smith, store, history, message, act }: TurnIn
         : call.name === "give" ? await runBoth(store, [], [], Array.isArray(input?.gifts) ? input.gifts : [], act)
         : call.name === "tune" ? await runTune(store, Array.isArray(input?.rolls) ? input.rolls : [])
         : call.name === "picture" ? await runPictures(store, Array.isArray(input?.pictures) ? input.pictures : [])
+        : call.name === "scrap" ? await runScrap(store, Array.isArray(input?.sheets) ? input.sheets : [], act)
         : { made: [], failed: [`There is no tool called "${call.name}".`] };
       drafted.push(...made);
       results.push({ type: "tool_result", tool_use_id: call.id, content: resultText(made, failed), is_error: !made.length && !!failed.length });

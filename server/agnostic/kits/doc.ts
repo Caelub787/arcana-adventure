@@ -71,6 +71,18 @@ export const val = (ref: string, opts: { display?: string; label?: string; showL
 /** A value on its own line (bars, pips, dials, editable values…). */
 export const block = (ref: string, opts: { maxRef?: string; display?: string; label?: string; showLabel?: boolean; look?: Record<string, unknown> } = {}): DocNode =>
   ({ type: "agFieldBlock", attrs: { ref, maxRef: opts.maxRef ?? "", display: opts.display ?? "value", label: opts.label ?? "", showLabel: opts.showLabel ?? true, color: "", look: opts.look ?? {} } });
+/**
+ * Is this node on a page the Summary line?
+ *
+ * Next to the two things that make one, because the question has been asked
+ * somewhere else and got it wrong: an upgrade checked for "agField" when
+ * `block()` makes an "agFieldBlock", decided no page had a summary, and put
+ * a second one on every sheet and every template in the game. One sentence
+ * printed twice on every item in the campaign, from one node name.
+ */
+export const isSummaryBlock = (nodeName: string, ref: unknown): boolean =>
+  (nodeName === "agFieldBlock" || nodeName === "agField") && ref === "summary";
+
 export const button = (actionId: string, label = "", look: Record<string, unknown> = {}): DocNode => ({ type: "agButton", attrs: { actionId, label, look } });
 export const columns = (cols: DocNode[][], look: Record<string, unknown> = {}): DocNode =>
   ({ type: "agColumns", attrs: { look }, content: cols.map((c) => ({ type: "agColumn", content: c.length ? c : [p()] })) });
