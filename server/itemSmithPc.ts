@@ -146,6 +146,8 @@ export interface PcAnswer {
   picture: { sheet: string; looking_for: string; note: string }[];
   /** Sheets still waiting for review to throw away, when the GM says one is wrong. */
   scrap: { sheet: string; note: string }[];
+  /** Buttons to take off a draft that came with ones it shouldn't have. */
+  strip: { sheet: string; button: string; note: string }[];
 }
 
 interface Job {
@@ -423,10 +425,20 @@ export function readAnswer(raw: unknown): PcAnswer | null {
     // Nothing named is nothing to throw away, and guessing is the one thing
     // that must not happen here.
     .filter((x: any) => x.sheet);
+  const strip = (Array.isArray(o.strip) ? o.strip : [])
+    .filter((x: any) => x && typeof x === "object")
+    .slice(0, 25)
+    .map((x: any) => ({
+      sheet: String(x.sheet ?? "").slice(0, 200),
+      button: String(x.button ?? "").slice(0, 80),
+      note: String(x.note ?? "").slice(0, 300),
+    }))
+    // Both halves or nothing: a sheet with no button named takes nothing off.
+    .filter((x: any) => x.sheet && x.button);
   const reply = String(o.reply ?? "").slice(0, 8000);
   // A reply with nothing in it and nothing to do is not an answer.
-  if (!reply && !make.length && !change.length && !give.length && !tune.length && !picture.length && !scrap.length) return null;
-  return { reply, make, change, give, tune, picture, scrap };
+  if (!reply && !make.length && !change.length && !give.length && !tune.length && !picture.length && !scrap.length && !strip.length) return null;
+  return { reply, make, change, give, tune, picture, scrap, strip };
 }
 
 // --- the owner's preference ------------------------------------------------------

@@ -179,7 +179,7 @@ describe("the request that goes up", () => {
     // a question instead, which is what makes it a conversation.
     const { smith, sent } = smithThatSays(text("Which kind of damage?"));
     await runTurn({ smith, store: store(), history: [], message: "make a sword" });
-    expect(sent[0].tools.map((t: any) => t.name).sort()).toEqual(["draft", "give", "picture", "revise", "scrap", "tune"]);
+    expect(sent[0].tools.map((t: any) => t.name).sort()).toEqual(["draft", "give", "picture", "revise", "scrap", "strip", "tune"]);
     expect(sent[0].tool_choice).toBeUndefined();
   });
 
@@ -1354,5 +1354,123 @@ describe("a picture for everything it makes", () => {
     // Once, with the smith's own words, not twice.
     expect(looked.filter((w) => /bark/.test(w))).toHaveLength(1);
     expect(looked.filter((w) => /Spark Infusion/.test(w))).toHaveLength(0);
+  });
+});
+
+/**
+ * Setting a value, in the place that value is kept.
+ *
+ * A dice value keeps its expression in `formula` and leaves `value` null.
+ * The smith wrote `value` for everything, so setting heal_dice did
+ * nothing whatsoever and said it had worked: the Potion of Featherstep
+ * that healed 2d6 HP could not have been fixed by the smith even if it
+ * had seen the problem, which it also could not.
+ */
+describe("writing a value where that kind of value lives", () => {
+  const withDice = () => {
+    const s = store();
+    s.notes.set("tc", { id: "tc", name: "CA Consumable", type: "item", isTemplate: true, folder: "CA" });
+    s.fieldsByNote.set("tc", new Map<string, any>([
+      ["heal_dice", { key: "heal_dice", type: "dice", formula: "2d6", value: null }],
+      ["qty", { key: "qty", type: "number", value: 1 }],
+      ["summary", { key: "summary", type: "text", value: "" }],
+    ]));
+    return s;
+  };
+  const made = (s: any) => Array.from(s.notes.values()).find((n: any) => !n.isTemplate && n.name === "Potion of Featherstep") as any;
+  const field = (s: any, k: string) => s.fieldsByNote.get(made(s).id)?.get(k);
+
+  const build = async (s: any, values: any[]) => {
+    const { serve } = pcThatSays({
+      reply: "made it", change: [], give: [], tune: [], picture: [], scrap: [], strip: [],
+      make: [{ template: "CA Consumable", type: "item", name: "Potion of Featherstep", values, note: "" }],
+    });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "a featherstep potion" });
+    await serve(); await turn;
+  };
+
+  it("changes a dice value where a dice value is kept", async () => {
+    const s = withDice();
+    await build(s, [{ key: "heal_dice", value: "1d4" }]);
+    expect(field(s, "heal_dice").formula).toBe("1d4");
+    expect(field(s, "heal_dice").value).toBeNull();
+  });
+
+  it("clears one, so a potion that doesn't heal doesn't heal", async () => {
+    const s = withDice();
+    await build(s, [{ key: "heal_dice", value: "" }]);
+    expect(field(s, "heal_dice").formula).toBe("");
+  });
+
+  it("clears a number to nothing rather than to zero", async () => {
+    // "" meaning 0 would quietly make an empty price free.
+    const s = withDice();
+    await build(s, [{ key: "qty", value: "" }]);
+    expect(field(s, "qty").value).toBeNull();
+  });
+
+  it("still writes an ordinary value the ordinary way", async () => {
+    const s = withDice();
+    await build(s, [{ key: "summary", value: "Footsteps are silent for ten minutes." }, { key: "qty", value: "3" }]);
+    expect(field(s, "summary").value).toBe("Footsteps are silent for ten minutes.");
+    expect(field(s, "qty").value).toBe(3);
+  });
+});
+
+/**
+ * Taking a button off a draft the template brought it to.
+ *
+ * The other half: clearing heal_dice leaves a Heal HP button that heals
+ * nothing, which is worse than one that heals 2d6 because at least that
+ * one was honest.
+ */
+describe("taking a button off", () => {
+  const withButtons = () => {
+    const s = store();
+    s.notes.set("p1", { id: "p1", name: "Potion of Featherstep", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items" });
+    s.fieldsByNote.set("p1", new Map());
+    s.__actions = [
+      { id: "a1", noteId: "p1", name: "Heal HP", options: {}, steps: [] },
+      { id: "a2", noteId: "p1", name: "Heal a wound", options: {}, steps: [] },
+    ];
+    s.actionsOf = (id: string) => s.__actions.filter((a: any) => a.noteId === id);
+    s.removeAction = async (id: string) => { s.__actions = s.__actions.filter((a: any) => a.id !== id); };
+    return s;
+  };
+  const run = async (s: any, strip: any[]) => {
+    const { serve } = pcThatSays({ reply: "ok", make: [], change: [], give: [], tune: [], picture: [], scrap: [], strip });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "no healing" });
+    await serve();
+    return turn;
+  };
+
+  it("takes off the one it names", async () => {
+    const s = withButtons();
+    await run(s, [{ sheet: "Potion of Featherstep", button: "Heal HP", note: "it doesn't heal" }]);
+    expect(s.__actions.map((a: any) => a.name)).toEqual(["Heal a wound"]);
+  });
+
+  it("takes off both when both are wrong", async () => {
+    const s = withButtons();
+    await run(s, [
+      { sheet: "Potion of Featherstep", button: "Heal HP", note: "" },
+      { sheet: "Potion of Featherstep", button: "Heal a wound", note: "" },
+    ]);
+    expect(s.__actions).toEqual([]);
+  });
+
+  it("says so rather than guessing at a button that isn't there", async () => {
+    const s = withButtons();
+    const out = await run(s, [{ sheet: "Potion of Featherstep", button: "Throw", note: "" }]);
+    expect(s.__actions).toHaveLength(2);
+    expect(out.reply).toMatch(/no button called "Throw"/);
+    expect(out.reply).toMatch(/Heal HP/);
+  });
+
+  it("will not touch a sheet that isn't a draft", async () => {
+    const s = withButtons();
+    s.notes.get("p1").folder = "Gear";
+    await run(s, [{ sheet: "Potion of Featherstep", button: "Heal HP", note: "" }]);
+    expect(s.__actions).toHaveLength(2);
   });
 });

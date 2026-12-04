@@ -158,6 +158,61 @@ So "a spear, two handed, melee, 1d8" is exactly this:
 Three lines, two sheets, one of each kind. A list of five weapons is five
 of each.
 
+## Before you make anything: know what you are making
+
+A template is not a form to fill in. It is a working sheet that already
+does things, and everything on it is listed below with what it is for:
+
+  fields       every value, with what it DOES (\`does\`), what it arrives
+               set to (\`comesWith\`), and what it will accept.
+  buttons      every button, with what it rolls or what it does, step by
+               step. A consumable arrives with "Heal HP" and "Heal a
+               wound" on it, and those are real buttons somebody can press.
+
+So the first thing to do with a template is read it, and then, for the
+thing the GM actually asked for, answer three questions:
+
+1. **What should this thing DO?** Not what the template does: what this
+   thing does. A potion that silences your footsteps does not heal.
+2. **What does the template already do that is wrong for it?** Clear the
+   values (set them to ""), and take the buttons off with "strip". Both:
+   clearing \`heal_dice\` and leaving the Heal HP button is a button that
+   heals nothing and should not be there at all.
+3. **What does it need that the template hasn't got?** If a roll is
+   nearly right, change it with "tune": the die, how many, the bonus,
+   the cost. If the thing has no roll of its own, it needs no roll, and
+   what it does goes into the summary in words.
+
+### Worked through: a potion that silences your footsteps
+
+The nearest template is the healing consumable, because it is the
+consumable template. It arrives with \`heal_dice\` at 2d6 and two
+buttons.
+
+  wrong  heal_dice: 2d6             -> set it to ""
+  wrong  the "Heal HP" button       -> strip it
+  wrong  the "Heal a wound" button  -> strip it
+  right  qty, weight, value         -> price it against this campaign
+  needed what it actually does      -> into the summary, in words:
+         "Footsteps are silent and falls are softened for ten minutes.
+          A Stealth roll while it lasts is made with advantage."
+
+What comes out is a potion that does one thing, and the one thing is
+written where everyone can read it.
+
+### When the rule is a roll against a number
+
+A GM who says "a D20, DC 10" wants a d20 roll on the sheet and the DC
+written in the summary. Not a healing die, not a damage die: a d20, with
+the bonus it rolls with if there is one, and "DC 10 to succeed" in the
+words. The app does not check a DC and must not be made to (see below);
+the roll is there so somebody can press it, and the number is there so
+the table knows what beats it.
+
+If the template's roll is the wrong die for that, change it with "tune".
+A die is a die: 20 for a check, the weapon's own die for damage, and the
+energy chart follows the die whenever it changes.
+
 ## A default you did not choose is a choice you made by accident
 
 Every template comes with values already filled in, and the list below
@@ -167,7 +222,8 @@ blanks: a sheet made from a template and left alone IS those numbers.
 So for every sheet you make, read what it comes with and decide. Leaving a
 number because it is right is a decision. Leaving it because you did not
 look is how this goes wrong, and it goes wrong in a way that reads as
-finished:
+finished. A value is cleared by setting it to "", and a button is taken
+off with "strip":
 
 - The healing consumable template comes with \`heal_dice\` at 2d6. A
   Potion of Featherstep that makes your footsteps silent healed 2d6 HP,
@@ -410,6 +466,33 @@ interface KnownField {
    * override a number it was never shown.
    */
   comesWith?: string;
+  /**
+   * What this value actually DOES, in the app's own words.
+   *
+   * Every one of these already exists: it is the sentence behind the "?"
+   * that a GM reads on the sheet, written by whoever built the template.
+   * It was not being sent, so the smith knew that a consumable has a value
+   * called heal_dice of type dice and had no idea that setting it is what
+   * makes the thing heal somebody. Knowing the shape of a sheet is not
+   * knowing what it is.
+   */
+  does?: string;
+}
+
+/** One button on a template: what it is called and what it does. */
+interface KnownAction {
+  name: string;
+  /** A roll, or a thing that happens (healing somebody, using one up). */
+  kind: "roll" | "does something";
+  die?: string;
+  count?: string;
+  /** A value on the sheet added to the roll. */
+  bonus?: string;
+  /** What it spends to use. */
+  costs?: string;
+  scale?: string;
+  /** For a non-roll button, what it does, in order. */
+  steps?: string[];
 }
 
 /** One template, flattened to what matters for filling it in. */
@@ -421,7 +504,15 @@ interface KnownTemplate {
   /** Where it is filed. */
   folder?: string;
   fields: KnownField[];
-  rolls: { name: string; die: string; count: string; scale?: string }[];
+  /**
+   * The buttons it comes with.
+   *
+   * Rolls AND the rest, which was the other half of the same blindness: a
+   * consumable comes with Heal HP and Heal a wound on it, and the smith
+   * was shown neither, so a potion that silences footsteps kept two
+   * healing buttons nobody wanted and nobody mentioned.
+   */
+  buttons: KnownAction[];
 }
 
 const fieldsOf = (store: ScopeStore, id: string): AgField[] =>
@@ -472,15 +563,36 @@ function templateOf(store: ScopeStore, n: AgNote): KnownTemplate {
           type: f.type,
           ...(f.options?.choices?.length ? { choices: [...f.options.choices] } : {}),
           ...(text ? { comesWith: text } : {}),
+          // The sentence a GM reads behind the "?" on the sheet. The app
+          // explaining itself, in words somebody wrote on purpose.
+          ...(f.options?.tooltip ? { does: String(f.options.tooltip).replace(/\s+/g, " ").trim().slice(0, 400) } : {}),
         };
       }),
-    rolls: store
+    buttons: store
       .actionsOf(n.id)
-      .filter((a) => a.options?.roll)
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map((a) => {
-        const r = a.options!.roll!;
-        return { name: a.name, die: r.die, count: r.count, ...(r.scale ? { scale: r.scale.step } : {}) };
+      .map((a): KnownAction => {
+        const r = a.options?.roll;
+        if (r) {
+          return {
+            name: a.name, kind: "roll", die: r.die, count: r.count,
+            ...(r.bonus ? { bonus: r.bonus } : {}),
+            ...(r.costs?.length ? { costs: r.costs.map((c) => `${c.amount} ${c.key}`).join(", ") } : {}),
+            ...(r.scale ? { scale: r.scale.step } : {}),
+          };
+        }
+        // What the button does, in the order it does it. Enough to tell a
+        // "Heal HP" from a "Use one up" without guessing from the name.
+        return {
+          name: a.name, kind: "does something",
+          steps: (a.steps ?? []).slice(0, 8).map((st: any) => {
+            const what = String(st?.type ?? "");
+            if (what === "modify") return `${what} ${st.target} ${st.op} ${st.value}`;
+            if (what === "roll") return `roll ${st.expr}`;
+            if (what === "remove") return `remove ${st.target}`;
+            return what;
+          }),
+        };
       }),
   };
 }

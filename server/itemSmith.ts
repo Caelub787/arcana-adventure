@@ -309,6 +309,34 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
     strict: true,
   },
   {
+    name: "strip",
+    description:
+      "Take a button off a sheet still waiting for review, when the template brought one the thing shouldn't have. " +
+      "A potion that silences footsteps comes off the healing consumable template with Heal HP and Heal a wound on it; " +
+      "those come off. Only buttons, only on a draft, and only ones that are wrong for what the thing is.",
+    input_schema: {
+      type: "object",
+      properties: {
+        buttons: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              sheet: { type: "string", description: "The exact name (or id) of a sheet waiting for review." },
+              button: { type: "string", description: "The button's name as the template lists it: \"Heal HP\", \"Attack\"." },
+              note: { type: "string", description: "One short line on why it came off." },
+            },
+            required: ["sheet", "button", "note"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["buttons"],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
+  {
     name: "scrap",
     description:
       "Throw away sheets waiting in the review folder, when the GM says one of them is wrong and should go. " +

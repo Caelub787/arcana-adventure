@@ -18,7 +18,7 @@
  */
 import type Anthropic from "@anthropic-ai/sdk";
 import type { ChangeSet, ScopeStore } from "./agnostic/store";
-import type { AgNote } from "@shared/agnostic/types";
+import type { AgField, AgNote } from "@shared/agnostic/types";
 import { agTypeLabel } from "@shared/agnostic/types";
 import { normalizeFolder } from "@shared/agnostic/folders";
 import { defaultScaleStep, scaleFollowsDie } from "@shared/agnostic/types";
@@ -67,6 +67,24 @@ export interface DraftResult {
   note: string;
   /** Keys the model asked for that the template hasn't got, so the GM can see what was dropped. */
   ignored: string[];
+}
+
+/**
+ * Write a value the way its own type is stored.
+ *
+ * A dice value keeps its expression in `formula` and leaves `value` null.
+ * The smith wrote `value` for everything, so setting a dice value did
+ * nothing at all, silently: the Potion of Featherstep that healed 2d6 HP
+ * could not have been fixed by the smith even if it had tried, and it
+ * would have been told that it had been.
+ */
+function written(f: AgField, raw: string): AgField {
+  const text = String(raw ?? "").trim();
+  if (f.type === "dice") return { ...f, formula: text, value: null };
+  // Clearing means the type's own idea of empty, not the string "": a
+  // number set to nothing is nothing, not zero.
+  if (!text) return { ...f, value: f.type === "number" ? null : f.type === "boolean" ? false : "" };
+  return { ...f, value: coerce(text, f.type) };
 }
 
 /**
@@ -220,7 +238,7 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
           // invented key has nowhere to go. Both are told to the GM rather
           // than failing the sheet, which is usually right apart from them.
           if (!f || f.type === "formula") { ignored.push(String(key)); continue; }
-          const put = { ...f, value: coerce(String(value), f.type) };
+          const put = written(f, String(value));
           await store.putField(put, cs);
           // Some boxes are a choice that does something: naming a kind of
           // weapon is what joins the weapon to that kind.
@@ -277,7 +295,7 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
         for (const { key, value } of pairs) {
           const f = fields?.get(String(key));
           if (!f || f.type === "formula") { ignored.push(String(key)); continue; }
-          const put = { ...f, value: coerce(String(value), f.type) };
+          const put = written(f, String(value));
           await store.putField(put, cs);
           await afterValueSet(store, put, cs);
         }
@@ -289,6 +307,51 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
     } catch (e: any) {
       console.error("Item smith: couldn't change a sheet:", e?.message || e);
       failed.push(`"${note.name}" couldn't be changed.`);
+    }
+  }
+  return { made, failed };
+}
+
+/**
+ * Taking a button off a sheet that should not have it.
+ *
+ * The gap that made "understand what you are making" impossible to act
+ * on. A potion that silences footsteps is made from the healing
+ * consumable template, because that is the consumable template, and it
+ * arrives with Heal HP and Heal a wound on it. The smith could see that
+ * was wrong and had no way to say so: it could set values, and a button
+ * is not a value.
+ *
+ * So it can take one off. Only off a sheet still being drafted, like
+ * everything else here, and only buttons — what the sheet IS stays the
+ * template's business.
+ */
+export interface Strip { sheet: string; button: string; note?: string }
+
+async function runStrip(store: ScopeStore, asked: Strip[]): Promise<{ made: DraftResult[]; failed: string[] }> {
+  const made: DraftResult[] = [];
+  const failed: string[] = [];
+  for (const x of asked.slice(0, 25)) {
+    const found = findSheet(store, x?.sheet);
+    const note = found.note;
+    if (!note) { failed.push(`Couldn't take a button off "${x?.sheet}": ${found.why}`); continue; }
+    if (!isDraft(note)) { failed.push(`"${note.name}" isn't one of the smith's drafts, so its buttons weren't touched.`); continue; }
+    const want = String(x?.button ?? "").trim().toLowerCase();
+    const action = store.actionsOf(note.id).find((a) => a.name.trim().toLowerCase() === want);
+    if (!action) {
+      const has = store.actionsOf(note.id).map((a) => a.name);
+      failed.push(`"${note.name}" has no button called "${x?.button}"${has.length ? `: it has ${has.join(", ")}` : " at all"}.`);
+      continue;
+    }
+    try {
+      await store.run(async (cs) => { await store.removeAction(action.id, cs); });
+      made.push({
+        id: note.id, name: note.name, type: note.type, template: "",
+        note: `took "${action.name}" off${x?.note ? `: ${String(x.note).slice(0, 200)}` : ""}`, ignored: [],
+      });
+    } catch (e: any) {
+      console.error("Item smith: couldn't take a button off:", e?.message || e);
+      failed.push(`Couldn't take "${action.name}" off "${note.name}".`);
     }
   }
   return { made, failed };
@@ -821,6 +884,13 @@ markdown fence. This exact shape:
       "note": "one short line on why it went"
     }
   ],
+  "strip": [
+    {
+      "sheet": "the exact name (or id) of a sheet waiting for review",
+      "button": "the name of a button the template brought that this thing shouldn't have",
+      "note": "one short line on why it came off"
+    }
+  ],
   "give": [
     {
       "sheet": "the exact name (or id) of the sheet to hand over",
@@ -833,8 +903,8 @@ markdown fence. This exact shape:
 
 Rules:
 
-- "reply" is always there. "make", "change", "tune", "picture", "scrap" and
-  "give" are [] when there is nothing to do, which is the right answer when
+- "reply" is always there. "make", "change", "tune", "picture", "scrap",
+  "strip" and "give" are [] when there is nothing to do, which is the right answer when
   you need to ask the GM something first. Ask in "reply" and leave the rest
   empty.
 - Put EVERY sheet the GM asked for in the one "make" list.
@@ -866,6 +936,12 @@ Rules:
 - "give" is what puts something on a character. Use it whenever the GM asks
   for that, including when the asking is one line at the end of a long
   list, and never ask whether to.
+- "strip" takes a button off a draft. A template brings its buttons with
+  it, and the template nearest to what the GM asked for is often not an
+  exact fit: the healing consumable template is the consumable template,
+  so a potion that silences footsteps arrives with Heal HP and Heal a
+  wound on it. Take them off. Clearing the value they use is not enough,
+  because the button is still there to press.
 - "scrap" throws a waiting sheet away for good. Use it when the GM says one
   of them is wrong and should go, and make the replacement in the same
   answer if they asked for one. It happens before anything in "make", so
@@ -913,6 +989,7 @@ async function runBoth(
   wants: Wanted[] = [],
   scraps: Scrap[] = [],
   client?: Anthropic | null,
+  strips: Strip[] = [],
 ): Promise<{ made: DraftResult[]; failed: string[] }> {
   // Scrapping first, so "bin the boomerang and make a better one" doesn't
   // find two boomerangs and delete the new one.
@@ -922,6 +999,7 @@ async function runBoth(
   // Before giving, not after: handing a sheet over approves it, and an
   // approved sheet's rolls are out of reach.
   const t = await runTune(store, Array.isArray(tunings) ? tunings : []);
+  const x = await runStrip(store, Array.isArray(strips) ? strips : []);
   // Every sheet it just made gets a picture looked for, not only the ones
   // it remembered to ask about.
   const everything = picturesForEverything(store, a.made, Array.isArray(wants) ? wants : []);
@@ -970,8 +1048,8 @@ async function runBoth(
   }
 
   return {
-    made: [...s0.made, ...a.made, ...b.made, ...t.made, ...p.made, ...c.made],
-    failed: [...s0.failed, ...a.failed, ...b.failed, ...t.failed, ...p.failed, ...c.failed, ...notes],
+    made: [...s0.made, ...a.made, ...b.made, ...t.made, ...x.made, ...p.made, ...c.made],
+    failed: [...s0.failed, ...a.failed, ...b.failed, ...t.failed, ...x.failed, ...p.failed, ...c.failed, ...notes],
   };
 }
 
@@ -1035,7 +1113,7 @@ export async function runPcTurn({ smith, store, history, message, act }: TurnInp
   });
   // The API client, when there is one, is only ever used to look at the
   // picture library: the thinking happened on the GM's computer.
-  const { made, failed } = await runBoth(store, answer.make, answer.change, answer.give, act, answer.tune, answer.picture, answer.scrap, smith?.api ?? null);
+  const { made, failed } = await runBoth(store, answer.make, answer.change, answer.give, act, answer.tune, answer.picture, answer.scrap, smith?.api ?? null, answer.strip);
   const notes = failed.length ? `\n\n${failed.map((f) => `- ${f}`).join("\n")}` : "";
   return {
     reply: (answer.reply || "(nothing said)") + notes,
@@ -1155,6 +1233,7 @@ export async function runApiTurn({ smith, store, history, message, act }: TurnIn
         : call.name === "tune" ? await runTune(store, Array.isArray(input?.rolls) ? input.rolls : [])
         : call.name === "picture" ? await runPictures(store, Array.isArray(input?.pictures) ? input.pictures : [], smith.api)
         : call.name === "scrap" ? await runScrap(store, Array.isArray(input?.sheets) ? input.sheets : [], act)
+        : call.name === "strip" ? await runStrip(store, Array.isArray(input?.buttons) ? input.buttons : [])
         : { made: [], failed: [`There is no tool called "${call.name}".`] };
       drafted.push(...made);
       results.push({ type: "tool_result", tool_use_id: call.id, content: resultText(made, failed), is_error: !made.length && !!failed.length });
