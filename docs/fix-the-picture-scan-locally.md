@@ -20,11 +20,12 @@ answer with one JSON object of captions.
 
 Please find out why that fails here, and fix it.
 
-**Where things are.** The program and its log live in a folder under my home
-directory. Find them:
+**Where things are.** The program and its log live in an application data folder, not in my
+home directory. Find them:
 
-- Windows: `dir /s /b "%USERPROFILE%\.arcana-item-smith"`
-- Mac or Linux: `ls -la ~/.arcana-item-smith`
+- Windows: `dir "%LOCALAPPDATA%\Arcana AI"`
+- Mac: `ls -la ~/Library/Application\ Support/Arcana\ AI`
+- Linux: `ls -la ~/.local/share/arcana-ai`
 
 The program is `arcana-ai.mjs`, the log is `log.txt`, the settings are
 `config.json`. Read the last 100 lines of the log first — the newest version
