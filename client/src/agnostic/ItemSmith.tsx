@@ -376,6 +376,8 @@ interface Pictures {
   counting?: boolean;
   /** Found so far while counting. */
   found?: number;
+  /** Folders opened so far while counting. */
+  folders?: number;
   /** Stopped on purpose. */
   paused?: boolean;
   /** Measured, not guessed. Null until there is enough to say. */
@@ -430,7 +432,7 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running, on
           : pics.paused
             ? `Paused at ${soFar} pictures. Press play and it carries on from here, nothing is done twice.`
             : pics.counting
-              ? `Counting what's in your picture library: ${count(pics.found ?? 0)} found so far.`
+              ? `Counting what's in your picture library: ${count(pics.found ?? 0)} found in ${count(pics.folders ?? 0)} folder${(pics.folders ?? 0) === 1 ? "" : "s"} so far.`
               : pics.working
                 ? (pics.why
                     ? `Getting nowhere with your pictures (${soFar}): ${pics.why}`

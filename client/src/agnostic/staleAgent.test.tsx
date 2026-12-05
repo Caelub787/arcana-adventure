@@ -130,6 +130,13 @@ describe("while it is working through them", () => {
   it("says what it found while it is still counting", () => {
     expect(line({ ...working, counting: true, found: 3200, total: null })).toContain("3,200");
   });
+
+  it("and how many folders it has opened, so nothing found still looks alive", () => {
+    // A big library is mostly folders. "0 found" on its own is what a
+    // dead walk looks like too, and that is how twenty minutes got wasted.
+    const t = line({ ...working, counting: true, found: 0, folders: 142, total: null });
+    expect(t).toContain("142 folders");
+  });
 });
 
 describe("when it has been stopped", () => {

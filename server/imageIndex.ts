@@ -89,29 +89,86 @@ export async function libraryUsable(): Promise<boolean> {
 }
 
 /**
+ * How many listings Drive is asked for at once, for the whole walk.
+ *
+ * It used to be six per folder, which is not a limit at all: six at the
+ * top, thirty six a level down, two hundred and sixteen below that. A
+ * library filed a few levels deep asked for thousands at once, Drive
+ * rate limited it, and a refused listing reads as an empty folder. The
+ * walk then "found" nothing, for twenty minutes.
+ *
+ * Requests, not folders: Drive counts requests.
+ */
+export const WALK_AT_ONCE = 8;
+
+/** One queue for a whole job, however deeply the work nests. */
+class Queue {
+  private running = 0;
+  private waiting: (() => void)[] = [];
+  constructor(private readonly width: number) {}
+  async run<T>(job: () => Promise<T>): Promise<T> {
+    if (this.running >= this.width) await new Promise<void>((go) => this.waiting.push(go));
+    this.running++;
+    try {
+      return await job();
+    } finally {
+      this.running--;
+      this.waiting.shift()?.();
+    }
+  }
+}
+
+/**
  * Every picture in the library, with the folder it sits in.
  *
  * Walked a folder at a time rather than searched, because a search needs
  * something to search for and the whole point is that the names say little.
+ *
+ * `onSoFar` gets the pictures found and the folders opened. Both, because
+ * a big library is mostly folders: the picture count can sit at zero for
+ * a while quite legitimately, and a folder count that is climbing is how
+ * you tell that from a walk that has died.
  */
-export async function walkLibrary(onFound?: (sofar: number) => void): Promise<Pic[]> {
+export async function walkLibrary(onSoFar?: (pictures: number, folders: number) => void): Promise<Pic[]> {
   const out: Pic[] = [];
   const seen = new Set<string>();
+  const queue = new Queue(WALK_AT_ONCE);
+  let opened = 0;
   const walk = async (id: string, path: string, depth: number): Promise<void> => {
     if (depth > 6 || seen.has(id)) return;
     seen.add(id);
-    const [images, folders] = await Promise.all([listImages(id), listFolders(id)]);
+    // Each listing takes its own slot, so the number above is the number
+    // of requests Drive sees at once, which is the thing Drive counts.
+    const [images, folders] = await Promise.all([
+      queue.run(() => listImages(id)),
+      queue.run(() => listFolders(id)),
+    ]);
     for (const f of images) out.push({ fileId: f.id, name: f.name, folder: path, caption: "", thumb: f.thumbnailLink });
-    // A few hundred folders of a few hundred pictures is minutes of
-    // nothing to show. Saying "found 3,200 so far" is the difference
-    // between waiting and wondering whether it died.
-    onFound?.(out.length);
-    // Sisters at once rather than one after another: a library filed into a
-    // few hundred folders spent most of the walk waiting for Drive.
-    await inParallel(folders, 6, (sub) => walk(sub.id, path ? `${path}/${sub.name}` : sub.name, depth + 1));
+    opened++;
+    onSoFar?.(out.length, opened);
+    // Sisters together rather than one after another, but through the one
+    // queue above, so the depth of the library cannot multiply the load.
+    await Promise.all(folders.map((sub) => walk(sub.id, path ? `${path}/${sub.name}` : sub.name, depth + 1)));
   };
   await walk(IMAGE_LIBRARY_ROOT_FOLDER_ID, "", 0);
   return out;
+}
+
+/**
+ * Does a walk that found nothing mean the library is empty?
+ *
+ * Almost never. Drive refusing every listing, an expired token, a folder
+ * id that has been moved: all of them come back as zero pictures, and
+ * zero pictures is also what "all looked at" is built on. Believing it
+ * once marks the library complete, and then every sheet goes out with no
+ * picture and nothing ever tries again.
+ *
+ * So zero is only taken at face value when zero is all this has ever
+ * seen, and even then nothing is marked complete off the back of it.
+ */
+export function emptyIsSuspicious(found: number, knownBefore: number | null): boolean {
+  if (found > 0) return false;
+  return knownBefore === null || knownBefore > 0;
 }
 
 /**
@@ -597,6 +654,14 @@ export interface IndexState {
   /** Pictures found so far while counting. */
   found: number;
   /**
+   * Folders opened so far while counting.
+   *
+   * A big library is mostly folders, so the picture count can legitimately
+   * sit at zero for a while. A folder count that is climbing is how you
+   * tell that from a walk that has died.
+   */
+  folders: number;
+  /**
    * Stopped on purpose by the owner, and still stopped after a restart.
    *
    * The computer gets turned off at night. Without this the only way to
@@ -613,7 +678,7 @@ export interface IndexState {
 let state: IndexState = {
   ready: false, complete: false, total: null, indexed: 0, working: false, lastError: null,
   couldNotFetch: 0, couldNotCaption: 0, why: null,
-  counting: false, found: 0, paused: false, perMinute: null, etaMs: null,
+  counting: false, found: 0, folders: 0, paused: false, perMinute: null, etaMs: null,
 };
 let pass: Promise<void> | null = null;
 const pace = new Pace();
@@ -675,18 +740,47 @@ export function setPaused(on: boolean): void {
  * library that will hand back the best of the half it has seen, which is
  * confidently wrong rather than slow.
  */
-let counted: { at: number; total: number } | null = null;
+let counted: { at: number; all: Pic[] } | null = null;
+let counting: Promise<Pic[]> | null = null;
 const COUNT_GOOD_FOR = 10 * 60_000;
+
+/**
+ * What is in the library, walked at most once in a while.
+ *
+ * Every pass used to walk it twice: once to ask how many were left, then
+ * again to do the work. On a library this size that is two lots of a few
+ * hundred Drive listings before a single picture gets looked at, and the
+ * second one is the twenty minutes of "Counting" with nothing to show.
+ *
+ * Also shared while it is happening, so two things asking at once get one
+ * walk between them rather than one each.
+ */
+export async function libraryNow(onSoFar?: (pictures: number, folders: number) => void): Promise<Pic[]> {
+  const now = Date.now();
+  if (counted && now - counted.at <= COUNT_GOOD_FOR) return counted.all;
+  if (counting) return counting;
+  counting = (async () => {
+    try {
+      const all = await walkLibrary(onSoFar);
+      // A walk that came back with nothing, where something was known
+      // before, is Drive saying no rather than a library being emptied.
+      // Keeping the old answer beats replacing it with a wrong one.
+      if (emptyIsSuspicious(all.length, counted?.all.length ?? null) && counted) return counted.all;
+      counted = { at: Date.now(), all };
+      return all;
+    } finally {
+      counting = null;
+    }
+  })();
+  return counting;
+}
 
 export async function notLookedAt(): Promise<number | null> {
   if (!(await libraryUsable())) return null;
   try {
-    const now = Date.now();
-    if (!counted || now - counted.at > COUNT_GOOD_FOR) {
-      counted = { at: now, total: (await walkLibrary()).length };
-    }
+    const all = await libraryNow();
     const have = await savedCaptions();
-    return Math.max(0, counted.total - have.size);
+    return Math.max(0, all.length - have.size);
   } catch (e: any) {
     console.error("Image index: couldn't count the library:", e?.message || e);
     return null;
@@ -694,7 +788,7 @@ export async function notLookedAt(): Promise<number | null> {
 }
 
 /** The count is stale the moment a pass adds to it. For tests, too. */
-export function forgetCount(): void { counted = null; }
+export function forgetCount(): void { counted = null; counting = null; }
 
 /**
  * Look at everything in the library that hasn't been looked at yet.
@@ -708,15 +802,22 @@ export function indexLibrary(looker: Looker): Promise<void> {
   if (state.paused) return Promise.resolve();
   pass = (async () => {
     pace.reset();
-    state = { ...state, working: true, lastError: null, counting: true, found: 0 };
+    state = { ...state, working: true, lastError: null, counting: true, found: 0, folders: 0 };
     try {
       // Counting is minutes of silence on a big library, so it says what it
-      // has found as it goes.
-      const all = await walkLibrary((sofar) => { state = { ...state, found: sofar }; });
+      // has found as it goes — and the same walk the count used, rather
+      // than a second one straight after it.
+      const knownBefore = state.total;
+      const all = await libraryNow((pictures, folders) => {
+        state = { ...state, found: pictures, folders };
+      });
+      if (emptyIsSuspicious(all.length, knownBefore)) {
+        state = { ...state, counting: false, lastError: "Drive didn't list anything in the picture library. Nothing was marked as done." };
+        return;
+      }
       const have = await savedCaptions();
       const already = all.filter((p) => have.has(p.fileId)).length;
       state = { ...state, counting: false, total: all.length, indexed: already, couldNotFetch: 0, couldNotCaption: 0, why: null };
-      counted = { at: Date.now(), total: all.length };
       // Only what has never been looked at. The captions live in the
       // database, so a second pass costs nothing for everything already
       // done: a library that grew by ten pictures is ten pictures of work,
