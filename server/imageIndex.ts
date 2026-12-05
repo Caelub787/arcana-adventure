@@ -300,6 +300,14 @@ export type SomeSaid = (said: Map<string, string>) => Promise<void> | void;
 
 export type Looker = {
   where: "pc" | "api";
+  /**
+   * How many to fetch and hand over in one go.
+   *
+   * Small on purpose. This is also how soon the first caption can be
+   * written, how much a crash costs, and how much sits in memory while
+   * it works — all the same number.
+   */
+  chunk?: number;
   /** Hand over some pictures, get back what they show, by file id. */
   look(batch: Shot[], onSome?: SomeSaid): Promise<Map<string, string>>;
 };
@@ -328,6 +336,9 @@ export const PER_RUN = 8;
 export function pcLooker(pc: { look(pictures: any[], answerMs?: number): Promise<Map<string, string>> }): Looker {
   return {
     where: "pc",
+    // The computer takes eight at a time, so there is nothing to gain
+    // from fetching more than eight before handing them over.
+    chunk: PER_RUN,
     async look(batch, onSome) {
       const out = new Map<string, string>();
       // A few at a time, in order. One at a time overall, because the
@@ -363,6 +374,7 @@ export function pcLooker(pc: { look(pictures: any[], answerMs?: number): Promise
 export function apiLooker(client: Anthropic): Looker {
   return {
     where: "api",
+    chunk: AT_ONCE,
     async look(batch, onSome) {
       const out = new Map<string, string>();
       await inParallel(batch, AT_ONCE, async ({ pic, kind, data }) => {
@@ -395,72 +407,102 @@ export async function captionSome(
   let why: string | null = null;
   const blame = (what: string) => { if (!why) why = what.slice(0, 200); };
 
-  // Fetched a few at a time whoever is looking, because the fetching is
-  // the slow half and it parallelises; the looking is then one handover.
-  const batch: { pic: Pic; kind: string; data: string }[] = [];
-  await inParallel(todo, AT_ONCE, async (pic) => {
+  /** Get one picture small enough to hand over, or say why not. */
+  const fetchOne = async (pic: Pic, into: Shot[]) => {
     try {
       const small = await thumbnailBase64(pic.thumb, LOOK_WIDTH);
       if (!small) fullSized++;
       const raw = small ?? (await getImageBase64(pic.fileId));
       const img = mediaOf(raw);
       if (!img) { failed++; noFetch++; blame(`${pic.name} isn't a picture this can read`); return; }
-      batch.push({ pic, kind: img.media.replace("image/", ""), data: img.data });
+      into.push({ pic, kind: img.media.replace("image/", ""), data: img.data });
     } catch (e: any) {
       console.error(`Image index: couldn't fetch ${pic.name}:`, e?.message || e);
       failed++; noFetch++;
       blame(`couldn't get the pictures from Drive: ${e?.message || e}`);
     }
-  });
-
-  if (!batch.length) return { done, failed, fullSized, noFetch, noCaption, why };
-  const byId = new Map(batch.map((b) => [b.pic.fileId, b.pic]));
-  const wrote = new Set<string>();
-
-  // Each run of eight, the moment it comes back. Not at the end: the end
-  // of 240 pictures is half an hour away on the computer, and a deploy in
-  // that window used to throw all of it away.
-  const keep = async (said: Map<string, string>) => {
-    for (const [id, raw] of Array.from(said)) {
-      const pic = byId.get(id);
-      if (!pic || wrote.has(id)) continue;
-      const caption = tidyCaption(raw);
-      if (!caption) continue;
-      try {
-        await remember({ ...pic, caption, thumb: undefined } as Pic);
-        wrote.add(id);
-        done++;
-        onOne?.(done);
-      } catch (e: any) {
-        console.error(`Image index: couldn't write down ${pic.name}:`, e?.message || e);
-        failed++;
-        blame(`couldn't write the captions down: ${e?.message || e}`);
-      }
-    }
   };
 
-  let said: Map<string, string>;
-  try {
-    said = await looker.look(batch, keep);
-  } catch (e: any) {
-    console.error("Image index: the looker couldn't answer:", e?.message || e);
-    blame(looker.where === "pc"
-      ? `your computer couldn't look at them: ${e?.message || e}`
-      : `the API couldn't look at them: ${e?.message || e}`);
-    // Whatever it managed before it fell over is already saved and counted.
-    const left = batch.length - wrote.size;
-    return { done, failed: failed + left, fullSized, noFetch, noCaption: noCaption + left, why };
-  }
+  /**
+   * One run's worth at a time, fetched and looked at and written down,
+   * then the next.
+   *
+   * It used to fetch the whole lot — two hundred and forty pictures,
+   * whole-size for any Drive had no small copy of — before asking about
+   * a single one. So the first sign that anything was happening was two
+   * hundred and forty downloads away, which on a big library is ten
+   * minutes of a spinner next to a zero, and all of it sat in memory at
+   * once on the way there.
+   */
+  const run = looker.chunk ?? AT_ONCE;
 
-  // Anything the streaming did not already cover: a looker that answers
-  // only at the end, and the pictures nothing was said about at all.
-  await keep(said);
-  for (const { pic } of batch) {
-    if (wrote.has(pic.fileId)) continue;
-    failed++; noCaption++;
-    blame(looker.where === "pc"
-      ? "your computer answered but said nothing about the pictures"
-      : "the model answered but said nothing about the pictures");
+  /**
+   * Dead runs in a row before it stops and says so.
+   *
+   * Getting nowhere is a fault, not something to be patient about, and
+   * in runs of eight a whole batch is thirty of them: twenty minutes of
+   * a spinner beside a zero, which is the thing that has wasted the most
+   * time here. Three is under a minute. One that works resets it.
+   */
+  const GIVE_UP_AFTER = 3;
+  let deadRuns = 0;
+
+  for (let i = 0; i < todo.length; i += run) {
+    // Stopping on purpose takes effect here, not in twenty minutes.
+    if (state.paused) break;
+    const some = todo.slice(i, i + run);
+    const batch: Shot[] = [];
+    await inParallel(some, Math.min(AT_ONCE, run), (pic) => fetchOne(pic, batch));
+    if (!batch.length) continue;
+
+    const wrote = new Set<string>();
+    const keep = async (said: Map<string, string>) => {
+      for (const [id, raw] of Array.from(said)) {
+        const shot = batch.find((b) => b.pic.fileId === id);
+        if (!shot || wrote.has(id)) continue;
+        const caption = tidyCaption(raw);
+        if (!caption) continue;
+        try {
+          await remember({ ...shot.pic, caption, thumb: undefined } as Pic);
+          wrote.add(id);
+          done++;
+          onOne?.(done);
+        } catch (e: any) {
+          console.error(`Image index: couldn't write down ${shot.pic.name}:`, e?.message || e);
+          failed++;
+          blame(`couldn't write the captions down: ${e?.message || e}`);
+        }
+      }
+    };
+
+    let said: Map<string, string>;
+    try {
+      said = await looker.look(batch, keep);
+    } catch (e: any) {
+      console.error("Image index: the looker couldn't answer:", e?.message || e);
+      blame(looker.where === "pc"
+        ? `your computer couldn't look at them: ${e?.message || e}`
+        : `the API couldn't look at them: ${e?.message || e}`);
+      failed += batch.length - wrote.size;
+      noCaption += batch.length - wrote.size;
+      deadRuns = wrote.size ? 0 : deadRuns + 1;
+      if (deadRuns >= GIVE_UP_AFTER) break;
+      continue;
+    }
+
+    // A looker that only answers at the end, and then the ones nothing
+    // was said about at all.
+    await keep(said);
+    for (const { pic } of batch) {
+      if (wrote.has(pic.fileId)) continue;
+      failed++; noCaption++;
+      blame(looker.where === "pc"
+        ? "your computer answered but said nothing about the pictures"
+        : "the model answered but said nothing about the pictures");
+    }
+
+    deadRuns = wrote.size ? 0 : deadRuns + 1;
+    if (deadRuns >= GIVE_UP_AFTER) break;
   }
   return { done, failed, fullSized, noFetch, noCaption, why };
 }
