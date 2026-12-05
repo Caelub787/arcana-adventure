@@ -32,7 +32,11 @@ const GILT = "#d4a24c";
 const INPUT_MIN = 54;
 const INPUT_MAX = 260;
 
-interface Spend { used: number; cap: number; month: string; room: boolean }
+interface Spend {
+  used: number; cap: number; month: string; room: boolean;
+  /** Where it went, model by model. */
+  on?: { model: string; used: number; calls: number }[];
+}
 /** Where the thinking happens: the GM's own computer, or the API. */
 interface Brain {
   prefer: "pc" | "api";
@@ -702,8 +706,28 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
         {/* Saying something */}
         <div className="border-t border-stone-800 p-2">
           {spend && !spend.room ? (
-            <div className="text-[11px] text-red-400 px-1 py-2">
-              The month's budget is spent (${spend.cap.toFixed(2)}). It starts again in {spend.month === new Date().toISOString().slice(0, 7) ? "the new month" : "a moment"}.
+            <div className="px-1 py-2 space-y-1" data-testid="ag-smith-budget-spent">
+              <div className="text-[11px] text-red-400">
+                The month's API budget is spent (${spend.cap.toFixed(2)}). It starts again next month, or raise
+                {" "}<code className="text-stone-400">ITEM_SMITH_MONTHLY_USD</code>.
+              </div>
+              {/* Which is confusing when the conversations are free, so it
+                  says what the money actually went on and why the free
+                  path cannot cover that part. */}
+              <div className="text-[10px] text-stone-500">
+                Talking to the smith on your own computer is free and does not touch this. Looking at your picture
+                library does: a caption needs a model that can see a picture, and your computer answers in text.
+              </div>
+              {!!spend.on?.length && (
+                <ul className="text-[10px] text-stone-500">
+                  {spend.on.map((x) => (
+                    <li key={x.model} className="flex justify-between gap-2">
+                      <span className="truncate">{x.model}</span>
+                      <span className="shrink-0 tabular-nums">${x.used.toFixed(2)} · {x.calls.toLocaleString()} calls</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           ) : (
             <div className="flex items-end gap-1.5">

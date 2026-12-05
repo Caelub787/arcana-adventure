@@ -185,15 +185,20 @@ export function tidyCaption(raw: string): string {
  */
 export async function captionSome(
   client: Anthropic, todo: Pic[], onOne?: (done: number) => void,
-): Promise<{ done: number; failed: number }> {
-  let done = 0, failed = 0;
+): Promise<{ done: number; failed: number; fullSized: number }> {
+  let done = 0, failed = 0, fullSized = 0;
   await inParallel(todo, AT_ONCE, async (pic) => {
     try {
       // Drive's own small copy first: it is one plain GET of a few tens of
       // kilobytes instead of a metadata call and a multi-megabyte download,
       // and a 512px copy is plenty to tell a spear from a staff. The real
       // file is the fallback for anything with no thumbnail.
-      const raw = (await thumbnailBase64(pic.thumb, LOOK_WIDTH)) ?? (await getImageBase64(pic.fileId));
+      // The small copy, or the whole file if Drive will not hand one over.
+      // Counted, because the difference is about thirty times the tokens
+      // and the whole bill turns on which of these is happening.
+      const small = await thumbnailBase64(pic.thumb, LOOK_WIDTH);
+      if (!small) fullSized++;
+      const raw = small ?? (await getImageBase64(pic.fileId));
       const img = mediaOf(raw);
       if (!img) { failed++; return; }
       const res = await client.messages.create({
@@ -221,7 +226,7 @@ export async function captionSome(
       failed++;
     }
   });
-  return { done, failed };
+  return { done, failed, fullSized };
 }
 
 // --- finding one -----------------------------------------------------------------
@@ -395,13 +400,15 @@ export function indexLibrary(client: Anthropic): Promise<void> {
       const todo = all.filter((p) => !have.has(p.fileId));
       // A fresh walk, so what we knew about being finished is out of date.
       state = { ...state, complete: todo.length === 0 };
-      let done = 0;
+      let done = 0, big = 0;
+      const startedAt = (await ledger.budget()).usedMicro;
       for (let i = 0; i < todo.length; i += BATCH) {
         const from = already + done;
-        const { done: n } = await captionSome(client, todo.slice(i, i + BATCH), (k) => {
+        const { done: n, fullSized } = await captionSome(client, todo.slice(i, i + BATCH), (k) => {
           state = { ...state, indexed: from + k };
         });
         done += n;
+        big += fullSized;
         state = { ...state, indexed: already + done };
         // The month's cap is the API's cap, and this spends against it, so
         // it is checked between runs rather than only at the start.
@@ -409,6 +416,13 @@ export function indexLibrary(client: Anthropic): Promise<void> {
       }
       // Got to the end of the list with nothing left and nothing wrong.
       if (!state.lastError) state = { ...state, complete: true };
+      if (done) {
+        const spent = (await ledger.budget()).usedMicro - startedAt;
+        console.log(
+          `[images] looked at ${done} picture(s) for ${ledger.usd(spent)}` +
+          `${big ? `; ${big} had no small copy and were read whole, which costs about thirty times as much each` : ""}`,
+        );
+      }
     } catch (e: any) {
       console.error("Image index: the pass failed:", e?.message || e);
       state = { ...state, lastError: String(e?.message || e).slice(0, 200) };

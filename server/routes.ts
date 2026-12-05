@@ -18143,7 +18143,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json({
       available: true,
       model: MODEL_FOR_SMITH,
-      spend: { used: b.usedMicro / 1e6, cap: b.capMicro / 1e6, month: b.month, room: b.room },
+      spend: {
+        used: b.usedMicro / 1e6, cap: b.capMicro / 1e6, month: b.month, room: b.room,
+        // Where it went. "The budget is spent" is not an answer when the
+        // conversations were free, and looking at eight thousand pictures
+        // is a quite different thing from asking for a sword.
+        on: (await smithBudget.spendByModel(b.month)).map((x) => ({ model: x.model, used: x.micro / 1e6, calls: x.calls })),
+      },
       // Which brain would answer right now, and why. Nothing here is a
       // credential: it says whether a computer is connected, never how to be
       // one.

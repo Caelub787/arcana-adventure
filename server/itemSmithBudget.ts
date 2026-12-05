@@ -121,5 +121,28 @@ export async function record(model: string, u: Usage): Promise<number> {
   return micro;
 }
 
+/**
+ * What the month went on, model by model.
+ *
+ * Because "the budget is spent" is not an answer when the conversations
+ * were free. Two quite different things spend here: a turn against the
+ * API when the owner's computer is off, and looking at the picture
+ * library, which needs a model that can see and so cannot run on the
+ * computer at all. One line each, so which it was is never a guess.
+ */
+export async function spendByModel(month = monthKey()): Promise<{ model: string; micro: number; calls: number }[]> {
+  try {
+    const { rows } = await (await poolOf()).query(
+      `SELECT model, COALESCE(SUM(micro_usd), 0)::bigint AS micro, COUNT(*)::int AS calls
+         FROM item_smith_spend WHERE month = $1 GROUP BY model ORDER BY micro DESC`,
+      [month],
+    );
+    return rows.map((r: any) => ({ model: String(r.model), micro: Number(r.micro), calls: Number(r.calls) }));
+  } catch (e: any) {
+    console.error("Item smith: couldn't read the spend breakdown:", e?.message || e);
+    return [];
+  }
+}
+
 /** "$1.42" from millionths of a dollar. */
 export const usd = (micro: number) => `$${(micro / 1_000_000).toFixed(2)}`;
