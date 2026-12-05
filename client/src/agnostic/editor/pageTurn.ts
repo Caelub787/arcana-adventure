@@ -40,3 +40,26 @@ export function turnTo(at: number, by: number, across: number, total: number): n
   const first = across === 2 ? Math.floor(here / 2) * 2 : here;
   return Math.min(Math.max(first + by * step, 0), Math.max(0, total - 1));
 }
+
+/**
+ * Put the open leaves on show and the rest away.
+ *
+ * Done to the elements rather than through React, and here rather than
+ * inline, because the version that went through React never worked: each
+ * node view is rendered into its own root through the editor's portals,
+ * so a context handed down from the book never reached a page. Every page
+ * decided there was no book, every page showed itself, and turning the
+ * page changed the words at the top and nothing else.
+ *
+ * The leaves are given in document order, which is the order they are in
+ * the book, so which is which is not a guess.
+ */
+export function showLeaves(leaves: HTMLElement[], shown: number[], mode: string): void {
+  const open = new Set(shown);
+  leaves.forEach((el, i) => {
+    const on = mode === "scroll" || open.has(i);
+    el.style.display = on ? "" : "none";
+    el.dataset.pageIndex = String(i + 1);
+    el.dataset.pageOf = String(leaves.length);
+  });
+}

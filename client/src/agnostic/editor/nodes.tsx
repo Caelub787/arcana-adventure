@@ -29,7 +29,7 @@ import { ShiftBlock } from "../Shapeshift";
 import { SkillsBlock } from "../skills";
 import { FateBlock, TokensBlock } from "../AgTable";
 import { mergeLook } from "../lookUtil";
-import { pagesAcross, pagesShown, turnTo } from "./pageTurn";
+import { pagesAcross, pagesShown, turnTo, showLeaves } from "./pageTurn";
 // Circular by design: regions contain editors that contain regions.
 import { AgEditor } from "./AgEditor";
 
@@ -1126,6 +1126,40 @@ function PagesView(p: NodeViewProps) {
   const shown = pagesShown(at, across, total);
   const turn = (by: number) => setView("page", noteId, pagesId, turnTo(at, by, across, total));
 
+  /**
+   * Which leaves are on show, done to the DOM rather than through React.
+   *
+   * This used to hand the answer down a React context and the pages read
+   * it. They never got it: each node view is rendered into its own root
+   * through the editor's portals, not inside its parent's tree, so a
+   * context from the book never reached a page. Every page read "no book
+   * here", every page showed itself, and turning the page changed the
+   * number at the top and nothing else. The whole feature was a label.
+   *
+   * The pages are this element's own children in document order, so
+   * which is which is not a guess.
+   */
+  const leavesRef = React.useRef<HTMLDivElement | null>(null);
+  const openAt = shown.join(",");
+  useEffect(() => {
+    const host = leavesRef.current;
+    if (!host) return;
+    const show = () => {
+      const mine = host.closest("[data-ag-pages]");
+      const leaves = Array.from(host.querySelectorAll<HTMLElement>("[data-ag-page]"))
+        .filter((el) => el.parentElement?.closest("[data-ag-pages]") === mine);
+      showLeaves(leaves, shown, mode);
+    };
+    show();
+    // ProseMirror rebuilds this list whenever a page is added, torn out or
+    // moved, and a rebuilt element has none of what was set on it. Watching
+    // for that is cheaper and surer than guessing which edits do it.
+    if (typeof MutationObserver === "undefined") return;
+    const watch = new MutationObserver(show);
+    watch.observe(host, { childList: true, subtree: true });
+    return () => watch.disconnect();
+  }, [openAt, mode, total, width, across]);
+
   const addPage = () => {
     const end = (p.getPos() as number) + p.node.nodeSize - 1;
     p.editor.chain().insertContentAt(end, { type: "agPage", attrs: { title: "" }, content: [{ type: "paragraph" }] }).run();
@@ -1165,11 +1199,9 @@ function PagesView(p: NodeViewProps) {
               ><ChevronRight className="h-4 w-4" /></button>
             </div>
           )}
-          <AgPagesContext.Provider value={{ shown, across, mode }}>
-            <div className={across === 2 ? "flex gap-3 [&>*]:min-w-0 [&>*]:flex-1" : undefined}>
-              <NodeViewContent />
-            </div>
-          </AgPagesContext.Provider>
+          <div ref={leavesRef} className={across === 2 ? "flex gap-3 [&>*]:min-w-0 [&>*]:flex-1" : undefined}>
+            <NodeViewContent />
+          </div>
           {editable && (
             <div className="mt-1 flex items-center gap-1.5">
               <button type="button" onClick={addPage} className="h-7 rounded border border-dashed border-stone-700 px-2 text-[11px] text-stone-300 hover:border-amber-600 inline-flex items-center gap-1" data-testid="ag-page-add">
@@ -1197,23 +1229,71 @@ function PagesView(p: NodeViewProps) {
   );
 }
 
-/** Which pages the book around them is showing, for the pages themselves. */
-const AgPagesContext = createContext<{ shown: number[]; across: number; mode: string } | null>(null);
-
+/**
+ * One leaf of a book.
+ *
+ * It works out which leaf it is, and what kind of book it is in, from the
+ * document rather than from its parent's React tree: a node view is
+ * rendered into its own root through the editor's portals, so nothing a
+ * parent node view puts in a context ever reaches it.
+ *
+ * It also says, plainly, that writing here is writing on the page. The
+ * edge of a page was a thin line the same colour as everything else, so
+ * there was no telling where the page stopped and the sheet started
+ * again, which matters most at the exact moment you are typing.
+ */
 function PageView(p: NodeViewProps) {
-  const book = useContext(AgPagesContext);
   const pos = typeof p.getPos === "function" ? p.getPos() : undefined;
-  let index = 0;
-  if (typeof pos === "number") index = p.editor.state.doc.resolve(pos).index();
-  const on = !book || book.mode === "scroll" || book.shown.includes(index);
   const a = p.node.attrs;
+
+  // Re-read on every transaction: the cursor moving is a transaction, and
+  // whether the cursor is on this page is the whole point of the ring.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const again = () => tick((n) => n + 1);
+    p.editor.on("transaction", again);
+    return () => { p.editor.off("transaction", again); };
+  }, [p.editor]);
+
+  let index = 0;
+  let total = 1;
+  let book = true;
+  if (typeof pos === "number") {
+    const $at = p.editor.state.doc.resolve(pos);
+    index = $at.index();
+    const parent = $at.parent;
+    if (parent?.type.name === "agPages") {
+      total = parent.childCount;
+      book = parent.attrs.mode !== "scroll";
+    }
+  }
+
+  // Is the cursor on this leaf? Not "is this node selected": somebody
+  // typing has a text cursor inside it.
+  const here = typeof pos === "number"
+    && p.editor.state.selection.from > pos
+    && p.editor.state.selection.from < pos + p.node.nodeSize;
+  const writing = here && p.editor.isEditable;
+
   return (
-    <NodeViewWrapper data-ag-page="" style={on ? undefined : { display: "none" }}>
-      <div className={book && book.mode !== "scroll" ? "rounded-lg border border-stone-800 bg-stone-950/40 px-3 py-2" : undefined}>
+    <NodeViewWrapper data-ag-page="" data-testid="ag-page">
+      <div
+        className={book
+          ? `relative rounded-lg border px-3.5 pt-2.5 pb-6 min-h-[8rem] transition-colors ${
+              writing ? "border-amber-600/70 bg-stone-950/70 shadow-[0_0_0_1px_rgba(217,119,6,0.25)]" : "border-stone-700 bg-stone-950/40"
+            }`
+          : undefined}
+        data-page-writing={writing ? "" : undefined}
+      >
         {a.title ? <div className="mb-1 text-[11px] uppercase tracking-wide text-amber-400/70">{a.title}</div> : null}
         <NodeViewContent />
-        {book && book.mode !== "scroll" && (
-          <div className="mt-1 text-right text-[10px] text-stone-600" data-testid="ag-page-number">{index + 1}</div>
+        {book && (
+          <div className="absolute inset-x-3.5 bottom-1.5 flex items-center justify-between text-[10px]">
+            <span className={writing ? "text-amber-500/80" : "text-transparent"} data-testid="ag-page-writing">
+              writing on this page
+            </span>
+            <span className="text-stone-600" data-testid="ag-page-number">{index + 1} / {total}</span>
+          </div>
         )}
       </div>
     </NodeViewWrapper>
