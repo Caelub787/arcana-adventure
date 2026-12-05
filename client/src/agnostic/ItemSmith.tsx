@@ -367,12 +367,12 @@ interface Pictures { ready: boolean; total: number | null; indexed: number; work
  * out of the way. The only thing left to press is a retry, and that only
  * appears when a pass actually failed.
  */
-function PictureLine({ pics, onIndex }: { pics: Pictures; onIndex: () => void }) {
+function PictureLine({ pics, onIndex, onFill, filling }: {
+  pics: Pictures; onIndex: () => void; onFill: () => void; filling: boolean;
+}) {
   const broke = !!pics.lastError && !pics.working;
-  const left = pics.total === null ? null : pics.total - pics.indexed;
-  // Out of reach is the one state that used to be silent, and it is the
-  // one that makes every sheet come out blank. It is said out loud now.
-  if (pics.ready && !pics.working && !broke) return null;
+  const left = pics.total === null ? null : Math.max(0, pics.total - pics.indexed);
+  const done = pics.ready && !pics.working && !broke && left === 0;
 
   return (
     <div className="flex items-center gap-2 border-b border-stone-800 bg-stone-900/50 px-2.5 py-1 text-[10px] text-stone-400" data-testid="ag-smith-pictures">
@@ -381,21 +381,38 @@ function PictureLine({ pics, onIndex }: { pics: Pictures; onIndex: () => void })
         {!pics.ready
           ? "This server can't reach your picture library, so nothing it makes can have a picture."
           : pics.working
-            ? `Looking at your pictures, so it can find them by what they show: ${pics.indexed}${pics.total !== null ? ` of ${pics.total}` : ""}`
-            : `Couldn't finish looking at your pictures: ${pics.lastError}${left ? ` (${left} to go)` : ""}`}
+            ? `Looking at your pictures, so it can find them by what they show: ${pics.indexed.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()}`
+            : broke
+              ? `Stopped looking at your pictures: ${pics.lastError}${left ? ` (${left.toLocaleString()} to go)` : ""}`
+              : left && left > 0
+                ? `${left.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()} pictures still to look at. It carries on by itself.`
+                : `${(pics.total ?? 0).toLocaleString()} pictures, all looked at.`}
       </span>
-      {pics.working
-        ? <Loader2 className="h-3 w-3 shrink-0 animate-spin" style={{ color: GILT }} />
-        : (
-          <button
-            type="button" onClick={onIndex}
-            className="shrink-0 rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-stone-300 hover:border-stone-500"
-            title="Try the rest of them again. Everything already looked at is kept."
-            data-testid="ag-smith-index-pictures"
-          >
-            Try again
-          </button>
-        )}
+
+      {/* For the sheets made while this was broken. Only ever adds, so it
+          is safe to press twice and does nothing on a campaign where
+          everything already has one. */}
+      {done && (
+        <button
+          type="button" onClick={onFill} disabled={filling}
+          className="shrink-0 rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-stone-300 hover:border-amber-600 disabled:opacity-40"
+          title="Find a picture for every sheet in this campaign that hasn't got one. Nothing with a picture is touched."
+          data-testid="ag-smith-fill-pictures"
+        >
+          {filling ? "Looking…" : "Fill in missing ones"}
+        </button>
+      )}
+      {pics.working && <Loader2 className="h-3 w-3 shrink-0 animate-spin" style={{ color: GILT }} />}
+      {!pics.working && (broke || (pics.ready && !!left && left > 0)) && (
+        <button
+          type="button" onClick={onIndex}
+          className="shrink-0 rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-stone-300 hover:border-stone-500"
+          title="Get on with the rest of them now. Everything already looked at is kept."
+          data-testid="ag-smith-index-pictures"
+        >
+          Get on with it
+        </button>
+      )}
     </div>
   );
 }
@@ -481,6 +498,35 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
       toast({ title: "Couldn't look at your pictures", description: e.message, variant: "destructive" });
     }
   }, [toast]);
+
+  /**
+   * Find a picture for everything in this campaign that hasn't got one.
+   *
+   * For the sheets made while the smith could not reach the library. It
+   * only adds, so it is safe to press again.
+   */
+  const [filling, setFilling] = useState(false);
+  const fillPictures = useCallback(async () => {
+    setFilling(true);
+    try {
+      const res = await fetch("/api/ca/item-smith/images/fill", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ campaignId }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Couldn't do that");
+      if (body.why) toast({ title: "Not yet", description: body.why });
+      else toast({
+        title: body.set ? `${body.set} picture${body.set === 1 ? "" : "s"} put on` : "Nothing was missing one",
+        description: body.missed?.length ? `Nothing matched: ${body.missed.slice(0, 6).join(", ")}${body.missed.length > 6 ? "…" : ""}` : undefined,
+      });
+    } catch (e: any) {
+      toast({ title: "Couldn't fill those in", description: e.message, variant: "destructive" });
+    } finally {
+      setFilling(false);
+    }
+  }, [campaignId, toast]);
 
   const switchBrain = useCallback(async (to: "pc" | "api") => {
     // Shown at once and corrected by the next look, so the click feels like
@@ -571,7 +617,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
       {setUp ? <SetUpThisPc onClose={() => setSetUp(false)} /> : (
       <div className="flex h-full flex-col">
         <ChatStrip key_={key} now={now} />
-        {pics && <PictureLine pics={pics} onIndex={lookAtPictures} />}
+        {pics && <PictureLine pics={pics} onIndex={lookAtPictures} onFill={fillPictures} filling={filling} />}
         {/* The conversation */}
         <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5">
           {!turns.length && (

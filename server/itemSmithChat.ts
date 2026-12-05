@@ -322,6 +322,46 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
 }
 
 /**
+ * Put a picture on everything in the campaign that hasn't got one.
+ *
+ * For the sheets that were made while this was broken. The smith gives a
+ * character their own copy of an item, so the thing with no picture is
+ * often the copy rather than the draft, and the draft may have been
+ * approved and filed weeks ago. Chasing that through the smith's folders
+ * would miss most of it, so this asks the plain question: which sheets in
+ * this campaign are the kind of thing that should have a picture, and
+ * haven't got one.
+ *
+ * It only ever adds. A sheet with a picture is never touched, so it can
+ * be run again and again and costs a text search each time.
+ */
+const WANTS_A_PICTURE = new Set(["item", "ability", "ability_aspect", "weapon_type", "species", "trait", "beast", "wound"]);
+
+export async function fillMissingPictures(
+  store: ScopeStore, client?: Anthropic | null,
+): Promise<{ set: number; looked: number; missed: string[]; why?: string }> {
+  if (!(await imageIndex.libraryUsable())) return { set: 0, looked: 0, missed: [], why: "This server can't reach your picture library." };
+  const pics = await imageIndex.savedCaptions();
+  if (!pics.size) {
+    if (client) void imageIndex.indexLibrary(client).catch(() => {});
+    return { set: 0, looked: 0, missed: [], why: "Nothing in the library has been looked at yet. That's started; try again when it has got somewhere." };
+  }
+
+  const blank = Array.from(store.notes.values())
+    .filter((n) => !n.isTemplate && !n.portrait && WANTS_A_PICTURE.has(n.type))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const wants: Wanted[] = blank.map((n) => {
+    const summary = String(store.fieldsByNote.get(n.id)?.get("summary")?.value ?? "").trim();
+    return { sheet: n.id, looking_for: [n.name, summary].filter(Boolean).join(", ").slice(0, 200), note: "" };
+  });
+
+  const out = await setPictures(store, wants, pics);
+  const missed = blank.filter((n) => !store.notes.get(n.id)?.portrait).map((n) => n.name);
+  return { set: out.made.length, looked: blank.length, missed };
+}
+
+/**
  * Taking a button off a sheet that should not have it.
  *
  * The gap that made "understand what you are making" impossible to act

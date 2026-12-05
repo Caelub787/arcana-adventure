@@ -18235,6 +18235,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.json({ started: true });
   });
 
+  /**
+   * Put a picture on everything in this campaign that hasn't got one.
+   *
+   * For the sheets made while the smith could not reach the library. It
+   * only adds, so pressing it twice is harmless and pressing it on a
+   * campaign where everything has one does nothing.
+   */
+  app.post("/api/ca/item-smith/images/fill", requireAuth, async (req, res) => {
+    const smith = await smithOwner(req);
+    if (!smith) return res.status(404).json({ error: "Not found" });
+    const campaignId = String(req.body?.campaignId || "");
+    if (!campaignId) return res.status(400).json({ error: "Which campaign?" });
+    try {
+      const store = await getAgnosticStore({ kind: "campaign", id: campaignId });
+      res.json(await smithChat.fillMissingPictures(store, smith.api));
+    } catch (e: any) {
+      console.error("Item smith: couldn't fill in pictures:", e?.message || e);
+      res.status(500).json({ error: "Couldn't do that" });
+    }
+  });
+
   /** Which brain to use. The owner's own switch, so it is the same in every campaign. */
   app.put("/api/ca/item-smith/prefer", requireAuth, async (req, res) => {
     const smith = await smithOwner(req);

@@ -829,5 +829,42 @@ export default async function runApp(
     }
     // Agnostic campaigns set up for particular accounts (each runs once).
     void runAgnosticProvisioning();
+    // And carry on looking at the picture library, if there is any left.
+    void keepLookingAtPictures();
   });
+}
+
+/**
+ * Pick the picture library back up where the last run left it.
+ *
+ * This is the whole reason the item smith could not find a picture. The
+ * pass was only ever started by somebody opening a conversation, and it
+ * lives in this process, so every deploy killed it halfway. On a day with
+ * ten deploys it never got near the end of eight thousand pictures, so
+ * "has everything been looked at" was never true, so nothing it made ever
+ * got one. Each run did real work and threw none of it away, and each run
+ * also started from further along than the last; it simply never arrived.
+ *
+ * So the server starts it itself, and after a restart it carries on. A
+ * minute in, because a deploy is the busiest the box ever is and this is
+ * not urgent, and quietly: it costs nothing when there is nothing to do,
+ * since a caption already written is never written twice.
+ */
+async function keepLookingAtPictures(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 60_000));
+  try {
+    const { itemSmith } = await import("./itemSmith");
+    const smith = itemSmith();
+    if (!smith?.api) return;
+    const imageIndex = await import("./imageIndex");
+    if (!(await imageIndex.libraryUsable())) return;
+    const left = await imageIndex.notLookedAt();
+    if (left === null || left <= 0) return;
+    log(`[images] ${left} picture(s) still to look at; carrying on`);
+    await imageIndex.indexLibrary(smith.api);
+    const after = imageIndex.indexState();
+    log(`[images] looked at ${after.indexed} of ${after.total ?? "?"}${after.lastError ? `; stopped: ${after.lastError}` : ""}`);
+  } catch (e: any) {
+    console.error("[images] couldn't carry on looking at the library:", e?.message || e);
+  }
 }
