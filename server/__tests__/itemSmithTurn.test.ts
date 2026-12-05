@@ -1322,6 +1322,30 @@ describe("a picture for everything it makes", () => {
     await turn;
   }
 
+  it("asks for one for an item, an ability AND an ability aspect, in one turn", async () => {
+    // Spelled out as the three kinds rather than left to "every sheet",
+    // because "every sheet" is what the rules said while abilities and
+    // aspects were coming out blank. One turn, one list, three types.
+    const s = withTemplates();
+    s.notes.set("tp", { id: "tp", name: "CA Aspect", type: "ability_aspect", isTemplate: true, folder: "CA" });
+    s.fieldsByNote.set("tp", new Map([["summary", { key: "summary", type: "text", value: "" }]]));
+    s.notes.set("ti", { id: "ti", name: "CA Consumable", type: "item", isTemplate: true, folder: "CA" });
+    s.fieldsByNote.set("ti", new Map([["summary", { key: "summary", type: "text", value: "" }]]));
+    await wantsFrom({
+      reply: "made them", change: [], give: [], tune: [], picture: [], scrap: [],
+      make: [
+        { template: "CA Consumable", type: "item", name: "Health Potion", values: [], note: "" },
+        { template: "CA Ability", type: "ability", name: "Soulsteeped Alchemy", values: [], note: "" },
+        { template: "CA Aspect", type: "ability_aspect", name: "Spark Infusion", values: [], note: "" },
+      ],
+    }, s);
+    const all = looked.join(" | ");
+    expect(all, "the item").toMatch(/Health Potion/);
+    expect(all, "the ability").toMatch(/Soulsteeped Alchemy/);
+    expect(all, "the ability aspect").toMatch(/Spark Infusion/);
+    expect(looked).toHaveLength(3);
+  });
+
   it("asks for one for an ability the smith didn't mention", async () => {
     const s = withTemplates();
     await wantsFrom({
