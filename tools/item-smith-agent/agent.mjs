@@ -474,9 +474,35 @@ function runningPid() {
   } catch { return 0; }
 }
 
+/**
+ * If the copy being double-clicked is newer than the installed one, it
+ * becomes the installed one.
+ *
+ * Reads the version out of the file rather than importing it, because
+ * importing it would run it.
+ */
+function freshenInstalled() {
+  try {
+    if (isInstalled()) return;
+    const to = installedScript();
+    if (!existsSync(to)) { copyFileSync(SELF, to); return; }
+    const theirs = /^const VERSION = "([^"]+)"/m.exec(readFileSync(to, "utf8"))?.[1] ?? "0";
+    if (!newerThan(VERSION, theirs)) return;
+    copyFileSync(SELF, to);
+    say(`Updated the installed copy to ${VERSION} (it was ${theirs}).`);
+  } catch (e) {
+    say(`Couldn't update the installed copy: ${e.message}`);
+  }
+}
+
 /** Start the loop in the background, with no window, writing to the log. */
 function startNow() {
   mkdirSync(HOME, { recursive: true });
+  // Start runs the INSTALLED copy, so a newer one sitting in Downloads
+  // that somebody has just double-clicked has to go in first. Without
+  // this, "download the new one and press Start" starts the old one, and
+  // nothing anywhere says so.
+  freshenInstalled();
   trimLog();
   const fd = openSync(logPath(), "a");
   const child = spawn(process.execPath, [installedScript(), "--service"], {
@@ -541,6 +567,7 @@ async function firstRun() {
   say();
   mkdirSync(HOME, { recursive: true });
   if (!isInstalled()) copyFileSync(SELF, installedScript());
+  say(`Program version: ${VERSION}`);
   writeFileSync(configPath(HOME), JSON.stringify(
     cfg.claudeBin === "claude" ? { url, secret } : { url, secret, claudeBin: cfg.claudeBin },
     null, 2), "utf8");
@@ -728,13 +755,70 @@ async function handle(cfg, job) {
   await post(cfg, "/api/ca/item-smith/agent/answer", { id: job.id, error: why, version: VERSION }, 30_000);
 }
 
+/**
+ * "1.10" is after "1.2", so versions are compared as numbers.
+ */
+export function newerThan(have, want) {
+  const parts = (v) => String(v || "0").split(".").map((n) => Number(String(n).replace(/[^0-9]/g, "")) || 0);
+  const a = parts(have), b = parts(want);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] ?? 0, y = b[i] ?? 0;
+    if (x !== y) return x > y;
+  }
+  return false;
+}
+
+/**
+ * Keep itself up to date, so nobody has to do it by hand.
+ *
+ * Downloading a new copy and pressing Start did not work, and could not
+ * be seen to not work from either end: Start runs the copy that is
+ * installed, and a freshly downloaded file is only copied over that one
+ * during setup. So somebody updates, starts it, and is still running the
+ * old one while the app insists it is out of date.
+ *
+ * The server says which version it is handing out every time work is
+ * asked for. An older copy fetches the new one, writes it over the
+ * installed one and stops; the keep-alive that starts it at log in puts
+ * it straight back, now new.
+ */
+async function updateSelf(cfg, theirs) {
+  log(`A newer version is out (${theirs}, this is ${VERSION}). Updating.`);
+  const res = await fetch(`${cfg.url}/api/ca/item-smith/agent/script`, {
+    headers: { "x-arcana-agent": cfg.secret },
+  });
+  if (!res.ok) { log(`Couldn't fetch it (${res.status}). Carrying on with this one.`); return false; }
+  const src = await res.text();
+  // A sanity check before overwriting the thing that is running: it must
+  // look like the program, or a login page would replace it.
+  if (!/const VERSION = "/.test(src) || src.length < 10_000) {
+    log("What came back doesn't look like the program. Carrying on with this one.");
+    return false;
+  }
+  const to = installedScript();
+  writeFileSync(`${to}.new`, src, "utf8");
+  copyFileSync(`${to}.new`, to);
+  unlinkSync(`${to}.new`);
+  log("Updated. Restarting.");
+  return true;
+}
+
 async function loop(cfg, { once = false } = {}) {
   log(`Connected to ${cfg.url}. Waiting for work.`);
   let quietFor = 0;
   for (;;) {
     try {
-      const { job } = await post(cfg, "/api/ca/item-smith/agent/claim", { waitMs: 25_000, version: VERSION }, 40_000);
+      const { job, agentVersion } = await post(cfg, "/api/ca/item-smith/agent/claim", { waitMs: 25_000, version: VERSION }, 40_000);
       quietFor = 0;
+      // Before taking the job, not after: an old copy taking picture work
+      // it has never heard of fails it and looks like a broken computer.
+      if (agentVersion && newerThan(agentVersion, VERSION)) {
+        try {
+          if (await updateSelf(cfg, agentVersion)) return hold(0);
+        } catch (e) {
+          log(`Couldn't update (${e.message}). Carrying on with this one.`);
+        }
+      }
       if (job) await handle(cfg, job);
       if (once && job) return log("Done (--once).");
     } catch (e) {

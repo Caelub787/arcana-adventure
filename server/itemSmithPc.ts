@@ -112,6 +112,23 @@ export function pcState(now = Date.now()): {
  */
 export const LOOKS_FROM = "1.2";
 
+/**
+ * The version of the program this server is handing out.
+ *
+ * Read from the file itself, so there is one place it is written down and
+ * no chance of the server believing in a version it does not have.
+ */
+export const AGENT_VERSION = (() => {
+  try {
+    const { readFileSync } = require("node:fs") as typeof import("node:fs");
+    const path = require("node:path") as typeof import("node:path");
+    const file = path.resolve(__dirname, "..", "tools", "item-smith-agent", "agent.mjs");
+    return /^const VERSION = "([^"]+)"/m.exec(readFileSync(file, "utf8"))?.[1] ?? LOOKS_FROM;
+  } catch {
+    return LOOKS_FROM;
+  }
+})();
+
 /** Does the computer that is connected know how to look at pictures? */
 export function canLook(): boolean {
   if (!pcAwake()) return false;

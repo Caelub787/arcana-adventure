@@ -347,7 +347,14 @@ describe("how the routes are wired", () => {
     // an unauthenticated write, and the way that happens is somebody adding
     // one and nobody noticing — so adding one fails this test until it is
     // listed and its gate is stated.
-    const bySecret = ["/api/ca/item-smith/agent/claim", "/api/ca/item-smith/agent/answer"];
+    const bySecret = [
+      "/api/ca/item-smith/agent/claim",
+      "/api/ca/item-smith/agent/answer",
+      // The program fetching its own next version. Behind the secret and
+      // not a session, because the program has the secret and has never
+      // been signed in to anything.
+      "/api/ca/item-smith/agent/script",
+    ];
     const bySession = ["/api/ca/item-smith/agent/download"];
     const found = Array.from(source.matchAll(/app\.(get|post|put|delete)\("(\/api\/ca\/item-smith\/agent\/[^"]+)"/g));
     expect(found.map((m) => m[2]).sort()).toEqual([...bySecret, ...bySession].sort());

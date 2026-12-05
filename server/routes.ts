@@ -18308,6 +18308,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return true;
   };
 
+  /**
+   * The program on the computer, for the program on the computer.
+   *
+   * Behind the shared secret rather than a sign-in, because the thing
+   * fetching it is a background process with no session. It is the same
+   * bytes the download button hands out, with this server's address
+   * already in it, and it is how the computer keeps itself up to date
+   * without anybody downloading anything again.
+   */
+  app.get("/api/ca/item-smith/agent/script", async (req, res) => {
+    if (!agentOnly(req, res)) return;
+    try {
+      const origin = `${req.protocol}://${req.get("host")}`;
+      res.type("text/javascript; charset=utf-8").send(agentFiles.agentSource(origin));
+    } catch (e: any) {
+      console.error("Item smith: couldn't hand out the agent:", e?.message || e);
+      res.status(500).json({ error: "Couldn't read the program" });
+    }
+  });
+
   app.post("/api/ca/item-smith/agent/claim", async (req, res) => {
     if (!agentOnly(req, res)) return;
     smithPc.seen(String(req.body?.version || ""));
@@ -18316,7 +18336,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const wait = smithPc.waitMsFrom(req.body?.waitMs);
     try {
       const job = await smithPc.claimWaiting(wait);
-      res.json({ job });
+      // What it ought to be running. An older copy updates itself rather
+      // than taking work it cannot do: downloading a new one by hand and
+      // pressing Start used to carry on running the old installed copy,
+      // which is a trap nobody could see from either end.
+      res.json({ job, agentVersion: smithPc.AGENT_VERSION });
     } catch (e: any) {
       console.error("Item smith agent claim failed:", e?.message || e);
       res.status(500).json({ error: "Couldn't hand out work" });

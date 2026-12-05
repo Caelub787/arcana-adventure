@@ -388,10 +388,12 @@ interface Pictures {
  * out of the way. The only thing left to press is a retry, and that only
  * appears when a pass actually failed.
  */
-function PictureLine({ pics, onIndex, onFill, filling, stale }: {
+function PictureLine({ pics, onIndex, onFill, filling, stale, running }: {
   pics: Pictures; onIndex: () => void; onFill: () => void; filling: boolean;
   /** The computer is there but is running a copy too old to look at pictures. */
   stale?: boolean;
+  /** Which version it is running, so "I just updated it" can be checked. */
+  running?: string | null;
 }) {
   const broke = !!pics.lastError && !pics.working;
   const left = pics.total === null ? null : Math.max(0, pics.total - pics.indexed);
@@ -402,7 +404,7 @@ function PictureLine({ pics, onIndex, onFill, filling, stale }: {
       <Images className="h-3 w-3 shrink-0 opacity-70" />
       <span className="flex-1 min-w-0 truncate">
         {stale
-          ? "The program on your computer is an older one that can't look at pictures. Press \"set up this computer\" below and run the launcher again."
+          ? `Your computer is running version ${running || "an older one"} of the Arcana AI program, which can't look at pictures. It updates itself within a minute of asking for work; if it doesn't, run the launcher again.`
           : !pics.ready
           ? "This server can't reach your picture library, so nothing it makes can have a picture."
           : pics.working
@@ -644,7 +646,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
       {setUp ? <SetUpThisPc onClose={() => setSetUp(false)} /> : (
       <div className="flex h-full flex-col">
         <ChatStrip key_={key} now={now} />
-        {pics && <PictureLine pics={pics} onIndex={lookAtPictures} onFill={fillPictures} filling={filling} stale={!!brain?.pc.awake && brain?.pc.canLook === false} />}
+        {pics && <PictureLine pics={pics} onIndex={lookAtPictures} onFill={fillPictures} filling={filling} stale={!!brain?.pc.awake && brain?.pc.canLook === false} running={brain?.pc.version} />}
         {/* The conversation */}
         <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5">
           {!turns.length && (
@@ -911,7 +913,7 @@ export function WaitingList({ pending, finishing = 0, onOpen, onApprove, onDisca
     <div className="border-t border-stone-800 shrink-0" data-testid="ag-smith-pending">
       {/* The drag handle doubles as the top border. Only when it is open:
           there is nothing to make taller when it is folded away. */}
-      {!shut && (
+      {!shut && pending.length > 0 && (
         <div
           className="h-2 -mt-1 cursor-ns-resize flex items-center justify-center group touch-none"
           onPointerDown={startDrag}
