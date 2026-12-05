@@ -19,7 +19,7 @@
  * the owner's own computer as on the API.
  */
 import type Anthropic from "@anthropic-ai/sdk";
-import { IMAGE_LIBRARY_ROOT_FOLDER_ID, listFolders, listImages, getImageBase64, thumbnailBase64 } from "./googleDrive";
+import { IMAGE_LIBRARY_ROOT_FOLDER_ID, listFolders, listImages, getImageBase64, thumbnailBase64, libraryReachable } from "./googleDrive";
 import * as ledger from "./itemSmithBudget";
 
 const poolOf = async () => (await import("./db")).pool;
@@ -66,8 +66,27 @@ export interface Pic {
 
 // --- walking the library ---------------------------------------------------------
 
-/** Is the library set up at all? */
-export const libraryReady = () => !!process.env.GOOGLE_API_KEY;
+/**
+ * Is the library set up at all?
+ *
+ * The API key is one of the two ways in and not the one that has to be
+ * there: everything in ./googleDrive falls back to the connected account,
+ * which is why the image browser works on a deployment with no key. Asking
+ * the key alone meant the smith decided there was no library, looked at
+ * nothing, and made every sheet blank while the browser listed thousands.
+ *
+ * Kept as a plain flag for the places that cannot wait (the state the panel
+ * polls), set by the asking version below.
+ */
+let reachedLibrary = !!process.env.GOOGLE_API_KEY;
+export const libraryReady = () => reachedLibrary;
+
+/** The real question, asked of the library itself and remembered. */
+export async function libraryUsable(): Promise<boolean> {
+  if (reachedLibrary) return true;
+  reachedLibrary = await libraryReachable();
+  return reachedLibrary;
+}
 
 /**
  * Every picture in the library, with the folder it sits in.
@@ -335,7 +354,7 @@ let counted: { at: number; total: number } | null = null;
 const COUNT_GOOD_FOR = 10 * 60_000;
 
 export async function notLookedAt(): Promise<number | null> {
-  if (!libraryReady()) return null;
+  if (!(await libraryUsable())) return null;
   try {
     const now = Date.now();
     if (!counted || now - counted.at > COUNT_GOOD_FOR) {

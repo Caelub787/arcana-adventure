@@ -18195,13 +18195,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
    */
   app.get("/api/ca/item-smith/images", requireAuth, async (req, res) => {
     if (!(await smithOwner(req))) return res.status(404).json({ error: "Not found" });
+    // Asked rather than assumed, so "ready" means the library answered.
+    await imageIndex.libraryUsable().catch(() => false);
     res.json(imageIndex.indexState());
   });
 
   app.post("/api/ca/item-smith/images/index", requireAuth, async (req, res) => {
     const smith = await smithOwner(req);
     if (!smith) return res.status(404).json({ error: "Not found" });
-    if (!imageIndex.libraryReady()) return res.status(400).json({ error: "The image library isn't set up on this server." });
+    if (!(await imageIndex.libraryUsable())) return res.status(400).json({ error: "The image library can't be reached from this server." });
     // Looking at a picture needs a model that can see one, and that is the
     // API. The owner's own computer answers in text.
     if (!smith.api) return res.status(400).json({ error: "Looking at pictures needs an API key set up on the server." });
@@ -18226,7 +18228,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
    */
   app.post("/api/ca/item-smith/images/catch-up", requireAuth, async (req, res) => {
     const smith = await smithOwner(req).catch(() => null);
-    if (!smith?.api || !imageIndex.libraryReady()) return res.json({ started: false });
+    if (!smith?.api || !(await imageIndex.libraryUsable())) return res.json({ started: false });
     const state = imageIndex.indexState();
     if (state.working) return res.json({ started: false, working: true });
     void imageIndex.indexLibrary(smith.api);

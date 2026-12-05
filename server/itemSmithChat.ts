@@ -430,8 +430,10 @@ async function runPictures(
   const failed: string[] = [];
   if (!wants.length) return { made, failed };
 
-  if (!imageIndex.indexState().ready) {
-    failed.push("The image library isn't set up on this server, so there are no pictures to search.");
+  // Asked of the library rather than of an environment variable: there are
+  // two ways in and the key is only the first.
+  if (!(await imageIndex.libraryUsable())) {
+    failed.push("The image library can't be reached from this server, so there are no pictures to search.");
     return { made, failed };
   }
 

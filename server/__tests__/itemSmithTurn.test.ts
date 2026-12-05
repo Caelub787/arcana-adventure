@@ -1311,6 +1311,7 @@ describe("a picture for everything it makes", () => {
   async function wantsFrom(answer: any, s: any) {
     const index = await import("../imageIndex");
     vi.spyOn(index, "indexState").mockReturnValue({ ready: true, complete: true, total: 2, indexed: 2, working: false, lastError: null });
+    vi.spyOn(index, "libraryUsable").mockResolvedValue(true);
     vi.spyOn(index, "notLookedAt").mockResolvedValue(0);
     vi.spyOn(index, "savedCaptions").mockResolvedValue(new Map([
       ["f1", { fileId: "f1", name: "a.png", folder: "", caption: "a hand wreathed in green light" }],

@@ -368,18 +368,21 @@ interface Pictures { ready: boolean; total: number | null; indexed: number; work
  * appears when a pass actually failed.
  */
 function PictureLine({ pics, onIndex }: { pics: Pictures; onIndex: () => void }) {
-  if (!pics.ready) return null;
   const broke = !!pics.lastError && !pics.working;
   const left = pics.total === null ? null : pics.total - pics.indexed;
-  if (!pics.working && !broke) return null;
+  // Out of reach is the one state that used to be silent, and it is the
+  // one that makes every sheet come out blank. It is said out loud now.
+  if (pics.ready && !pics.working && !broke) return null;
 
   return (
     <div className="flex items-center gap-2 border-b border-stone-800 bg-stone-900/50 px-2.5 py-1 text-[10px] text-stone-400" data-testid="ag-smith-pictures">
       <Images className="h-3 w-3 shrink-0 opacity-70" />
       <span className="flex-1 min-w-0 truncate">
-        {pics.working
-          ? `Looking at your pictures, so it can find them by what they show: ${pics.indexed}${pics.total !== null ? ` of ${pics.total}` : ""}`
-          : `Couldn't finish looking at your pictures: ${pics.lastError}${left ? ` (${left} to go)` : ""}`}
+        {!pics.ready
+          ? "This server can't reach your picture library, so nothing it makes can have a picture."
+          : pics.working
+            ? `Looking at your pictures, so it can find them by what they show: ${pics.indexed}${pics.total !== null ? ` of ${pics.total}` : ""}`
+            : `Couldn't finish looking at your pictures: ${pics.lastError}${left ? ` (${left} to go)` : ""}`}
       </span>
       {pics.working
         ? <Loader2 className="h-3 w-3 shrink-0 animate-spin" style={{ color: GILT }} />
@@ -757,19 +760,42 @@ export function WaitingList({ pending, finishing = 0, onOpen, onApprove, onDisca
    */
   const startDrag = (e: React.PointerEvent) => {
     e.preventDefault();
+    const grip = e.currentTarget as HTMLElement;
     const from = height, at = e.clientY;
     let last = from;
-    const move = (ev: PointerEvent) => {
-      last = Math.min(WAITING_MAX, Math.max(WAITING_MIN, from + (at - ev.clientY)));
-      setHeight(last);
-    };
-    const up = () => {
-      document.removeEventListener("pointermove", move);
-      document.removeEventListener("pointerup", up);
+    let live = true;
+
+    const stop = () => {
+      if (!live) return;
+      live = false;
+      grip.removeEventListener("pointermove", move);
+      grip.removeEventListener("pointerup", stop);
+      grip.removeEventListener("pointercancel", stop);
+      grip.removeEventListener("lostpointercapture", stop);
+      window.removeEventListener("blur", stop);
+      try { grip.releasePointerCapture(e.pointerId); } catch { /* already gone */ }
       try { localStorage.setItem(`${WAITING_KEY}.h`, String(last)); } catch { /* private window */ }
     };
-    document.addEventListener("pointermove", move);
-    document.addEventListener("pointerup", up);
+
+    function move(ev: PointerEvent) {
+      // The catch-all. Whatever swallowed the pointerup (a capture
+      // somewhere else, a release over another window, a menu opening),
+      // the button is not held any more, so the drag is over. Without
+      // this the bar followed the mouse forever and the only way out was
+      // to reload, which made resizing worse than not resizing.
+      if (ev.buttons === 0) { stop(); return; }
+      last = Math.min(WAITING_MAX, Math.max(WAITING_MIN, from + (at - ev.clientY)));
+      setHeight(last);
+    }
+
+    // Captured on the grip itself, so every move and the release are
+    // delivered here even when the pointer has long since left it.
+    try { grip.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+    grip.addEventListener("pointermove", move);
+    grip.addEventListener("pointerup", stop);
+    grip.addEventListener("pointercancel", stop);
+    grip.addEventListener("lostpointercapture", stop);
+    window.addEventListener("blur", stop);
   };
 
   if (!pending.length && !finishing) return null;

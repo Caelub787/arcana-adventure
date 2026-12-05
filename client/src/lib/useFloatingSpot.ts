@@ -108,6 +108,10 @@ export function useFloatingSpot(
 
   const onPointerMove = useCallback((e: React.PointerEvent) => {
     if (!drag.current.on) return;
+    // The button is not held any more, so the drag is over, whatever
+    // swallowed the release. Without this the thing follows the pointer
+    // for ever and the only way out is to reload.
+    if (e.buttons === 0) { drag.current.on = false; return; }
     const el = ref.current;
     if (!el) return;
     const pos = onScreen(

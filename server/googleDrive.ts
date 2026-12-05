@@ -69,6 +69,42 @@ export async function getGoogleDriveStatus(): Promise<{ connected: boolean; emai
   return { connected: !!process.env.GOOGLE_API_KEY };
 }
 
+/**
+ * Can this server reach the image library at all?
+ *
+ * Not "is there an API key". There are two ways in and the API key is only
+ * the first: everything here falls back to the connected account when the
+ * key is missing or cannot see a folder, which is why the image browser
+ * works on a deployment with no key at all.
+ *
+ * Anything that asked the key alone was therefore wrong on exactly those
+ * deployments, and wrong in the quietest possible way: the item smith
+ * decided there was no library, never looked at a picture, and every sheet
+ * it made came out blank while the browser beside it listed eight thousand
+ * of them.
+ *
+ * So it asks the library, once, and remembers. A real answer either way.
+ */
+let reachable: { at: number; yes: boolean } | null = null;
+const REACH_GOOD_FOR = 5 * 60_000;
+
+export async function libraryReachable(): Promise<boolean> {
+  const now = Date.now();
+  if (reachable && now - reachable.at < REACH_GOOD_FOR) return reachable.yes;
+  let yes = false;
+  try {
+    const [folders, images] = await Promise.all([
+      listFolders(IMAGE_LIBRARY_ROOT_FOLDER_ID).catch(() => []),
+      listImages(IMAGE_LIBRARY_ROOT_FOLDER_ID).catch(() => []),
+    ]);
+    yes = folders.length > 0 || images.length > 0;
+  } catch (err) {
+    console.warn('[GoogleDrive] the image library could not be reached:', (err as Error).message);
+  }
+  reachable = { at: now, yes };
+  return yes;
+}
+
 // Root folder ID for the image library - restricts browsing to this folder only
 export const IMAGE_LIBRARY_ROOT_FOLDER_ID = '1MAdVTaRIO4r2ZsQU5AxEyQgb9iH_na6D';
 
