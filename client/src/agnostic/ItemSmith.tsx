@@ -388,7 +388,7 @@ interface Pictures {
  * out of the way. The only thing left to press is a retry, and that only
  * appears when a pass actually failed.
  */
-function PictureLine({ pics, onIndex, onFill, filling, stale, running }: {
+export function PictureLine({ pics, onIndex, onFill, filling, stale, running }: {
   pics: Pictures; onIndex: () => void; onFill: () => void; filling: boolean;
   /** The computer is there but is running a copy too old to look at pictures. */
   stale?: boolean;
@@ -400,11 +400,11 @@ function PictureLine({ pics, onIndex, onFill, filling, stale, running }: {
   const done = pics.ready && !pics.working && !broke && left === 0 && !stale;
 
   return (
-    <div className="flex items-center gap-2 border-b border-stone-800 bg-stone-900/50 px-2.5 py-1 text-[10px] text-stone-400" data-testid="ag-smith-pictures">
-      <Images className="h-3 w-3 shrink-0 opacity-70" />
-      <span className="flex-1 min-w-0 truncate">
+    <div className={`flex gap-2 border-b border-stone-800 bg-stone-900/50 px-2.5 py-1 text-[10px] text-stone-400 ${stale ? "items-start" : "items-center"}`} data-testid="ag-smith-pictures">
+      <Images className={`h-3 w-3 shrink-0 opacity-70 ${stale ? "mt-0.5" : ""}`} />
+      <span className={`flex-1 min-w-0 ${stale ? "" : "truncate"}`} data-testid="ag-smith-picture-says">
         {stale
-          ? `Your computer is running version ${running || "an older one"} of the Arcana AI program, which can't look at pictures. It updates itself within a minute of asking for work; if it doesn't, run the launcher again.`
+          ? `Your computer is running version ${running || "an older one"} of the Arcana AI program, which can't look at pictures. Newer copies update themselves, but this one is from before that existed, so get it below and double-click it. Nothing else to do; it replaces what is installed and carries on.`
           : !pics.ready
           ? "This server can't reach your picture library, so nothing it makes can have a picture."
           : pics.working
@@ -417,6 +417,21 @@ function PictureLine({ pics, onIndex, onFill, filling, stale, running }: {
                 ? `${left.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()} pictures still to look at. It carries on by itself.`
                 : `${(pics.total ?? 0).toLocaleString()} pictures, all looked at.`}
       </span>
+
+      {/* The one thing that gets you out of this, next to the sentence that
+          says you are stuck. The setup page has it too, but that page is
+          only offered when the computer has not answered, and a computer
+          running an old copy has answered. */}
+      {stale && (
+        <a
+          href={`/api/ca/item-smith/agent/download?what=agent&os=${thisOs()}`} download
+          className="shrink-0 rounded border border-amber-700/60 bg-stone-800 px-1.5 py-0.5 text-stone-200 hover:border-amber-600"
+          title="The current version of the program. Double-click it when it lands."
+          data-testid="ag-smith-get-agent"
+        >
+          Get the new one
+        </a>
+      )}
 
       {/* For the sheets made while this was broken. Only ever adds, so it
           is safe to press twice and does nothing on a campaign where
@@ -629,7 +644,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
         <div className="flex w-full items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             {brain ? <BrainPill brain={brain} onSwitch={switchBrain} /> : <span />}
-            {brain?.pcSetUp && !brain.pc.awake && !setUp && (
+            {brain?.pcSetUp && !setUp && (
               <button
                 onClick={() => setSetUp(true)}
                 className="text-[10px] text-stone-500 underline decoration-dotted hover:text-stone-300"
