@@ -158,12 +158,19 @@ function SpendBar({ spend }: { spend: Spend }) {
 function BrainPill({ brain, onSwitch }: { brain: Brain; onSwitch: (to: "pc" | "api") => void }) {
   const onPc = brain.using === "pc";
   const canSwitch = brain.pcSetUp && brain.hasApi;
-  const label = brain.using === null ? "Nothing connected" : onPc ? "On your PC" : "On the API";
+  const pcOnly = brain.prefer === "pc";
+  const label = brain.using === null
+    ? (pcOnly ? "Your PC, not connected" : "Nothing connected")
+    : onPc ? "On your PC" : "On the API";
+  // "Your PC" means your PC and nothing else: not a turn, not a caption,
+  // not a retry after something went wrong. Said here because a switch
+  // that quietly gives way under pressure is worse than no switch.
   const why =
-    brain.using === null ? "Your computer isn't connected and there's no API key set up."
-    : onPc ? `Your computer is answering, so this costs nothing.${brain.pc.version ? ` (agent ${brain.pc.version})` : ""}`
-    : brain.pcSetUp && !brain.pc.awake ? "Your computer isn't connected, so the API is answering and this is billed."
-    : brain.prefer === "api" ? "Set to use the API. Click to go back to your computer."
+    brain.using === null && pcOnly
+      ? "Set to your computer only, and it isn't connected. Nothing will be sent to the API: start the Arcana AI program on it."
+    : brain.using === null ? "Your computer isn't connected and there's no API key set up."
+    : onPc ? `Your computer is answering, so this costs nothing${pcOnly ? ", and nothing here ever reaches the API" : ""}.${brain.pc.version ? ` (agent ${brain.pc.version})` : ""}`
+    : brain.prefer === "api" ? "Set to allow the API. Your computer is still used first whenever it's on. Click for your computer only."
     : "The API is answering and this is billed.";
 
   return (
@@ -171,7 +178,11 @@ function BrainPill({ brain, onSwitch }: { brain: Brain; onSwitch: (to: "pc" | "a
       type="button"
       onClick={canSwitch ? () => onSwitch(brain.prefer === "pc" ? "api" : "pc") : undefined}
       disabled={!canSwitch}
-      title={canSwitch ? `${why}\n\nClick to prefer the ${brain.prefer === "pc" ? "API" : "computer"} instead.` : why}
+      title={canSwitch
+        ? `${why}\n\n${pcOnly
+            ? "Click to allow the API when your computer is off. That costs money."
+            : "Click for your computer only: nothing will ever be sent to the API."}`
+        : why}
       className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] transition-colors ${
         canSwitch ? "hover:border-stone-600" : "cursor-default"} ${
         onPc ? "border-emerald-800/60 bg-emerald-950/30 text-emerald-300" : "border-stone-800 bg-stone-900 text-stone-400"}`}
@@ -179,7 +190,7 @@ function BrainPill({ brain, onSwitch }: { brain: Brain; onSwitch: (to: "pc" | "a
     >
       {onPc ? <Laptop className="h-3 w-3" /> : <Cloud className="h-3 w-3" />}
       <span>{label}</span>
-      {onPc && <span className="text-emerald-500/70">free</span>}
+      {onPc && <span className="text-emerald-500/70">{pcOnly ? "free, PC only" : "free"}</span>}
     </button>
   );
 }

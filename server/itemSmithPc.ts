@@ -109,18 +109,25 @@ export type Brain = "pc" | "api";
 /**
  * Where a question should go.
  *
- * The rule the owner asked for: the computer whenever the computer is on,
- * from any device, and the API only as the stand-in. The preference exists to
- * turn that round deliberately, not to be remembered — so "pc" with the
- * computer asleep still falls through to the API rather than failing.
+ * The switch means what it says, both ways round, and that is the point
+ * of it. On "pc" nothing ever reaches the API: not a turn, not a
+ * caption, not a retry after the computer failed halfway. With the
+ * computer asleep the answer is nobody, and the person is told their
+ * computer is asleep.
+ *
+ * It used to fall through to the API, on the reasoning that an answer
+ * from somewhere beats no answer. That reasoning is wrong when the
+ * somewhere costs money: a bill nobody agreed to is worse than a turn
+ * that waits, and the person who chose "my own computer" chose it for a
+ * reason. Spending their money is theirs to ask for, and the switch is
+ * how they ask.
  */
 export function chooseBrain(prefer: Brain, pcOn: boolean, hasApi: boolean): Brain | null {
-  const order: Brain[] = prefer === "api" ? ["api", "pc"] : ["pc", "api"];
-  for (const brain of order) {
-    if (brain === "pc" && pcOn) return "pc";
-    if (brain === "api" && hasApi) return "api";
-  }
-  return null;
+  if (prefer === "pc") return pcOn ? "pc" : null;
+  // "api" still prefers the computer when it is there, because free beats
+  // billed even when somebody has said they do not mind paying.
+  if (pcOn) return "pc";
+  return hasApi ? "api" : null;
 }
 
 // --- the queue -------------------------------------------------------------------

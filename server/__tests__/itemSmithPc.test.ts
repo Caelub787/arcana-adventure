@@ -94,8 +94,12 @@ describe("choosing which brain answers", () => {
     expect(pc.chooseBrain("pc", true, false)).toBe("pc");
   });
 
-  it("falls through to the API when the computer is off", () => {
-    expect(pc.chooseBrain("pc", false, true)).toBe("api");
+  it("does NOT fall through to the API when the computer is off", () => {
+    // It used to, on the reasoning that an answer from somewhere beats no
+    // answer. That reasoning is wrong when the somewhere costs money: a
+    // bill nobody agreed to is worse than a turn that waits, and somebody
+    // who chose their own computer chose it for a reason.
+    expect(pc.chooseBrain("pc", false, true)).toBe(null);
   });
 
   it("uses the computer even when the API is preferred, if there is no key", () => {
@@ -103,8 +107,23 @@ describe("choosing which brain answers", () => {
     expect(pc.chooseBrain("api", true, false)).toBe("pc");
   });
 
-  it("honours a deliberate switch to the API", () => {
-    expect(pc.chooseBrain("api", true, true)).toBe("api");
+  it("uses the computer even when the API is preferred and there IS a key", () => {
+    // Free and already paid for beats billed, every time.
+    expect(pc.chooseBrain("api", true, true)).toBe("pc");
+  });
+
+  it("honours a deliberate switch to the API when the computer is off", () => {
+    expect(pc.chooseBrain("api", false, true)).toBe("api");
+  });
+
+  it("is the only thing that can ever reach the API", () => {
+    // The whole promise in one line: on "my own computer", there is no
+    // combination of circumstances that answers "api".
+    for (const pcOn of [true, false]) {
+      for (const hasApi of [true, false]) {
+        expect(pc.chooseBrain("pc", pcOn, hasApi), `pcOn=${pcOn} hasApi=${hasApi}`).not.toBe("api");
+      }
+    }
   });
 
   it("says there is nowhere to think when there is nowhere to think", () => {

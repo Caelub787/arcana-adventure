@@ -347,7 +347,9 @@ const WANTS_A_PICTURE = new Set(["item", "ability", "ability_aspect", "weapon_ty
 async function whoLooks(client?: Anthropic | null): Promise<{ looker: imageIndex.Looker } | { why: string }> {
   const owner = (await import("./itemSmith")).itemSmith()?.ownerEmail ?? "";
   const prefer = owner ? await pc.preferred(owner).catch(() => "pc" as const) : ("pc" as const);
-  return imageIndex.lookerNow(pc, client ?? null, prefer);
+  // The API client is only passed on when the owner has asked for the
+  // API. On "my own computer" it never leaves this function.
+  return imageIndex.lookerNow(pc, prefer === "api" ? (client ?? null) : null, prefer);
 }
 
 export async function fillMissingPictures(
@@ -1227,7 +1229,9 @@ export async function runTurn(input: TurnInput): Promise<TurnOutput> {
   const brain = pc.chooseBrain(prefer, pcOn, hasApi);
   if (!brain) {
     return {
-      reply: "The item smith has nowhere to think right now: your computer isn't connected and there's no API key set up as a backup.",
+      reply: prefer === "pc"
+        ? "Your computer isn't connected, so there's nothing to answer with. It's set to your computer only, so nothing is going to the API: start the Arcana AI program on it and ask again."
+        : "The item smith has nowhere to think right now: your computer isn't connected and there's no API key set up.",
       drafted: [], costMicro: 0, budget: await ledger.budget(), cutShort: false, source: "pc",
     };
   }
@@ -1238,6 +1242,15 @@ export async function runTurn(input: TurnInput): Promise<TurnOutput> {
     } catch (e: any) {
       const why = String(e?.message || e || "your computer didn't answer");
       console.error("Item smith: the owner's computer couldn't answer:", why);
+      // Not even after a failure. "Your own computer" is a promise about
+      // where the money goes, and a promise that quietly stops holding
+      // the moment something goes wrong is not one.
+      if (prefer === "pc") {
+        return {
+          reply: `That didn't work on your computer: ${why}. It's set to your computer only, so nothing was sent to the API and nothing was made.`,
+          drafted: [], costMicro: 0, budget: await ledger.budget(), cutShort: false, source: "pc",
+        };
+      }
       if (!hasApi) {
         return {
           reply: `That didn't work on your computer: ${why}. There's no API key set up as a backup, so nothing was made.`,

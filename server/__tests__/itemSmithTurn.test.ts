@@ -132,7 +132,7 @@ beforeEach(() => vi.clearAllMocks());
 describe("the request that goes up", () => {
   it("sends the knowledge as cached blocks, which is the whole cost story", async () => {
     const { smith, sent } = smithThatSays(text("Right you are."));
-    await runTurn({ smith, store: store(), history: [], message: "hello" });
+    await runTurn({ smith, prefer: "api", pcOn: false, store: store(), history: [], message: "hello" });
 
     const req = sent[0];
     expect(Array.isArray(req.system)).toBe(true);
@@ -147,7 +147,7 @@ describe("the request that goes up", () => {
     // Order is the cache: the half that never changes has to come first, or
     // a campaign edit throws away the rules as well.
     const { smith, sent } = smithThatSays(text("ok"));
-    await runTurn({ smith, store: store(), history: [], message: "hello" });
+    await runTurn({ smith, prefer: "api", pcOn: false, store: store(), history: [], message: "hello" });
     expect(sent[0].system[0].text).toMatch(/The app you are working in/);
     expect(sent[0].system[1].text).toMatch(/This campaign's templates/);
   });
@@ -159,7 +159,7 @@ describe("the request that goes up", () => {
     s.notes.set("p1", { id: "p1", name: "Waiting Sword", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items" });
     s.fieldsByNote.set("p1", new Map());
     const { smith, sent } = smithThatSays(text("ok"));
-    await runTurn({ smith, store: s, history: [], message: "hello" });
+    await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "hello" });
 
     expect(sent[0].system.map((b: any) => b.text).join("")).not.toContain("Waiting Sword");
     expect(JSON.stringify(sent[0].messages)).toContain("Waiting Sword");
@@ -168,8 +168,8 @@ describe("the request that goes up", () => {
   it("sends the same cached bytes on the next turn", async () => {
     const s = store();
     const { smith, sent } = smithThatSays(text("one"), text("two"));
-    await runTurn({ smith, store: s, history: [], message: "first" });
-    await runTurn({ smith, store: s, history: [{ role: "user", text: "first" }, { role: "assistant", text: "one" }], message: "second" });
+    await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "first" });
+    await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [{ role: "user", text: "first" }, { role: "assistant", text: "one" }], message: "second" });
     expect(sent[1].system[0].text).toBe(sent[0].system[0].text);
     expect(sent[1].system[1].text).toBe(sent[0].system[1].text);
   });
@@ -178,7 +178,7 @@ describe("the request that goes up", () => {
     // Nothing may force a tool call: the smith has to be free to answer with
     // a question instead, which is what makes it a conversation.
     const { smith, sent } = smithThatSays(text("Which kind of damage?"));
-    await runTurn({ smith, store: store(), history: [], message: "make a sword" });
+    await runTurn({ smith, prefer: "api", pcOn: false, store: store(), history: [], message: "make a sword" });
     expect(sent[0].tools.map((t: any) => t.name).sort()).toEqual(["draft", "give", "picture", "revise", "scrap", "strip", "tune"]);
     expect(sent[0].tool_choice).toBeUndefined();
   });
@@ -186,7 +186,7 @@ describe("the request that goes up", () => {
   it("carries the conversation so far", async () => {
     const { smith, sent } = smithThatSays(text("ok"));
     await runTurn({
-      smith, store: store(),
+      smith, prefer: "api", pcOn: false, store: store(),
       history: [{ role: "user", text: "a sword" }, { role: "assistant", text: "what damage?" }],
       message: "d8",
     });
@@ -198,7 +198,7 @@ describe("the request that goes up", () => {
 
   it("asks for a bounded reply and a set effort", async () => {
     const { smith, sent } = smithThatSays(text("ok"));
-    await runTurn({ smith, store: store(), history: [], message: "hi" });
+    await runTurn({ smith, prefer: "api", pcOn: false, store: store(), history: [], message: "hi" });
     expect(sent[0].max_tokens).toBeGreaterThan(0);
     expect(sent[0].max_tokens).toBeLessThanOrEqual(8000);
     expect(sent[0].output_config.effort).toBeTruthy();
@@ -209,7 +209,7 @@ describe("when it just talks", () => {
   it("passes a question straight back and makes nothing", async () => {
     const { smith } = smithThatSays(text("What sort of damage should it do?"));
     const s = store();
-    const out = await runTurn({ smith, store: s, history: [], message: "make me a sword" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "make me a sword" });
     expect(out.reply).toBe("What sort of damage should it do?");
     expect(out.drafted).toEqual([]);
     expect(pendingOf(s)).toEqual([]);
@@ -217,7 +217,7 @@ describe("when it just talks", () => {
 
   it("only calls the API once when there is nothing to make", async () => {
     const { smith, sent } = smithThatSays(text("Which template?"));
-    await runTurn({ smith, store: store(), history: [], message: "something" });
+    await runTurn({ smith, prefer: "api", pcOn: false, store: store(), history: [], message: "something" });
     expect(sent.length).toBe(1);
   });
 });
@@ -228,7 +228,7 @@ describe("when it makes something", () => {
   it("puts it in the review folder, not loose in the campaign", async () => {
     const { smith } = smithThatSays(draftCall(sword), text("Made it."));
     const s = store();
-    const out = await runTurn({ smith, store: s, history: [], message: "an iron sword" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "an iron sword" });
 
     expect(out.drafted.map((d) => d.name)).toEqual(["Iron Sword"]);
     const made = s.notes.get(out.drafted[0].id);
@@ -240,7 +240,7 @@ describe("when it makes something", () => {
   it("writes the values it was given, turned into what each field takes", async () => {
     const { smith } = smithThatSays(draftCall(sword), text("done"));
     const s = store();
-    await runTurn({ smith, store: s, history: [], message: "a sword" });
+    await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "a sword" });
     // "2" as written, 2 as stored.
     expect(s.__written.some((f: any) => f.key === "damage_bonus" && f.value === 2)).toBe(true);
   });
@@ -251,7 +251,7 @@ describe("when it makes something", () => {
       text("done"),
     );
     const s = store();
-    const out = await runTurn({ smith, store: s, history: [], message: "a sword" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "a sword" });
     expect(out.drafted[0].ignored).toEqual(["invented_key"]);
     expect(pendingOf(s).length).toBe(1);   // the rest of the sheet still exists
   });
@@ -262,7 +262,7 @@ describe("when it makes something", () => {
       text("done"),
     );
     const s = store();
-    const out = await runTurn({ smith, store: s, history: [], message: "a sword" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "a sword" });
     expect(out.drafted[0].ignored).toContain("sell_value");
     expect(s.__written.some((f: any) => f.key === "sell_value")).toBe(false);
   });
@@ -271,7 +271,7 @@ describe("when it makes something", () => {
     const three = ["Weak", "Middling", "Strong"].map((n) => ({ template: "Weapon", name: `${n} Sword`, values: [], note: "" }));
     const { smith, sent } = smithThatSays(draftCall(three), text("All three made."));
     const s = store();
-    const out = await runTurn({ smith, store: s, history: [], message: "three swords" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "three swords" });
     expect(out.drafted.length).toBe(3);
     expect(pendingOf(s).length).toBe(3);
     expect(sent.length).toBe(2);   // the call, and the model saying what it did
@@ -286,7 +286,7 @@ describe("when it makes something", () => {
       text("One of those didn't work."),
     );
     const s = store();
-    const out = await runTurn({ smith, store: s, history: [], message: "two things" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "two things" });
     expect(out.drafted.map((d) => d.name)).toEqual(["Good One"]);
     // The model is told what failed, so it can tell the GM or try again.
     const result = sent[1].messages.at(-1).content[0];
@@ -297,13 +297,13 @@ describe("when it makes something", () => {
     // Throwing away a turn the GM has already paid for, over an "s".
     const { smith } = smithThatSays(draftCall([{ template: "Weapons", name: "Sword", values: [], note: "" }]), text("done"));
     const s = store();
-    const out = await runTurn({ smith, store: s, history: [], message: "a sword" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "a sword" });
     expect(out.drafted.length).toBe(1);
   });
 
   it("hands the tool results back in one message, so parallel calls keep working", async () => {
     const { smith, sent } = smithThatSays(draftCall(sword), text("done"));
-    await runTurn({ smith, store: store(), history: [], message: "a sword" });
+    await runTurn({ smith, prefer: "api", pcOn: false, store: store(), history: [], message: "a sword" });
     const last = sent[1].messages.at(-1);
     expect(last.role).toBe("user");
     expect(Array.isArray(last.content)).toBe(true);
@@ -320,7 +320,7 @@ describe("changing something already waiting", () => {
     s.fieldsByNote.set("p1", new Map([["damage_bonus", { key: "damage_bonus", type: "number", value: 1 }]]));
 
     const { smith } = smithThatSays(revise("p1"), text("Changed it."));
-    const out = await runTurn({ smith, store: s, history: [], message: "make it stronger" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "make it stronger" });
     expect(out.drafted[0].name).toBe("Renamed");
     expect(s.__written.some((f: any) => f.key === "damage_bonus" && f.value === 7)).toBe(true);
   });
@@ -334,7 +334,7 @@ describe("changing something already waiting", () => {
     s.fieldsByNote.set("live", new Map([["damage_bonus", { key: "damage_bonus", type: "number", value: 1 }]]));
 
     const { smith } = smithThatSays(revise("live"), text("Couldn't."));
-    const out = await runTurn({ smith, store: s, history: [], message: "buff it" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "buff it" });
     expect(out.drafted).toEqual([]);
     expect(s.__written).toEqual([]);
     expect(s.notes.get("live").name).toBe("In Play");
@@ -345,7 +345,7 @@ describe("the budget", () => {
   it("says no and spends nothing once the month is used up", async () => {
     vi.mocked(ledger.budget).mockResolvedValueOnce({ usedMicro: 90_000_000, capMicro: 90_000_000, month: "2026-11", room: false });
     const { smith, sent } = smithThatSays(text("should never be asked"));
-    const out = await runTurn({ smith, store: store(), history: [], message: "make a sword" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: store(), history: [], message: "make a sword" });
 
     expect(sent.length).toBe(0);                 // nothing was sent
     expect(out.costMicro).toBe(0);
@@ -355,7 +355,7 @@ describe("the budget", () => {
 
   it("writes down what every call cost", async () => {
     const { smith } = smithThatSays(draftCall([{ template: "Weapon", name: "S", values: [], note: "" }]), text("done"));
-    const out = await runTurn({ smith, store: store(), history: [], message: "a sword" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: store(), history: [], message: "a sword" });
     expect(vi.mocked(ledger.record)).toHaveBeenCalledTimes(2);   // both calls, not just the last
     expect(out.costMicro).toBe(2468);
   });
@@ -365,7 +365,7 @@ describe("the budget", () => {
       .mockResolvedValueOnce({ usedMicro: 0, capMicro: 90_000_000, month: "2026-11", room: true })
       .mockResolvedValueOnce({ usedMicro: 90_000_000, capMicro: 90_000_000, month: "2026-11", room: false });
     const { smith, sent } = smithThatSays(draftCall([{ template: "Weapon", name: "S", values: [], note: "" }]), text("never reached"));
-    const out = await runTurn({ smith, store: store(), history: [], message: "a sword" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: store(), history: [], message: "a sword" });
 
     expect(sent.length).toBe(1);                 // the second call never happened
     expect(out.reply).toMatch(/Stopped partway/);
@@ -376,7 +376,7 @@ describe("the budget", () => {
     // budget noticed, and the budget is the last line of defence, not the
     // first.
     const { smith, sent } = smithThatSays(draftCall([{ template: "Weapon", name: "S", values: [], note: "" }]));
-    const out = await runTurn({ smith, store: store(), history: [], message: "a sword" });
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: store(), history: [], message: "a sword" });
     expect(sent.length).toBeLessThanOrEqual(MAX_STEPS);
     expect(out.cutShort).toBe(true);
   });
@@ -580,19 +580,41 @@ describe("falling back when the computer can't", () => {
     expect(sent.length).toBe(0);
   });
 
-  it("uses the API when the computer is off", async () => {
+  it("does NOT use the API when the computer is off and that is the setting", async () => {
+    // The promise: "my own computer" means nothing goes to the API, not
+    // "nothing goes to the API unless something goes wrong".
     const { smith, sent } = smithThatSays(text("from the api"));
     const out = await runTurn({ smith, store: store(), history: [], message: "hi", prefer: "pc", pcOn: false });
+    expect(sent.length).toBe(0);
+    expect(out.reply).toMatch(/computer only/);
+    expect(out.costMicro).toBe(0);
+  });
+
+  it("uses the API when the computer is off and the owner has asked for the API", async () => {
+    const { smith, sent } = smithThatSays(text("from the api"));
+    const out = await runTurn({ smith, store: store(), history: [], message: "hi", prefer: "api", pcOn: false });
     expect(out.source).toBe("api");
     expect(sent.length).toBe(1);
   });
 
-  it("uses the API when the computer says it couldn't", async () => {
-    // Claude Code logged out, or killed mid-answer. The question has to
-    // still get answered.
+  it("does NOT use the API when the computer says it couldn't", async () => {
+    // Claude Code logged out, or killed mid-answer. A promise about where
+    // the money goes that stops holding the moment something goes wrong
+    // is not a promise.
     const { smith, sent } = smithThatSays(text("from the api"));
     const { serve } = pcThatSays(new Error("claude isn't logged in"));
     const turn = runTurn({ smith, store: store(), history: [], message: "hi", prefer: "pc", pcOn: true });
+    await serve();
+    const out = await turn;
+    expect(sent.length).toBe(0);
+    expect(out.reply).toMatch(/logged in/);
+    expect(out.reply).toMatch(/computer only/);
+  });
+
+  it("uses the API when the computer fails and the owner has asked for the API", async () => {
+    const { smith, sent } = smithThatSays(text("from the api"));
+    const { serve } = pcThatSays(new Error("claude isn't logged in"));
+    const turn = runTurn({ smith, store: store(), history: [], message: "hi", prefer: "api", pcOn: true });
     await serve();
     const out = await turn;
     expect(out.source).toBe("api");
@@ -600,13 +622,24 @@ describe("falling back when the computer can't", () => {
     expect(sent.length).toBe(1);
   });
 
-  it("uses the API when the computer never picks the job up", async () => {
+  it("gives up rather than paying when the computer never picks the job up", async () => {
     // The heartbeat said it was there; between then and now the lid shut.
-    // This is the case that would otherwise hang forever.
+    // It must not hang, and it must not quietly bill instead.
+    const restore = pc.useDeadlines(20, 1000);
+    try {
+      const { smith, sent } = smithThatSays(text("from the api"));
+      const out = await runTurn({ smith, store: store(), history: [], message: "hi", prefer: "pc", pcOn: true });
+      expect(sent.length).toBe(0);
+      expect(out.reply).toMatch(/didn't pick that up/);
+      expect(out.reply).toMatch(/computer only/);
+    } finally { restore(); }
+  });
+
+  it("uses the API when the job is never picked up and the API was asked for", async () => {
     const restore = pc.useDeadlines(20, 1000);
     try {
       const { smith } = smithThatSays(text("from the api"));
-      const out = await runTurn({ smith, store: store(), history: [], message: "hi", prefer: "pc", pcOn: true });
+      const out = await runTurn({ smith, store: store(), history: [], message: "hi", prefer: "api", pcOn: true });
       expect(out.source).toBe("api");
       expect(out.fellBack).toMatch(/didn't pick that up/);
     } finally { restore(); }
@@ -619,7 +652,7 @@ describe("falling back when the computer can't", () => {
     });
     expect(out.drafted).toEqual([]);
     expect(out.reply).toMatch(/isn't connected/);
-    expect(out.reply).toMatch(/no API key/);
+    expect(out.reply).toMatch(/computer only/);
   });
 
   it("doesn't pretend the API can help when the computer fails and there is no key", async () => {
@@ -631,7 +664,7 @@ describe("falling back when the computer can't", () => {
     await serve();
     const out = await turn;
     expect(out.reply).toContain("isn't installed");
-    expect(out.reply).toContain("no API key");
+    expect(out.reply).toMatch(/computer only|no API key/);
   });
 
   it("tells the GM the API budget doesn't apply to their own computer", async () => {
@@ -1041,7 +1074,7 @@ describe("scrapping a draft", () => {
     const s = store();
     waiting(s, "p1", "Boomerang");
     const { smith } = smithThatSays(scrapCall([{ sheet: "Boomerang", note: "wrong kind" }]), text("Gone."));
-    await runTurn({ smith, store: s, history: [], pcOn: false, act: gm, message: "bin the boomerang" });
+    await runTurn({ smith, prefer: "api", store: s, history: [], pcOn: false, act: gm, message: "bin the boomerang" });
     expect(s.notes.has("p1")).toBe(false);
   });
 
@@ -1050,7 +1083,7 @@ describe("scrapping a draft", () => {
     s.notes.set("ok1", { id: "ok1", name: "Real Sword", type: "item", isTemplate: false, folder: "Gear/Weapons" });
     s.fieldsByNote.set("ok1", new Map());
     const { smith } = smithThatSays(scrapCall([{ sheet: "Real Sword", note: "" }]), text("Couldn't."));
-    const out = await runTurn({ smith, store: s, history: [], pcOn: false, act: gm, message: "delete the real sword" });
+    const out = await runTurn({ smith, prefer: "api", store: s, history: [], pcOn: false, act: gm, message: "delete the real sword" });
     expect(s.notes.has("ok1")).toBe(true);
     expect(out.reply).toBeTruthy();
   });
@@ -1058,14 +1091,14 @@ describe("scrapping a draft", () => {
   it("will not touch a template", async () => {
     const s = store();
     const { smith } = smithThatSays(scrapCall([{ sheet: "Weapon", note: "" }]), text("No."));
-    await runTurn({ smith, store: s, history: [], pcOn: false, act: gm, message: "delete the weapon template" });
+    await runTurn({ smith, prefer: "api", store: s, history: [], pcOn: false, act: gm, message: "delete the weapon template" });
     expect(s.notes.has("t1")).toBe(true);
   });
 
   it("says so when there is nothing by that name", async () => {
     const s = store();
     const { smith, sent } = smithThatSays(scrapCall([{ sheet: "Nonesuch", note: "" }]), text("Nothing there."));
-    await runTurn({ smith, store: s, history: [], pcOn: false, act: gm, message: "bin the nonesuch" });
+    await runTurn({ smith, prefer: "api", store: s, history: [], pcOn: false, act: gm, message: "bin the nonesuch" });
     const back = sent[1].messages.at(-1).content[0].content as string;
     expect(back).toMatch(/Nonesuch/);
   });
