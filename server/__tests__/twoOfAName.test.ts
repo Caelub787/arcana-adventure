@@ -17,7 +17,8 @@
  */
 import { describe, it, expect, vi } from "vitest";
 vi.mock("../agnostic/snapshot", () => ({ createFromSnapshot: vi.fn(), copyNotes: vi.fn(), takeSnapshot: vi.fn() }));
-import { findSheet } from "../itemSmithChat";
+import { findSheet, findRoll, runTune } from "../itemSmithChat";
+import { pendingFolderFor } from "@shared/agnostic/smithFolders";
 
 function world() {
   const notes = new Map<string, any>();
@@ -27,8 +28,14 @@ function world() {
     actionsOf: (id: string) => actions.get(id) ?? [],
   };
   const sheet = (id: string, name: string, type: string, rolls: string[] = []) => {
-    notes.set(id, { id, name, type, isTemplate: false });
-    actions.set(id, rolls.map((r) => ({ id: `${id}_${r}`, name: r })));
+    notes.set(id, { id, name, type, isTemplate: false, folder: pendingFolderFor(type) });
+    // options.roll and not just a name: that is what makes it a roll, and a
+    // stand-in without it quietly makes the narrowing match nothing, which
+    // is a test that passes for the wrong reason.
+    actions.set(id, rolls.map((r) => ({
+      id: `${id}_${r}`, name: r, noteId: id,
+      options: { roll: { die: "6", count: "1", bonus: "", costs: [] } },
+    })));
     return id;
   };
   return { store, sheet };
@@ -45,7 +52,7 @@ function sword() {
 describe("a weapon and the kind named after it", () => {
   it("picks the one that has the roll being changed", () => {
     const w = sword();
-    const got = findSheet(w.store, "Sword", (n) => w.store.actionsOf(n.id).some((a: any) => a.name === "Damage"));
+    const got = findSheet(w.store, "Sword", (n) => !!findRoll(w.store, n.id, "Damage"));
     expect(got.note?.id).toBe("i1");
   });
 
@@ -114,5 +121,47 @@ describe("the ops that know what they need", () => {
 
   it("taking a button off asks for the sheet that has that button", () => {
     expect(src).toMatch(/findSheet\(store, x\?\.sheet, \(n\) =>/);
+  });
+});
+
+/**
+ * The failure as it actually happened, end to end.
+ *
+ * "Couldn't change a roll on 'Sword'" is the thing to fix. The two sheets
+ * are not a bug, they are the rule: every weapon gets a kind. The bug is
+ * that the next step could not then tell them apart and gave up.
+ */
+describe("changing the damage on a sword that has a kind of the same name", () => {
+  function madeASword() {
+    const w = world();
+    w.sheet("i1", "Sword", "item", ["Damage"]);
+    w.sheet("k1", "Sword", "weapon_type", []);
+    const saved: any[] = [];
+    w.store.fieldsByNote = new Map([["i1", new Map()], ["k1", new Map()]]);
+    w.store.run = async (fn: any) => fn({});
+    w.store.putAction = async (a: any) => { saved.push(a); };
+    w.store.noteAt = () => null;
+    return { ...w, saved };
+  }
+
+  it("goes through instead of asking which Sword", async () => {
+    const w = madeASword();
+    const out = await runTune(w.store, [{ sheet: "Sword", roll: "Damage", die: "8" }] as any);
+    expect(out.failed).toEqual([]);
+    expect(out.made).toHaveLength(1);
+  });
+
+  it("changes the roll on the sword, not on the kind", async () => {
+    const w = madeASword();
+    await runTune(w.store, [{ sheet: "Sword", roll: "Damage", die: "8" }] as any);
+    expect(w.saved).toHaveLength(1);
+    expect(w.saved[0].noteId).toBe("i1");
+    expect(w.saved[0].options.roll.die).toBe("8");
+  });
+
+  it("still says so when the roll is on neither of them", async () => {
+    const w = madeASword();
+    const out = await runTune(w.store, [{ sheet: "Sword", roll: "Sneak", die: "8" }] as any);
+    expect(out.failed[0]).toContain("no roll called");
   });
 });

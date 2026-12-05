@@ -646,7 +646,7 @@ export function findRoll(store: ScopeStore, noteId: string, name: string) {
     ?? rolls.find((a) => a.id.toLowerCase() === want);
 }
 
-async function runTune(store: ScopeStore, tunings: Tuning[]): Promise<{ made: DraftResult[]; failed: string[] }> {
+export async function runTune(store: ScopeStore, tunings: Tuning[]): Promise<{ made: DraftResult[]; failed: string[] }> {
   const made: DraftResult[] = [];
   const failed: string[] = [];
 
