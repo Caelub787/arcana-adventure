@@ -856,41 +856,67 @@ export default async function runApp(
  * not urgent, and quietly: it costs nothing when there is nothing to do,
  * since a caption already written is never written twice.
  */
+const UPKEEP_EVERY = 5 * 60_000;
+
 async function keepLookingAtPictures(): Promise<void> {
   await new Promise((r) => setTimeout(r, 60_000));
-  try {
-    const { itemSmith } = await import("./itemSmith");
-    const smith = itemSmith();
-    if (!smith?.api) return;
-    const imageIndex = await import("./imageIndex");
-    if (!(await imageIndex.libraryUsable())) return;
-    const pc = await import("./itemSmithPc");
-    // Stopped on purpose stays stopped through a restart.
-    if (await pc.scanPaused(smith.ownerEmail).catch(() => false)) {
-      imageIndex.setPaused(true);
-      log("[images] looking at pictures is paused; leaving it alone");
-      return;
+  // Over and over, not once. The computer that does the looking is a
+  // laptop: asleep at the one moment this used to run meant nothing ran
+  // for the rest of the day, and the only way out was a button. A pass
+  // takes hours, so this comes round every few minutes and almost always
+  // finds one already going, which costs nothing.
+  for (;;) {
+    try {
+      await onePass();
+    } catch (e: any) {
+      console.error("[images] couldn't carry on looking at the library:", e?.message || e);
     }
-    const left = await imageIndex.notLookedAt();
-    // Null is "couldn't tell", which is not the same as "nothing to do"
-    // and must not be treated as it: a walk Drive refused counts zero,
-    // and going quiet on that is how a deploy ended with no pass running
-    // and nothing on screen saying why.
-    if (left === null) {
-      log(`[images] couldn't tell how many are left${imageIndex.indexState().lastError ? `: ${imageIndex.indexState().lastError}` : ""}; trying a pass anyway`);
-    } else if (left <= 0) {
-      return;
-    }
-    // The owner's own computer does the looking, through the subscription
-    // they already pay for. The API only if they have asked for it.
-    const prefer = await pc.preferred(smith.ownerEmail).catch(() => "pc" as const);
-    const pick = await imageIndex.lookerNow(pc, smith.api, prefer);
-    if ("why" in pick) { log(`[images] ${left} to look at, but: ${pick.why}`); return; }
-    log(`[images] ${left} picture(s) still to look at; carrying on on the ${pick.looker.where === "pc" ? "owner's computer" : "API"}`);
-    await imageIndex.indexLibrary(pick.looker);
-    const after = imageIndex.indexState();
-    log(`[images] looked at ${after.indexed} of ${after.total ?? "?"}${after.lastError ? `; stopped: ${after.lastError}` : ""}`);
-  } catch (e: any) {
-    console.error("[images] couldn't carry on looking at the library:", e?.message || e);
+    await new Promise((r) => setTimeout(r, UPKEEP_EVERY));
   }
+}
+
+/** One go at starting, or carrying on with, the pass. */
+async function onePass(): Promise<void> {
+  const { itemSmith } = await import("./itemSmith");
+  const smith = itemSmith();
+  if (!smith?.api) return;
+  const imageIndex = await import("./imageIndex");
+  if (imageIndex.indexState().working) return;
+  if (!(await imageIndex.libraryUsable())) {
+    imageIndex.notStarting("This server can't reach your picture library.");
+    return;
+  }
+  const pc = await import("./itemSmithPc");
+  // Stopped on purpose stays stopped, however many times this comes round.
+  if (await pc.scanPaused(smith.ownerEmail).catch(() => false)) {
+    imageIndex.setPaused(true);
+    return;
+  }
+  const left = await imageIndex.notLookedAt();
+  // Null is "couldn't tell", which is not the same as "nothing to do"
+  // and must not be treated as it: a walk Drive refused counts zero,
+  // and going quiet on that is how a deploy ended with no pass running
+  // and nothing on screen saying why.
+  if (left === null) {
+    log(`[images] couldn't tell how many are left${imageIndex.indexState().lastError ? `: ${imageIndex.indexState().lastError}` : ""}; trying a pass anyway`);
+  } else if (left <= 0) {
+    imageIndex.notStarting(null);
+    return;
+  }
+  // The owner's own computer does the looking, through the subscription
+  // they already pay for. The API only if they have asked for it.
+  const prefer = await pc.preferred(smith.ownerEmail).catch(() => "pc" as const);
+  const pick = await imageIndex.lookerNow(pc, smith.api, prefer);
+  if ("why" in pick) {
+    // On screen, not only in the log. This is the state that read as
+    // "carrying on by itself" for an hour while nothing was happening.
+    imageIndex.notStarting(pick.why);
+    log(`[images] ${left} to look at, but: ${pick.why}`);
+    return;
+  }
+  imageIndex.notStarting(null);
+  log(`[images] ${left} picture(s) still to look at; carrying on on the ${pick.looker.where === "pc" ? "owner's computer" : "API"}`);
+  await imageIndex.indexLibrary(pick.looker);
+  const after = imageIndex.indexState();
+  log(`[images] looked at ${after.indexed} of ${after.total ?? "?"}${after.lastError ? `; stopped: ${after.lastError}` : ""}`);
 }

@@ -132,7 +132,7 @@ describe("carrying the pass on after a restart", () => {
 
   it("only when there is something left to do", () => {
     expect(read()).toMatch(/notLookedAt\(\)/);
-    expect(read()).toMatch(/left <= 0\) \{\s*return;/);
+    expect(read()).toMatch(/left <= 0\) \{[\s\S]{0,120}?return;/);
   });
 
   it("but tries anyway when it could not tell how many are left", () => {

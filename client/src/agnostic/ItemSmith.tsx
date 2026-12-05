@@ -380,6 +380,8 @@ interface Pictures {
   folders?: number;
   /** Stopped on purpose. */
   paused?: boolean;
+  /** Why no pass is running, when one should be. */
+  whyNotStarting?: string | null;
   /** Measured, not guessed. Null until there is enough to say. */
   perMinute?: number | null;
   etaMs?: number | null;
@@ -442,7 +444,9 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running, on
                   : left === null
                     ? "Nothing has counted your picture library yet. Start it and it works through them on your computer."
                     : left > 0
-                      ? `${count(left)} of ${count(pics.total ?? 0)} pictures still to look at. It carries on by itself.`
+                      ? (pics.whyNotStarting
+                          ? `${count(left)} of ${count(pics.total ?? 0)} pictures still to look at, but nothing is looking right now: ${pics.whyNotStarting} It keeps checking.`
+                          : `${count(left)} of ${count(pics.total ?? 0)} pictures still to look at. It carries on by itself.`)
                       : `${count(pics.total ?? 0)} pictures, all looked at.`}
       </span>
 

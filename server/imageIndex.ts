@@ -669,6 +669,14 @@ export interface IndexState {
    * server asking a computer that is not there.
    */
   paused: boolean;
+  /**
+   * Why no pass is running, when one should be.
+   *
+   * The computer being asleep is the usual answer, and it used to go to
+   * the server log only. The panel said "it carries on by itself" while
+   * nothing was carrying on, which is worse than saying nothing at all.
+   */
+  whyNotStarting: string | null;
   /** Pictures a minute, measured. Null until there is enough to say. */
   perMinute: number | null;
   /** How much longer, in milliseconds. Null until there is enough to say. */
@@ -678,7 +686,7 @@ export interface IndexState {
 let state: IndexState = {
   ready: false, complete: false, total: null, indexed: 0, working: false, lastError: null,
   couldNotFetch: 0, couldNotCaption: 0, why: null,
-  counting: false, found: 0, folders: 0, paused: false, perMinute: null, etaMs: null,
+  counting: false, found: 0, folders: 0, paused: false, whyNotStarting: null, perMinute: null, etaMs: null,
 };
 let pass: Promise<void> | null = null;
 const pace = new Pace();
@@ -707,6 +715,16 @@ export async function whenIdle(): Promise<void> {
     if (!pass) return;
     await new Promise((r) => setTimeout(r, 250));
   }
+}
+
+/**
+ * Say why no pass is running, or null to say one just started.
+ *
+ * Called by whatever tried to start one, so the reason reaches the panel
+ * instead of only the server log.
+ */
+export function notStarting(why: string | null): void {
+  state = { ...state, whyNotStarting: why };
 }
 
 /** Is a pass meant to be running? Read once at boot, then kept here. */

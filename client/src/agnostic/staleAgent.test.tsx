@@ -230,3 +230,48 @@ describe("when nothing is running and nothing is known", () => {
     expect(screen.getByTestId("ag-smith-pause")).toBeTruthy();
   });
 });
+
+/**
+ * The sentence that lied for an hour.
+ *
+ * "8,476 of 8,476 pictures still to look at. It carries on by itself."
+ * with nothing running and nothing about to. The computer was asleep
+ * when the server made its one attempt, so there was nothing to do the
+ * looking, and that reason went to a log nobody can read.
+ */
+describe("when it is not running and will not start", () => {
+  const stalled = {
+    ready: true, working: false, indexed: 0, total: 8476, lastError: null, why: null,
+    counting: false, found: 0, folders: 0, paused: false, perMinute: null, etaMs: null,
+    whyNotStarting: "Your computer isn't connected, so there's nothing to look at your pictures with.",
+  } as any;
+
+  const words = (p: any = stalled) => {
+    render(<PictureLine pics={p} onIndex={() => {}} onFill={() => {}} filling={false} onPause={() => {}} />);
+    return screen.getByTestId("ag-smith-picture-says").textContent ?? "";
+  };
+
+  it("says why, instead of promising it carries on", () => {
+    const t = words();
+    expect(t).toContain("isn't connected");
+    expect(t).not.toContain("carries on by itself");
+  });
+
+  it("still says how many are waiting", () => {
+    expect(words()).toContain("8,476");
+  });
+
+  it("and says it will keep checking, since it does", () => {
+    expect(words().toLowerCase()).toContain("keeps checking");
+  });
+
+  it("goes back to the plain sentence once there is no reason", () => {
+    const t = words({ ...stalled, whyNotStarting: null });
+    expect(t).toContain("carries on by itself");
+  });
+
+  it("does not nag while a pass is actually running", () => {
+    const t = words({ ...stalled, working: true, whyNotStarting: "something stale" });
+    expect(t).toContain("Looking at your pictures");
+  });
+});
