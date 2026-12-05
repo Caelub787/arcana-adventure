@@ -735,8 +735,20 @@ async function lookAt(cfg, job) {
       run = await runClaude(cfg, job.system, job.ask, { cwd: shed, minimal: true });
     }
     const answer = jsonIn(textOfRun(run.out));
-    if (answer && Array.isArray(answer.captions)) return { answer };
-    return { error: run.err || "couldn't read the captions back" };
+    if (answer && Array.isArray(answer.captions) && answer.captions.length) return { answer };
+
+    // Say what came back, not just that nothing did.
+    //
+    // "Your computer answered but said nothing about the pictures" was
+    // true and completely useless: it could be a refusal, a missing
+    // tool, a turn limit, or an answer in the wrong shape, and from the
+    // other end of the internet there is no way to tell them apart. So
+    // the first line of whatever Claude actually said comes back with
+    // it, which is usually the whole diagnosis.
+    const said = String(textOfRun(run.out) ?? "").replace(/\s+/g, " ").trim();
+    const why = run.err
+      || (answer ? "it answered in the right shape but with no captions in it" : "its answer wasn't the JSON that was asked for");
+    return { error: `${why}${said ? `. It said: "${said.slice(0, 240)}"` : ". It said nothing at all."} (version ${VERSION})` };
   } finally {
     rmSync(shed, { recursive: true, force: true });
   }

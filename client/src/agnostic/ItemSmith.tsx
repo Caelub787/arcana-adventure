@@ -422,11 +422,19 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running, on
   const along = pics.total ? Math.min(100, (pics.indexed / pics.total) * 100) : 0;
   /** Stopping and starting is only offered while there is something to stop. */
   const canStop = !!onPause && pics.ready && !stale && left !== 0;
+  /**
+   * Is this line telling you something is wrong?
+   *
+   * If so it wraps, however long it is. A reason cut off at "your
+   * computer answered but said nothing about …" is not a reason, and
+   * there is nothing to tap to see the rest of it.
+   */
+  const trouble = stale || broke || !!pics.why || !!pics.whyNotStarting;
 
   return (
-    <div className={`flex gap-2 border-b border-stone-800 bg-stone-900/50 px-2.5 py-1 text-[10px] text-stone-400 ${stale ? "items-start" : "items-center"}`} data-testid="ag-smith-pictures">
-      <Images className={`h-3 w-3 shrink-0 opacity-70 ${stale ? "mt-0.5" : ""}`} />
-      <span className={`flex-1 min-w-0 ${stale ? "" : "truncate"}`} data-testid="ag-smith-picture-says">
+    <div className={`flex gap-2 border-b border-stone-800 bg-stone-900/50 px-2.5 py-1 text-[10px] text-stone-400 ${trouble ? "items-start" : "items-center"}`} data-testid="ag-smith-pictures">
+      <Images className={`h-3 w-3 shrink-0 opacity-70 ${trouble ? "mt-0.5" : ""}`} />
+      <span className={`flex-1 min-w-0 ${trouble ? "" : "truncate"}`} data-testid="ag-smith-picture-says">
         {stale
           ? `Your computer is running version ${running || "an older one"} of the Arcana AI program, which can't look at pictures. Newer copies update themselves, but this one is from before that existed, so get it below and double-click it. Nothing else to do; it replaces what is installed and carries on.`
           : !pics.ready

@@ -275,3 +275,34 @@ describe("when it is not running and will not start", () => {
     expect(t).toContain("Looking at your pictures");
   });
 });
+
+describe("a line that is telling you something is wrong", () => {
+  const long = "your computer couldn't look at them: its answer wasn't the JSON that was asked for. It said: \"I don't have access to a Read tool in this conversation\" (version 1.2)";
+
+  const says = (p: any) => {
+    render(<PictureLine pics={p} onIndex={() => {}} onFill={() => {}} filling={false} onPause={() => {}} />);
+    return screen.getByTestId("ag-smith-picture-says");
+  };
+
+  const base = {
+    ready: true, working: false, indexed: 0, total: 8476, why: null,
+    counting: false, found: 0, folders: 0, paused: false, whyNotStarting: null,
+    perMinute: null, etaMs: null,
+  } as any;
+
+  it("can be read to the end when it has stopped", () => {
+    expect(says({ ...base, lastError: long }).className).not.toContain("truncate");
+  });
+
+  it("can be read to the end while it is still going but getting nowhere", () => {
+    expect(says({ ...base, working: true, lastError: null, why: long }).className).not.toContain("truncate");
+  });
+
+  it("and the reason is actually in it, not cut off", () => {
+    expect(says({ ...base, lastError: long }).textContent).toContain("version 1.2");
+  });
+
+  it("but an ordinary count still stays on one line", () => {
+    expect(says({ ...base, indexed: 1248, lastError: null }).className).toContain("truncate");
+  });
+});

@@ -341,6 +341,7 @@ export function pcLooker(pc: { look(pictures: any[], answerMs?: number): Promise
     chunk: PER_RUN,
     async look(batch, onSome) {
       const out = new Map<string, string>();
+      let went: any = null;
       // A few at a time, in order. One at a time overall, because the
       // computer runs one job at a time anyway and queueing a hundred
       // behind each other only makes the first one time out.
@@ -363,8 +364,15 @@ export function pcLooker(pc: { look(pictures: any[], answerMs?: number): Promise
           // One run that failed is eight pictures without captions, not a
           // pass that stops: they come round again next time.
           console.error("Image index: the computer couldn't look at a batch:", e?.message || e);
+          went = e;
         }
       }
+      // Nothing at all came back, so the reason is the whole story. It
+      // used to be logged here and thrown away, and what reached the
+      // screen was "your computer answered but said nothing about the
+      // pictures" — true, and no use to anybody: a refusal, a missing
+      // tool, a turn limit and a malformed answer all look like that.
+      if (!out.size && went) throw went;
       return out;
     },
   };
