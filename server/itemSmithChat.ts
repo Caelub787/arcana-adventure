@@ -150,7 +150,7 @@ export function pickTemplate(store: ScopeStore, name: string, type?: string): Ag
  *
  * Returns the name of a kind it had to invent, so the GM can be told.
  */
-async function ensureWeaponKind(store: ScopeStore, weaponId: string, cs: ChangeSet): Promise<string | null> {
+async function ensureWeaponKind(store: ScopeStore, weaponId: string, cs: ChangeSet): Promise<AgNote | null> {
   const box = store.fieldsByNote.get(weaponId)?.get(WEAPON_TYPE_FIELD);
   const weapon = store.notes.get(weaponId);
   // No box means it isn't a weapon, which is most sheets.
@@ -163,7 +163,7 @@ async function ensureWeaponKind(store: ScopeStore, weaponId: string, cs: ChangeS
   if (!wanted) return null;
 
   let kind = weaponTypeByName(store, wanted);
-  let invented: string | null = null;
+  let invented: AgNote | null = null;
   if (!kind) {
     const template = Array.from(store.notes.values()).find((n) => n.isTemplate && n.type === "weapon_type");
     if (!template) return null;
@@ -180,7 +180,7 @@ async function ensureWeaponKind(store: ScopeStore, weaponId: string, cs: ChangeS
     const reach = ranged ? store.fieldsByNote.get(kind.id)?.get(WEAPON_REACH_FIELD) : undefined;
     if (reach) await store.putField({ ...reach, value: "Ranged" }, cs);
     await afterSheetMade(store, kind, cs);
-    invented = kind.name;
+    invented = kind;
   }
 
   // Say the kind's name exactly, then join the two. The box is read fresh:
@@ -247,7 +247,16 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
         // A weapon without its kind is half a weapon, so it does not leave
         // here without one.
         const invented = await ensureWeaponKind(store, node.id, cs);
-        if (invented) extra.push({ for: name, kind: invented });
+        if (invented) {
+          extra.push({ for: name, kind: invented.name });
+          // It is a sheet like any other, so it is in the list of things
+          // that get a picture looked for. Left out, a kind of weapon was
+          // the one grey square in a row of them.
+          made.push({
+            id: invented.id, name: invented.name, type: invented.type, template: "",
+            note: `the kind of weapon "${name}" is`, ignored: [],
+          });
+        }
         made.push({
           id: node.id, name, type: template.type, template: template.name,
           note: `${String(s?.note ?? "").slice(0, 300)}${invented ? ` (also made the "${invented}" weapon type for it)` : ""}`,
@@ -427,12 +436,16 @@ async function runPictures(
   }
 
   const pics = await imageIndex.savedCaptions();
-  // Not "has anything been looked at" but "has everything". A library that
-  // is a quarter looked at hands back the best of the quarter it has seen,
-  // which is a wrong picture chosen confidently: worse than a slow right
-  // one, and impossible to tell apart from a right one afterwards.
+  // Not "has anything been looked at" but "has everything". A library a
+  // quarter looked at answers most searches with nothing at all, and a
+  // sheet with no picture goes out looking finished.
+  //
+  // `complete` rather than the count alone, because the count needs Drive
+  // to answer and a walk that fails would otherwise read as "nothing left
+  // to do" and let a part-looked-at library through.
+  const state = imageIndex.indexState();
   const left = await imageIndex.notLookedAt();
-  if (left === null ? !pics.size : left > 0) {
+  if (!state.complete || (left ?? 0) > 0) {
     if (!client) {
       failed.push(
         pics.size
@@ -490,12 +503,17 @@ async function setPictures(
 ): Promise<{ made: DraftResult[]; failed: string[] }> {
   const made: DraftResult[] = [];
   const failed: string[] = [];
+  /** Sheets nothing in the library matched, said once at the end. */
+  const noPicture: string[] = [];
   for (const w of wants.slice(0, 25)) {
     const found = findSheet(store, w?.sheet);
     if (!found.note) { failed.push(`Couldn't put a picture on "${w?.sheet}": ${found.why}`); continue; }
     const note = found.note;
-    const best = imageIndex.bestOf(String(w?.looking_for ?? ""), pics.values(), 1)[0];
-    if (!best) { failed.push(`Nothing in the library looks like "${w?.looking_for}", so "${note.name}" has no picture.`); continue; }
+    // The words asked for, then the sheet's own name, then single words
+    // out of either. A sheet with no picture is the thing to avoid, and a
+    // loose match beats a grey box.
+    const best = imageIndex.bestEffort([String(w?.looking_for ?? ""), note.name], pics.values());
+    if (!best) { noPicture.push(note.name); continue; }
     try {
       const url = await imageIndex.saveFor(best.pic.fileId);
       await store.run(async (cs) => { await store.putNote({ ...note, portrait: url }, cs); });
@@ -508,6 +526,14 @@ async function setPictures(
       console.error("Item smith: couldn't put a picture on a sheet:", e?.message || e);
       failed.push(`Couldn't put a picture on "${note.name}".`);
     }
+  }
+  // Never silent. A grey box in an inventory is the one outcome nobody
+  // notices until they are looking at it, so it is said out loud.
+  if (noPicture.length) {
+    failed.push(
+      `Nothing in your library matched ${noPicture.length === 1 ? "this" : "these"}, so ${noPicture.length === 1 ? "it has" : "they have"} no picture: ` +
+      `${noPicture.join(", ")}. Say what you'd like on ${noPicture.length === 1 ? "it" : "them"} and I'll look again.`,
+    );
   }
   return { made, failed };
 }

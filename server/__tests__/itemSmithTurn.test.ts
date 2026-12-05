@@ -1310,12 +1310,12 @@ describe("a picture for everything it makes", () => {
   /** What the turn ended up asking the picture search for. */
   async function wantsFrom(answer: any, s: any) {
     const index = await import("../imageIndex");
-    vi.spyOn(index, "indexState").mockReturnValue({ ready: true, total: 2, indexed: 2, working: false, lastError: null });
+    vi.spyOn(index, "indexState").mockReturnValue({ ready: true, complete: true, total: 2, indexed: 2, working: false, lastError: null });
     vi.spyOn(index, "notLookedAt").mockResolvedValue(0);
     vi.spyOn(index, "savedCaptions").mockResolvedValue(new Map([
       ["f1", { fileId: "f1", name: "a.png", folder: "", caption: "a hand wreathed in green light" }],
     ]) as any);
-    vi.spyOn(index, "bestOf").mockImplementation(((want: string) => { looked.push(want); return []; }) as any);
+    vi.spyOn(index, "bestEffort").mockImplementation(((wants: string[]) => { looked.push(wants.join(" ")); return null; }) as any);
     const { serve } = pcThatSays(answer);
     const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: {} as any } as any, store: s, history: [], message: "go" });
     await serve();
@@ -1344,16 +1344,19 @@ describe("a picture for everything it makes", () => {
     expect(looked.join(" ")).toMatch(/vial boiling over/);
   });
 
-  it("leaves alone one the smith asked for itself", async () => {
+  it("searches once for one the smith asked for itself, with its words", async () => {
     const s = withTemplates();
     await wantsFrom({
       reply: "made it", change: [], give: [], tune: [], scrap: [],
       make: [{ template: "CA Ability", type: "ability", name: "Spark Infusion", values: [], note: "" }],
       picture: [{ sheet: "Spark Infusion", looking_for: "a rune cut into bark", note: "" }],
     }, s);
-    // Once, with the smith's own words, not twice.
-    expect(looked.filter((w) => /bark/.test(w))).toHaveLength(1);
-    expect(looked.filter((w) => /Spark Infusion/.test(w))).toHaveLength(0);
+    // Once, not twice: the sheet is not added to the list a second time
+    // because the smith already named it.
+    expect(looked).toHaveLength(1);
+    // Its words lead; the sheet's name is only there as the fallback for
+    // when nothing in the library shares a word with them.
+    expect(looked[0].indexOf("bark")).toBeLessThan(looked[0].indexOf("Spark Infusion"));
   });
 });
 

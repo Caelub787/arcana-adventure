@@ -253,6 +253,38 @@ export function bestOf(want: string, pics: Iterable<Pic>, limit = 5): { pic: Pic
   return scored.slice(0, limit);
 }
 
+/**
+ * The same search, giving ground until something matches.
+ *
+ * A caption and a request have to share a word, so one sentence that
+ * happens to share none finds nothing at all and the sheet goes out as a
+ * grey box. "A small clay jar of crushed ember peppers" finds nothing if
+ * no caption says peppers; "jar" finds a jar.
+ *
+ * So: the whole phrase, then each word in it on its own, longest first,
+ * because the longest word is usually the noun. Something matching
+ * loosely beats nothing, and the GM can change a picture in two clicks.
+ */
+export function bestEffort(wants: string[], pics: Iterable<Pic>): { pic: Pic; score: number } | null {
+  const all = Array.from(pics);
+  const tried = new Set<string>();
+  const queue: string[] = [];
+  for (const want of wants) {
+    const text = String(want ?? "").trim();
+    if (text) queue.push(text);
+  }
+  // Then the words themselves, longest first.
+  const loose = Array.from(new Set(queue.flatMap((w) => words(w)))).sort((a, b) => b.length - a.length);
+  for (const phrase of [...queue, ...loose]) {
+    const key = phrase.toLowerCase();
+    if (tried.has(key)) continue;
+    tried.add(key);
+    const hit = bestOf(phrase, all, 1)[0];
+    if (hit) return hit;
+  }
+  return null;
+}
+
 /** Search what has been looked at. */
 export async function lookFor(want: string, limit = 5): Promise<{ pic: Pic; score: number }[]> {
   return bestOf(want, (await savedCaptions()).values(), limit);
@@ -262,6 +294,15 @@ export async function lookFor(want: string, limit = 5): Promise<{ pic: Pic; scor
 
 export interface IndexState {
   ready: boolean;
+  /**
+   * Has a pass ever got to the end with everything looked at?
+   *
+   * Not the same as "some captions exist". A library a quarter looked at
+   * answers most searches with nothing at all, and a sheet with no picture
+   * goes out looking finished. So anything that wants a picture waits for
+   * this rather than for the first caption.
+   */
+  complete: boolean;
   /** Pictures in the library. Null when it hasn't been looked at yet. */
   total: number | null;
   indexed: number;
@@ -270,7 +311,7 @@ export interface IndexState {
   lastError: string | null;
 }
 
-let state: IndexState = { ready: false, total: null, indexed: 0, working: false, lastError: null };
+let state: IndexState = { ready: false, complete: false, total: null, indexed: 0, working: false, lastError: null };
 let pass: Promise<void> | null = null;
 
 export function indexState(): IndexState {
@@ -333,6 +374,8 @@ export function indexLibrary(client: Anthropic): Promise<void> {
       // done: a library that grew by ten pictures is ten pictures of work,
       // not eight thousand.
       const todo = all.filter((p) => !have.has(p.fileId));
+      // A fresh walk, so what we knew about being finished is out of date.
+      state = { ...state, complete: todo.length === 0 };
       let done = 0;
       for (let i = 0; i < todo.length; i += BATCH) {
         const from = already + done;
@@ -345,6 +388,8 @@ export function indexLibrary(client: Anthropic): Promise<void> {
         // it is checked between runs rather than only at the start.
         if (!(await ledger.budget()).room) { state = { ...state, lastError: "the month's budget ran out partway" }; break; }
       }
+      // Got to the end of the list with nothing left and nothing wrong.
+      if (!state.lastError) state = { ...state, complete: true };
     } catch (e: any) {
       console.error("Image index: the pass failed:", e?.message || e);
       state = { ...state, lastError: String(e?.message || e).slice(0, 200) };
