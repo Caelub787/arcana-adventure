@@ -173,3 +173,60 @@ describe("when it has been stopped", () => {
     expect(screen.queryByTestId("ag-smith-fill-pictures")).toBeNull();
   });
 });
+
+/**
+ * The line must never be a dead end.
+ *
+ * Nothing running, nothing counted, no error: the line said "Counting
+ * what's in your picture library" and offered no button, because every
+ * button was gated on knowing how many were left. So it read as a thing
+ * that was working when it was a thing that had quietly given up, and
+ * there was nothing to press either way. That is twice now.
+ */
+describe("when nothing is running and nothing is known", () => {
+  const idle = {
+    ready: true, working: false, indexed: 0, total: null, lastError: null, why: null,
+    counting: false, found: 0, folders: 0, paused: false, perMinute: null, etaMs: null,
+  } as any;
+
+  const show = (p: any = idle) =>
+    render(<PictureLine pics={p} onIndex={() => {}} onFill={() => {}} filling={false} onPause={() => {}} />);
+
+  it("does not claim to be counting when it is not", () => {
+    show();
+    expect(screen.getByTestId("ag-smith-picture-says").textContent).not.toContain("Counting");
+  });
+
+  it("offers something to press", () => {
+    show();
+    expect(screen.getByTestId("ag-smith-index-pictures")).toBeTruthy();
+  });
+
+  it("offers it when half the library is still to do, too", () => {
+    show({ ...idle, total: 8476, indexed: 1248 });
+    expect(screen.getByTestId("ag-smith-index-pictures")).toBeTruthy();
+  });
+
+  it("but not while it is already working", () => {
+    show({ ...idle, working: true, total: 8476, indexed: 1248 });
+    expect(screen.queryByTestId("ag-smith-index-pictures")).toBeNull();
+  });
+
+  it("and not when it is paused, where the play button is the thing to press", () => {
+    show({ ...idle, paused: true, total: 8476, indexed: 1248 });
+    expect(screen.queryByTestId("ag-smith-index-pictures")).toBeNull();
+    expect(screen.getByTestId("ag-smith-resume")).toBeTruthy();
+  });
+
+  it("and not when there is genuinely nothing left to do", () => {
+    show({ ...idle, total: 8476, indexed: 8476 });
+    expect(screen.queryByTestId("ag-smith-index-pictures")).toBeNull();
+  });
+
+  it("can be paused even before the count is known", () => {
+    // Otherwise the one state with no information is also the one state
+    // with no controls.
+    show();
+    expect(screen.getByTestId("ag-smith-pause")).toBeTruthy();
+  });
+});

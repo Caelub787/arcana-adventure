@@ -132,7 +132,15 @@ describe("carrying the pass on after a restart", () => {
 
   it("only when there is something left to do", () => {
     expect(read()).toMatch(/notLookedAt\(\)/);
-    expect(read()).toMatch(/if \(left === null \|\| left <= 0\) return/);
+    expect(read()).toMatch(/left <= 0\) \{\s*return;/);
+  });
+
+  it("but tries anyway when it could not tell how many are left", () => {
+    // "Couldn't tell" used to be lumped in with "nothing to do", and a
+    // walk Drive refused counts zero. So a deploy ended with no pass
+    // running, no count and nothing on screen saying why.
+    expect(read()).toMatch(/if \(left === null\) \{/);
+    expect(read()).toMatch(/trying a pass anyway/);
   });
 
   it("and waits a moment, since a deploy is the busiest the box ever is", () => {

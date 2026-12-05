@@ -755,6 +755,13 @@ const COUNT_GOOD_FOR = 10 * 60_000;
  * Also shared while it is happening, so two things asking at once get one
  * walk between them rather than one each.
  */
+/** Has a walk ever come back with pictures in it? */
+let everSawPictures = false;
+export function walkedSomethingOnce(): boolean { return everSawPictures; }
+
+/** Was the last walk one that came back with nothing it should have had? */
+let lastWalkEmpty = false;
+
 export async function libraryNow(onSoFar?: (pictures: number, folders: number) => void): Promise<Pic[]> {
   const now = Date.now();
   if (counted && now - counted.at <= COUNT_GOOD_FOR) return counted.all;
@@ -765,8 +772,14 @@ export async function libraryNow(onSoFar?: (pictures: number, folders: number) =
       // A walk that came back with nothing, where something was known
       // before, is Drive saying no rather than a library being emptied.
       // Keeping the old answer beats replacing it with a wrong one.
-      if (emptyIsSuspicious(all.length, counted?.all.length ?? null) && counted) return counted.all;
+      lastWalkEmpty = emptyIsSuspicious(all.length, everSawPictures ? (counted?.all.length ?? 1) : null);
+      if (lastWalkEmpty) {
+        state = { ...state, lastError: "Drive didn't list anything in the picture library." };
+        return counted?.all ?? [];
+      }
+      if (all.length) everSawPictures = true;
       counted = { at: Date.now(), all };
+      state = { ...state, total: all.length };
       return all;
     } finally {
       counting = null;
@@ -775,10 +788,19 @@ export async function libraryNow(onSoFar?: (pictures: number, folders: number) =
   return counting;
 }
 
+/**
+ * How many pictures have never been looked at, or null if it cannot tell.
+ *
+ * Null matters as much as the number. Everything that decides whether to
+ * start a pass stops when there is nothing left, and a walk Drive refused
+ * also counts zero. That is how the server went quiet with no pass
+ * running, no count, no error and nothing on screen to press.
+ */
 export async function notLookedAt(): Promise<number | null> {
   if (!(await libraryUsable())) return null;
   try {
     const all = await libraryNow();
+    if (lastWalkEmpty) return null;
     const have = await savedCaptions();
     return Math.max(0, all.length - have.size);
   } catch (e: any) {
@@ -788,7 +810,7 @@ export async function notLookedAt(): Promise<number | null> {
 }
 
 /** The count is stale the moment a pass adds to it. For tests, too. */
-export function forgetCount(): void { counted = null; counting = null; }
+export function forgetCount(): void { counted = null; counting = null; lastWalkEmpty = false; }
 
 /**
  * Look at everything in the library that hasn't been looked at yet.

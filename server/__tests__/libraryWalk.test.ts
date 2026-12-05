@@ -127,3 +127,42 @@ describe("walking it twice for one pass", () => {
     expect(listings.calls).toBeGreaterThan(after);
   });
 });
+
+describe("a walk that found nothing, at boot", () => {
+  it("is not reported as 'nothing left to do'", async () => {
+    // keepLookingAtPictures stops when nothing is left. A walk Drive
+    // refused also looks like nothing left, so the server went quiet, no
+    // pass ran, and the panel had no count, no error and no button. The
+    // count has to be able to say "I could not tell".
+    const { notLookedAt, forgetCount } = await import("../imageIndex");
+    listings.images.clear();
+    listings.folders.clear();
+    forgetCount();
+    expect(await notLookedAt()).toBeNull();
+  });
+
+  it("says why, rather than nothing", async () => {
+    const { indexState } = await import("../imageIndex");
+    expect(indexState().lastError ?? "").toMatch(/didn't list|did not list/i);
+  });
+
+  it("because it has seen the library work once, and remembers", async () => {
+    // This is the whole basis for not believing the zero. Before a good
+    // walk has ever happened, zero is taken at face value, because a
+    // genuinely empty library has to be allowed to be empty.
+    const { walkedSomethingOnce, emptyIsSuspicious } = await import("../imageIndex");
+    expect(walkedSomethingOnce()).toBe(true);
+    expect(emptyIsSuspicious(0, null)).toBe(true);
+    expect(emptyIsSuspicious(0, 0)).toBe(false);
+  });
+});
+
+describe("the size the panel is told", () => {
+  it("comes from the walk, even before a pass has run", async () => {
+    const { libraryNow, indexState, forgetCount } = await import("../imageIndex");
+    deepLibrary();
+    forgetCount();
+    await libraryNow();
+    expect(indexState().total).toBe(6 ** 4);
+  });
+});

@@ -419,7 +419,7 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running, on
   // moving at all is most of what somebody wants from the line.
   const along = pics.total ? Math.min(100, (pics.indexed / pics.total) * 100) : 0;
   /** Stopping and starting is only offered while there is something to stop. */
-  const canStop = !!onPause && pics.ready && !stale && !!left;
+  const canStop = !!onPause && pics.ready && !stale && left !== 0;
 
   return (
     <div className={`flex gap-2 border-b border-stone-800 bg-stone-900/50 px-2.5 py-1 text-[10px] text-stone-400 ${stale ? "items-start" : "items-center"}`} data-testid="ag-smith-pictures">
@@ -440,7 +440,7 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running, on
                 : broke
                   ? `Stopped looking at your pictures: ${pics.lastError}${left ? ` (${count(left)} to go)` : ""}`
                   : left === null
-                    ? "Counting what's in your picture library."
+                    ? "Nothing has counted your picture library yet. Start it and it works through them on your computer."
                     : left > 0
                       ? `${count(left)} of ${count(pics.total ?? 0)} pictures still to look at. It carries on by itself.`
                       : `${count(pics.total ?? 0)} pictures, all looked at.`}
@@ -491,7 +491,10 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running, on
         </button>
       )}
       {pics.working && <Loader2 className="h-3 w-3 shrink-0 animate-spin" style={{ color: GILT }} />}
-      {!pics.working && (broke || (pics.ready && !!left && left > 0)) && (
+      {/* Whenever there is something that could be started. Gating this on
+          knowing how many are left meant the one state with no
+          information was also the one state with no way out of it. */}
+      {!pics.working && !pics.paused && !stale && (broke || (pics.ready && !done)) && (
         <button
           type="button" onClick={onIndex}
           className="shrink-0 rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-stone-300 hover:border-stone-500"

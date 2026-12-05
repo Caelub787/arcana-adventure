@@ -872,7 +872,15 @@ async function keepLookingAtPictures(): Promise<void> {
       return;
     }
     const left = await imageIndex.notLookedAt();
-    if (left === null || left <= 0) return;
+    // Null is "couldn't tell", which is not the same as "nothing to do"
+    // and must not be treated as it: a walk Drive refused counts zero,
+    // and going quiet on that is how a deploy ended with no pass running
+    // and nothing on screen saying why.
+    if (left === null) {
+      log(`[images] couldn't tell how many are left${imageIndex.indexState().lastError ? `: ${imageIndex.indexState().lastError}` : ""}; trying a pass anyway`);
+    } else if (left <= 0) {
+      return;
+    }
     // The owner's own computer does the looking, through the subscription
     // they already pay for. The API only if they have asked for it.
     const prefer = await pc.preferred(smith.ownerEmail).catch(() => "pc" as const);
