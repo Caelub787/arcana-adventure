@@ -463,16 +463,21 @@ export async function captionSome(
     await inParallel(some, Math.min(AT_ONCE, run), (pic) => fetchOne(pic, batch));
     if (!batch.length) continue;
 
+    // Looked up without regard for case. An id that came back with one
+    // letter in the wrong case is still that picture, and throwing the
+    // caption away over it means doing the whole thing again for nothing.
+    const byId = new Map(batch.map((b) => [b.pic.fileId.toLowerCase(), b.pic]));
     const wrote = new Set<string>();
     const keep = async (said: Map<string, string>) => {
       for (const [id, raw] of Array.from(said)) {
-        const shot = batch.find((b) => b.pic.fileId === id);
-        if (!shot || wrote.has(id)) continue;
+        const pic = byId.get(String(id).trim().toLowerCase());
+        if (!pic || wrote.has(pic.fileId)) continue;
+        const shot = { pic };
         const caption = tidyCaption(raw);
         if (!caption) continue;
         try {
           await remember({ ...shot.pic, caption, thumb: undefined } as Pic);
-          wrote.add(id);
+          wrote.add(shot.pic.fileId);
           done++;
           onOne?.(done);
         } catch (e: any) {

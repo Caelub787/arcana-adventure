@@ -102,8 +102,13 @@ describe("the agent on the computer", () => {
     expect(src()).toMatch(/finally \{/);
   });
 
-  it("names each file by its id, since that is what the caption is filed under", () => {
-    expect(src()).toMatch(/replace\(\/\[\^A-Za-z0-9_-\]\/g, ""\)/);
+  it("names each file 1, 2, 3 and puts the real id back itself", () => {
+    // It used to name them after the Drive id and ask Claude to repeat
+    // it back. Forty random characters, eight at a time, forever: it
+    // described every picture correctly and named none of them in a way
+    // that could be matched, so nothing was ever saved.
+    expect(src()).toMatch(/byNumber\.set\(n, id\)/);
+    expect(src()).toMatch(/byNumber\.get\(/);
   });
 
   it("says which version it is, so an old copy is spotted", () => {

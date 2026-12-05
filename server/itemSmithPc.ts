@@ -112,10 +112,16 @@ export function pcState(now = Date.now()): {
  *
  * 1.2 could receive the job but ran Claude with no tools and one turn,
  * having just told it to read each picture with its Read tool. So it
- * could not open a single file and failed all eight, every time. It is
- * ruled out here for the same reason: it is not broken, it is old.
+ * could not open a single file and failed all eight, every time.
+ *
+ * 1.3 could open them and described all eight, but named each one by
+ * its forty character Drive id, which no model transcribes correctly
+ * eight times in a row. Nothing matched and nothing was saved, so it
+ * looked like success on the computer and zero on the screen.
+ *
+ * Both are ruled out here for the same reason: not broken, old.
  */
-export const LOOKS_FROM = "1.3";
+export const LOOKS_FROM = "1.4";
 
 /**
  * The version of the program this server is handing out.

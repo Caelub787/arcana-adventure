@@ -68,8 +68,11 @@ describe("the conversation path", () => {
 
 describe("the version", () => {
   it("went up, so every computer picks this up on its own", () => {
+    // Not pinned to a number: it moves. server/__tests__/captionIdsMatch
+    // pins the current one, and this only asks that it is new enough.
     const v = /^const VERSION = "([^"]+)"/m.exec(agent)?.[1];
-    expect(v).toBe("1.3");
+    expect(v).toBeTruthy();
+    expect(Number(v!.split(".")[1])).toBeGreaterThanOrEqual(3);
   });
 });
 
@@ -80,7 +83,8 @@ describe("the copies that cannot do this", () => {
     // 1.2 takes a picture job and cannot open a single file, so it fails
     // all eight, hands back nothing, and the pass concludes the pictures
     // are unreadable. Better to call it too old and let it update.
-    expect(/export const LOOKS_FROM = "([^"]+)"/.exec(pcSrc)?.[1]).toBe("1.3");
+    const from = /export const LOOKS_FROM = "([^"]+)"/.exec(pcSrc)?.[1];
+    expect(Number(from!.split(".")[1])).toBeGreaterThanOrEqual(3);
   });
 
   it("are told to update, and then do, because the check runs before the job", () => {

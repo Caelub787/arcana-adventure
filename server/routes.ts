@@ -18334,7 +18334,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
    */
   const agentOnly = (req: any, res: any): boolean => {
     const header = String(req.headers["authorization"] || "");
-    const given = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+    // Either way of presenting the same secret. 1.3 sent it as its own
+    // header when fetching an update, the server only read Authorization,
+    // so every self-update got a 404 and carried on with the old copy.
+    // Reading both is what lets those copies update themselves rather
+    // than waiting for somebody to download one by hand again.
+    const given = header.toLowerCase().startsWith("bearer ")
+      ? header.slice(7).trim()
+      : String(req.headers["x-arcana-agent"] || "").trim();
     if (!smithPc.isAgent(given)) { res.status(404).json({ error: "Not found" }); return false; }
     // Nothing a browser is looking at changes here, so there is nothing to
     // tell anyone. Said out loud because the claim route is held open for

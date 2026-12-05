@@ -50,7 +50,7 @@ import { createInterface } from "node:readline";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
-const VERSION = "1.3";
+const VERSION = "1.4";
 
 /**
  * Your server's address, written in by the app when you downloaded this.
@@ -713,15 +713,26 @@ async function lookAt(cfg, job) {
   const shed = join(HOME, ".work", "pictures");
   rmSync(shed, { recursive: true, force: true });
   mkdirSync(shed, { recursive: true });
+  // 1, 2, 3 on disk, and the real ids kept here.
+  //
+  // They used to be named after their Google Drive id, which is forty odd
+  // random letters of both cases, and Claude was asked to repeat it back
+  // with each caption. It described all eight every time and got the ids
+  // slightly wrong, so nothing could be matched up and nothing was saved:
+  // forty minutes of "Said what 8 of them show" next to a panel reading
+  // 0 of 8,476. Echoing "3" is a thing a model cannot get wrong.
+  const byNumber = new Map();
+  const realIds = new Set();
   let wrote = 0;
   try {
     for (const p of job.pictures) {
       const kind = /^(jpeg|png|gif|webp)$/.test(String(p.kind)) ? p.kind : "png";
-      // Named by its id, because that is what the caption is filed under,
-      // and ids from Drive are letters, digits, dashes and underscores.
-      const id = String(p.id).replace(/[^A-Za-z0-9_-]/g, "");
+      const id = String(p.id ?? "");
       if (!id || typeof p.data !== "string") continue;
-      writeFileSync(join(shed, `${id}.${kind === "jpeg" ? "jpg" : kind}`), Buffer.from(p.data, "base64"));
+      const n = String(wrote + 1);
+      writeFileSync(join(shed, `${n}.${kind === "jpeg" ? "jpg" : kind}`), Buffer.from(p.data, "base64"));
+      byNumber.set(n, id);
+      realIds.add(id);
       wrote++;
     }
     if (!wrote) return { error: "none of those pictures could be written down" };
@@ -735,7 +746,18 @@ async function lookAt(cfg, job) {
       run = await runClaude(cfg, job.system, job.ask, { cwd: shed, minimal: true });
     }
     const answer = jsonIn(textOfRun(run.out));
-    if (answer && Array.isArray(answer.captions) && answer.captions.length) return { answer };
+    if (answer && Array.isArray(answer.captions) && answer.captions.length) {
+      // Put the real ids back. An answer that names a picture the long
+      // way round is right too, so that is taken as it comes.
+      const captions = [];
+      for (const c of answer.captions) {
+        const said = String(c?.id ?? "").trim().replace(/\.[a-z0-9]+$/i, "");
+        const id = byNumber.get(said) ?? (realIds.has(said) ? said : null);
+        if (id && c?.caption) captions.push({ id, caption: String(c.caption) });
+      }
+      if (captions.length) return { answer: { captions } };
+      return { error: `it described ${answer.captions.length} picture(s) but named none of them in a way that matches (version ${VERSION})` };
+    }
 
     // Say what came back, not just that nothing did.
     //
@@ -825,8 +847,12 @@ export function newerThan(have, want) {
  */
 async function updateSelf(cfg, theirs) {
   log(`A newer version is out (${theirs}, this is ${VERSION}). Updating.`);
+  // The same way everything else asks. It used to send its own header,
+  // which the server does not read, so every self-update got a 404 and
+  // said "carrying on with this one" — which is why updating by hand was
+  // still the only way it ever happened.
   const res = await fetch(`${cfg.url}/api/ca/item-smith/agent/script`, {
-    headers: { "x-arcana-agent": cfg.secret },
+    headers: { authorization: `Bearer ${cfg.secret}` },
   });
   if (!res.ok) { log(`Couldn't fetch it (${res.status}). Carrying on with this one.`); return false; }
   const src = await res.text();
