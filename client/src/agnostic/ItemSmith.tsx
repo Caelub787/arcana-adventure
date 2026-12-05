@@ -16,6 +16,7 @@ import { useAg } from "./hooks";
 import { useToast } from "@/hooks/use-toast";
 import { SMITH_ROOT, isPending, isWorking, pendingFolderFor } from "@shared/agnostic/smithFolders";
 import { agTypeLabel, type AgNote } from "@shared/agnostic/types";
+import { etaWords } from "@shared/agnostic/howLongLeft";
 import * as chats from "./smithChatStore";
 import { currentOf, ordered, busyCount, type Chat } from "./smithChats";
 
@@ -371,6 +372,15 @@ interface Pictures {
   ready: boolean; total: number | null; indexed: number; working: boolean; lastError: string | null;
   /** Why a pass that is achieving nothing is achieving nothing. */
   couldNotFetch?: number; couldNotCaption?: number; why?: string | null;
+  /** Walking Drive to see what is in there, before any looking starts. */
+  counting?: boolean;
+  /** Found so far while counting. */
+  found?: number;
+  /** Stopped on purpose. */
+  paused?: boolean;
+  /** Measured, not guessed. Null until there is enough to say. */
+  perMinute?: number | null;
+  etaMs?: number | null;
 }
 
 /**
@@ -388,8 +398,10 @@ interface Pictures {
  * out of the way. The only thing left to press is a retry, and that only
  * appears when a pass actually failed.
  */
-export function PictureLine({ pics, onIndex, onFill, filling, stale, running }: {
+export function PictureLine({ pics, onIndex, onFill, filling, stale, running, onPause }: {
   pics: Pictures; onIndex: () => void; onFill: () => void; filling: boolean;
+  /** Stop it, or start it again. */
+  onPause?: (paused: boolean) => void;
   /** The computer is there but is running a copy too old to look at pictures. */
   stale?: boolean;
   /** Which version it is running, so "I just updated it" can be checked. */
@@ -397,7 +409,15 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running }: 
 }) {
   const broke = !!pics.lastError && !pics.working;
   const left = pics.total === null ? null : Math.max(0, pics.total - pics.indexed);
-  const done = pics.ready && !pics.working && !broke && left === 0 && !stale;
+  const done = pics.ready && !pics.working && !broke && left === 0 && !stale && !pics.paused;
+  const count = (n: number) => n.toLocaleString();
+  const soFar = `${count(pics.indexed)} of ${count(pics.total ?? 0)}`;
+  const longer = etaWords(pics.etaMs ?? null);
+  // Something to watch that is not a number. On a job this long the bar
+  // moving at all is most of what somebody wants from the line.
+  const along = pics.total ? Math.min(100, (pics.indexed / pics.total) * 100) : 0;
+  /** Stopping and starting is only offered while there is something to stop. */
+  const canStop = !!onPause && pics.ready && !stale && !!left;
 
   return (
     <div className={`flex gap-2 border-b border-stone-800 bg-stone-900/50 px-2.5 py-1 text-[10px] text-stone-400 ${stale ? "items-start" : "items-center"}`} data-testid="ag-smith-pictures">
@@ -407,18 +427,38 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running }: 
           ? `Your computer is running version ${running || "an older one"} of the Arcana AI program, which can't look at pictures. Newer copies update themselves, but this one is from before that existed, so get it below and double-click it. Nothing else to do; it replaces what is installed and carries on.`
           : !pics.ready
           ? "This server can't reach your picture library, so nothing it makes can have a picture."
-          : pics.working
-            ? (pics.why
-                ? `Getting nowhere with your pictures (${pics.indexed.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()}): ${pics.why}`
-                : `Looking at your pictures, so it can find them by what they show: ${pics.indexed.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()}`)
-            : broke
-              ? `Stopped looking at your pictures: ${pics.lastError}${left ? ` (${left.toLocaleString()} to go)` : ""}`
-              : left === null
-                ? "Counting what's in your picture library."
-                : left > 0
-                  ? `${left.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()} pictures still to look at. It carries on by itself.`
-                  : `${(pics.total ?? 0).toLocaleString()} pictures, all looked at.`}
+          : pics.paused
+            ? `Paused at ${soFar} pictures. Press play and it carries on from here, nothing is done twice.`
+            : pics.counting
+              ? `Counting what's in your picture library: ${count(pics.found ?? 0)} found so far.`
+              : pics.working
+                ? (pics.why
+                    ? `Getting nowhere with your pictures (${soFar}): ${pics.why}`
+                    : `Looking at your pictures, so it can find them by what they show: ${soFar}${longer ? `, ${longer} left` : ""}`)
+                : broke
+                  ? `Stopped looking at your pictures: ${pics.lastError}${left ? ` (${count(left)} to go)` : ""}`
+                  : left === null
+                    ? "Counting what's in your picture library."
+                    : left > 0
+                      ? `${count(left)} of ${count(pics.total ?? 0)} pictures still to look at. It carries on by itself.`
+                      : `${count(pics.total ?? 0)} pictures, all looked at.`}
       </span>
+
+      {/* Stop and start. The computer doing the looking gets turned off at
+          night, and stopping on purpose beats it vanishing mid-run. */}
+      {canStop && (
+        <button
+          type="button"
+          onClick={() => onPause!(!pics.paused)}
+          className="shrink-0 rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-stone-300 hover:border-amber-600"
+          title={pics.paused
+            ? "Carry on from where it stopped. Nothing already looked at is looked at again."
+            : "Stop after the run it is on. Everything done so far is kept."}
+          data-testid={pics.paused ? "ag-smith-resume" : "ag-smith-pause"}
+        >
+          {pics.paused ? "Carry on" : "Pause"}
+        </button>
+      )}
 
       {/* The one thing that gets you out of this, next to the sentence that
           says you are stuck. The setup page has it too, but that page is
@@ -513,6 +553,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
   // Whether the GM's computer is there changes on its own, with nothing in
   // the browser to notice it, so this is asked rather than pushed. Every few
   // seconds while the panel is open, and never when it isn't.
+  const moving = !!(pics?.working || pics?.counting);
   useEffect(() => {
     let live = true;
     const look = () => {
@@ -528,9 +569,29 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
         .catch(() => {});
     };
     look();
-    const every = setInterval(look, 6000);
+    // Quick while something is moving, slow while nothing is. A count that
+    // updates every six seconds on an eight hour job reads as frozen.
+    const every = setInterval(look, moving ? 2000 : 6000);
     return () => { live = false; clearInterval(every); };
-  }, []);
+  }, [moving]);
+
+  const pausePictures = useCallback(async (paused: boolean) => {
+    // Said on screen before the server answers: a button that does nothing
+    // for two seconds gets pressed again.
+    setPics((p) => (p ? { ...p, paused, working: paused ? false : p.working } : p));
+    try {
+      const res = await fetch("/api/ca/item-smith/images/pause", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paused }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(body?.error || "Couldn't do that");
+      if (body) setPics(body);
+    } catch (e: any) {
+      toast({ title: paused ? "Couldn't pause it" : "Couldn't start it again", description: e.message, variant: "destructive" });
+    }
+  }, [toast]);
 
   const lookAtPictures = useCallback(async () => {
     setPics((p) => (p ? { ...p, working: true } : p));
@@ -663,7 +724,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
       {setUp ? <SetUpThisPc onClose={() => setSetUp(false)} /> : (
       <div className="flex h-full flex-col">
         <ChatStrip key_={key} now={now} />
-        {pics && <PictureLine pics={pics} onIndex={lookAtPictures} onFill={fillPictures} filling={filling} stale={!!brain?.pc.awake && brain?.pc.canLook === false} running={brain?.pc.version} />}
+        {pics && <PictureLine pics={pics} onIndex={lookAtPictures} onFill={fillPictures} filling={filling} onPause={pausePictures} stale={!!brain?.pc.awake && brain?.pc.canLook === false} running={brain?.pc.version} />}
         {/* The conversation */}
         <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5">
           {!turns.length && (

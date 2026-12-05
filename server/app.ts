@@ -367,6 +367,12 @@ async function ensureKnowledgeSystemSchema() {
        prefer text NOT NULL DEFAULT 'pc',
        updated_at timestamp NOT NULL DEFAULT now()
      )`,
+    // Looking at the library stopped on purpose. Here rather than in the
+    // process, because the reason to stop it is usually that the computer
+    // doing the looking is about to be turned off, and a deploy in the
+    // night should not quietly start it up again against an absent
+    // computer.
+    `ALTER TABLE IF EXISTS item_smith_prefs ADD COLUMN IF NOT EXISTS scan_paused boolean NOT NULL DEFAULT false`,
     // The map document: layers, and every non-terrain thing on the map.
     `ALTER TABLE IF EXISTS maps ADD COLUMN IF NOT EXISTS style text NOT NULL DEFAULT 'blank'`,
     `ALTER TABLE IF EXISTS maps ADD COLUMN IF NOT EXISTS grid jsonb`,
@@ -858,11 +864,17 @@ async function keepLookingAtPictures(): Promise<void> {
     if (!smith?.api) return;
     const imageIndex = await import("./imageIndex");
     if (!(await imageIndex.libraryUsable())) return;
+    const pc = await import("./itemSmithPc");
+    // Stopped on purpose stays stopped through a restart.
+    if (await pc.scanPaused(smith.ownerEmail).catch(() => false)) {
+      imageIndex.setPaused(true);
+      log("[images] looking at pictures is paused; leaving it alone");
+      return;
+    }
     const left = await imageIndex.notLookedAt();
     if (left === null || left <= 0) return;
     // The owner's own computer does the looking, through the subscription
     // they already pay for. The API only if they have asked for it.
-    const pc = await import("./itemSmithPc");
     const prefer = await pc.preferred(smith.ownerEmail).catch(() => "pc" as const);
     const pick = await imageIndex.lookerNow(pc, smith.api, prefer);
     if ("why" in pick) { log(`[images] ${left} to look at, but: ${pick.why}`); return; }

@@ -90,3 +90,79 @@ describe("before anything has been counted", () => {
     expect(screen.getByTestId("ag-smith-picture-says").textContent).toContain("all looked at");
   });
 });
+
+/**
+ * The line while eight thousand pictures are being looked at.
+ *
+ * This is hours of work, which is fine, but only if the line says where
+ * it is and when it will be done. A number that has not moved in ten
+ * minutes is indistinguishable from a crash, and that has now been the
+ * complaint three separate times.
+ */
+describe("while it is working through them", () => {
+  const working = {
+    ready: true, working: true, indexed: 1248, total: 8476, lastError: null, why: null,
+    counting: false, found: 0, paused: false, perMinute: 48, etaMs: 2.6 * 3600_000,
+  } as any;
+
+  const line = (p: any) => {
+    render(<PictureLine pics={p} onIndex={() => {}} onFill={() => {}} filling={false} onPause={() => {}} />);
+    return screen.getByTestId("ag-smith-pictures").textContent ?? "";
+  };
+
+  it("says exactly how many of how many", () => {
+    expect(line(working)).toContain("1,248 of 8,476");
+  });
+
+  it("says how much longer", () => {
+    expect(line(working)).toContain("about 3 hours");
+  });
+
+  it("does not invent a time it has not measured yet", () => {
+    expect(line({ ...working, etaMs: null })).not.toContain("about");
+  });
+
+  it("can be stopped", () => {
+    render(<PictureLine pics={working} onIndex={() => {}} onFill={() => {}} filling={false} onPause={() => {}} />);
+    expect(screen.getByTestId("ag-smith-pause")).toBeTruthy();
+  });
+
+  it("says what it found while it is still counting", () => {
+    expect(line({ ...working, counting: true, found: 3200, total: null })).toContain("3,200");
+  });
+});
+
+describe("when it has been stopped", () => {
+  const paused = {
+    ready: true, working: false, indexed: 1248, total: 8476, lastError: null, why: null,
+    counting: false, found: 0, paused: true, perMinute: null, etaMs: null,
+  } as any;
+
+  const shown = (on: () => void = () => {}) => {
+    render(<PictureLine pics={paused} onIndex={() => {}} onFill={() => {}} filling={false} onPause={on} />);
+    return screen.getByTestId("ag-smith-pictures").textContent ?? "";
+  };
+
+  it("says it is stopped and where it got to", () => {
+    const t = shown();
+    expect(t.toLowerCase()).toContain("paused");
+    expect(t).toContain("1,248 of 8,476");
+  });
+
+  it("promises that starting again does not start over", () => {
+    expect(shown().toLowerCase()).toContain("carries on");
+  });
+
+  it("offers play, not pause", () => {
+    shown();
+    expect(screen.getByTestId("ag-smith-resume")).toBeTruthy();
+    expect(screen.queryByTestId("ag-smith-pause")).toBeNull();
+  });
+
+  it("does not offer to fill in missing pictures while it is half done", () => {
+    // That button hands out the best of what has been looked at so far,
+    // which on a quarter-scanned library is confidently wrong.
+    shown();
+    expect(screen.queryByTestId("ag-smith-fill-pictures")).toBeNull();
+  });
+});

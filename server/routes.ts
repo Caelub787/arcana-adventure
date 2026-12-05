@@ -18224,6 +18224,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   /**
+   * Stop looking at pictures, or start again.
+   *
+   * The reason this exists is that the looking happens on a computer that
+   * gets turned off. Stopping it on purpose beats the computer vanishing
+   * mid-run, and it survives a restart, so a deploy at two in the morning
+   * does not quietly start asking a computer that is asleep.
+   *
+   * Nothing is lost either way: every run of eight is written down as it
+   * comes back, so starting again carries on from there rather than from
+   * the beginning.
+   */
+  app.post("/api/ca/item-smith/images/pause", requireAuth, async (req, res) => {
+    const smith = await smithOwner(req);
+    if (!smith) return res.status(404).json({ error: "Not found" });
+    const on = req.body?.paused !== false;
+    imageIndex.setPaused(on);
+    await smithPc.setScanPaused(smith.ownerEmail, on).catch((e: any) =>
+      console.error("Item smith: couldn't remember the pause:", e?.message || e));
+    // Starting again starts a pass, since the point of pressing play is
+    // that it should get going. Not awaited: the pass runs for hours.
+    if (!on && (await imageIndex.libraryUsable())) {
+      void (async () => {
+        try {
+          // The pass that was stopping has to finish stopping first.
+          await imageIndex.whenIdle();
+          if (imageIndex.isPaused()) return;
+          const prefer = await smithPc.preferred(smith.ownerEmail).catch(() => "pc" as const);
+          const who = await imageIndex.lookerNow(smithPc, smith.api, prefer);
+          if (!("why" in who)) await imageIndex.indexLibrary(who.looker);
+        } catch (e: any) {
+          console.error("Item smith: couldn't start looking again:", e?.message || e);
+        }
+      })();
+    }
+    res.json(imageIndex.indexState());
+  });
+
+  /**
    * The library was refreshed: look at whatever is new in it.
    *
    * The captions are a memory, kept in the database, so this is never the
@@ -18241,6 +18279,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (!smith || !(await imageIndex.libraryUsable())) return res.json({ started: false });
     const state = imageIndex.indexState();
     if (state.working) return res.json({ started: false, working: true });
+    if (state.paused) return res.json({ started: false, paused: true });
     const prefer = await smithPc.preferred(smith.ownerEmail).catch(() => "pc" as const);
     const who = await imageIndex.lookerNow(smithPc, smith.api, prefer);
     if ("why" in who) return res.json({ started: false });

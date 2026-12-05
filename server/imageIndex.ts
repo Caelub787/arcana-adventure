@@ -94,7 +94,7 @@ export async function libraryUsable(): Promise<boolean> {
  * Walked a folder at a time rather than searched, because a search needs
  * something to search for and the whole point is that the names say little.
  */
-export async function walkLibrary(): Promise<Pic[]> {
+export async function walkLibrary(onFound?: (sofar: number) => void): Promise<Pic[]> {
   const out: Pic[] = [];
   const seen = new Set<string>();
   const walk = async (id: string, path: string, depth: number): Promise<void> => {
@@ -102,6 +102,10 @@ export async function walkLibrary(): Promise<Pic[]> {
     seen.add(id);
     const [images, folders] = await Promise.all([listImages(id), listFolders(id)]);
     for (const f of images) out.push({ fileId: f.id, name: f.name, folder: path, caption: "", thumb: f.thumbnailLink });
+    // A few hundred folders of a few hundred pictures is minutes of
+    // nothing to show. Saying "found 3,200 so far" is the difference
+    // between waiting and wondering whether it died.
+    onFound?.(out.length);
     // Sisters at once rather than one after another: a library filed into a
     // few hundred folders spent most of the walk waiting for Drive.
     await inParallel(folders, 6, (sub) => walk(sub.id, path ? `${path}/${sub.name}` : sub.name, depth + 1));
@@ -273,6 +277,10 @@ export function pcLooker(pc: { look(pictures: any[], answerMs?: number): Promise
       // computer runs one job at a time anyway and queueing a hundred
       // behind each other only makes the first one time out.
       for (let i = 0; i < batch.length; i += PER_RUN) {
+        // Between runs, so "pause" means seconds. A batch of 240 is half
+        // an hour on the computer, and a pause you wait half an hour for
+        // is not a pause.
+        if (state.paused) break;
         const some = batch.slice(i, i + PER_RUN);
         try {
           const said = await pc.look(some.map(({ pic, kind, data }) => ({
@@ -485,6 +493,68 @@ export async function lookFor(want: string, limit = 5): Promise<{ pic: Pic; scor
   return bestOf(want, (await savedCaptions()).values(), limit);
 }
 
+// --- how fast, and how much longer ------------------------------------------------
+
+/** Enough runs to mean something. Below this it is one sample and a guess. */
+const ENOUGH = 3;
+/** Only the recent past counts: a computer that wakes up should be believed. */
+const REMEMBER_FOR = 15 * 60_000;
+
+/**
+ * How fast it is getting through them, and therefore how much longer.
+ *
+ * Measured rather than assumed, because the answer depends entirely on the
+ * computer: how quickly Claude reads eight pictures there, how fast the
+ * connection is, whether somebody is also playing a game on it. A number
+ * worked out from a constant would be wrong for everybody.
+ *
+ * Two things it deliberately does not do. It does not count time while
+ * paused, or stopping overnight teaches it that it does one picture an
+ * hour and the answer becomes "about a year". And it only looks at the
+ * last quarter of an hour, so a bad patch early on stops mattering once
+ * it is going properly.
+ */
+export class Pace {
+  private marks: { at: number; n: number }[] = [];
+  private since: number | null = null;
+  constructor(private readonly clock: () => number = Date.now) {}
+
+  /** Some pictures just got finished. */
+  did(n: number): void {
+    const at = this.clock();
+    if (this.since === null) this.since = at;
+    this.marks.push({ at, n });
+    const from = at - REMEMBER_FOR;
+    while (this.marks.length > 1 && this.marks[0].at < from) this.marks.shift();
+  }
+
+  /** Paused. The clock stops with it. */
+  stopped(): void { this.marks = []; this.since = null; }
+  /** Going again. Nothing is held against it for the time it was off. */
+  started(): void { this.marks = []; this.since = null; }
+  /** A new pass: the old pace is about a different pile of pictures. */
+  reset(): void { this.stopped(); }
+
+  /** Pictures a minute, or null while it is too early to say. */
+  perMinute(): number | null {
+    if (this.marks.length < ENOUGH || this.since === null) return null;
+    const spent = this.marks[this.marks.length - 1].at - this.since;
+    if (spent <= 0) return null;
+    const done = this.marks.reduce((t, m) => t + m.n, 0);
+    return (done / spent) * 60_000;
+  }
+
+  /** Milliseconds until the last one, or null while it is too early to say. */
+  leftMs(left: number): number | null {
+    const rate = this.perMinute();
+    if (!rate || left <= 0) return null;
+    return (left / rate) * 60_000;
+  }
+}
+
+/** Said in words. Shared with the panel so both say the same thing. */
+export { etaWords } from "@shared/agnostic/howLongLeft";
+
 // --- how far along ---------------------------------------------------------------
 
 export interface IndexState {
@@ -516,13 +586,80 @@ export interface IndexState {
   couldNotFetch: number;
   couldNotCaption: number;
   why: string | null;
+  /**
+   * Walking Drive to see what is in there.
+   *
+   * A few hundred folder listings, minutes long on a big library, and
+   * nothing to show for it. Said out loud rather than left as a silence
+   * that looks like a hang.
+   */
+  counting: boolean;
+  /** Pictures found so far while counting. */
+  found: number;
+  /**
+   * Stopped on purpose by the owner, and still stopped after a restart.
+   *
+   * The computer gets turned off at night. Without this the only way to
+   * stop is to turn it off mid-run, which loses that run and leaves the
+   * server asking a computer that is not there.
+   */
+  paused: boolean;
+  /** Pictures a minute, measured. Null until there is enough to say. */
+  perMinute: number | null;
+  /** How much longer, in milliseconds. Null until there is enough to say. */
+  etaMs: number | null;
 }
 
-let state: IndexState = { ready: false, complete: false, total: null, indexed: 0, working: false, lastError: null, couldNotFetch: 0, couldNotCaption: 0, why: null };
+let state: IndexState = {
+  ready: false, complete: false, total: null, indexed: 0, working: false, lastError: null,
+  couldNotFetch: 0, couldNotCaption: 0, why: null,
+  counting: false, found: 0, paused: false, perMinute: null, etaMs: null,
+};
 let pass: Promise<void> | null = null;
+const pace = new Pace();
 
 export function indexState(): IndexState {
-  return { ...state, ready: libraryReady() };
+  const left = state.total === null ? 0 : Math.max(0, state.total - state.indexed);
+  return {
+    ...state,
+    ready: libraryReady(),
+    perMinute: state.working ? pace.perMinute() : null,
+    etaMs: state.working ? pace.leftMs(left) : null,
+  };
+}
+
+/**
+ * Wait for whatever is running to stop.
+ *
+ * Pausing lets the pass wind down rather than killing it, which takes as
+ * long as the run of eight it is on. Pressing play inside that window used
+ * to be handed the dying pass, which then ended, leaving nothing running
+ * and a play button that had visibly done nothing.
+ */
+export async function whenIdle(): Promise<void> {
+  for (let i = 0; i < 60 && pass; i++) {
+    await pass.catch(() => {});
+    if (!pass) return;
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
+/** Is a pass meant to be running? Read once at boot, then kept here. */
+export function isPaused(): boolean { return state.paused; }
+
+/**
+ * Stop, or start again.
+ *
+ * Stopping does not throw anything away: every run of eight is already
+ * written down, so starting again picks up exactly where it stopped. It
+ * takes effect between runs, which on the computer is seconds rather than
+ * the half hour a batch of 240 takes.
+ */
+export function setPaused(on: boolean): void {
+  if (state.paused === on) return;
+  state = { ...state, paused: on };
+  if (on) pace.stopped();
+  else pace.started();
 }
 
 /**
@@ -568,13 +705,17 @@ export function forgetCount(): void { counted = null; }
  */
 export function indexLibrary(looker: Looker): Promise<void> {
   if (pass) return pass;
+  if (state.paused) return Promise.resolve();
   pass = (async () => {
-    state = { ...state, working: true, lastError: null };
+    pace.reset();
+    state = { ...state, working: true, lastError: null, counting: true, found: 0 };
     try {
-      const all = await walkLibrary();
+      // Counting is minutes of silence on a big library, so it says what it
+      // has found as it goes.
+      const all = await walkLibrary((sofar) => { state = { ...state, found: sofar }; });
       const have = await savedCaptions();
       const already = all.filter((p) => have.has(p.fileId)).length;
-      state = { ...state, total: all.length, indexed: already, couldNotFetch: 0, couldNotCaption: 0, why: null };
+      state = { ...state, counting: false, total: all.length, indexed: already, couldNotFetch: 0, couldNotCaption: 0, why: null };
       counted = { at: Date.now(), total: all.length };
       // Only what has never been looked at. The captions live in the
       // database, so a second pass costs nothing for everything already
@@ -586,9 +727,13 @@ export function indexLibrary(looker: Looker): Promise<void> {
       let done = 0, big = 0;
       const startedAt = looker.where === "api" ? (await ledger.budget()).usedMicro : 0;
       for (let i = 0; i < todo.length; i += BATCH) {
+        if (state.paused) break;
         const from = already + done;
+        let last = 0;
         const { done: n, fullSized, noFetch, noCaption, why } = await captionSome(looker, todo.slice(i, i + BATCH), (k) => {
           state = { ...state, indexed: from + k };
+          pace.did(k - last);
+          last = k;
         });
         done += n;
         big += fullSized;
@@ -614,7 +759,9 @@ export function indexLibrary(looker: Looker): Promise<void> {
         }
       }
       // Got to the end of the list with nothing left and nothing wrong.
-      if (!state.lastError) state = { ...state, complete: true };
+      // Stopping on purpose is neither: there is more to do, and nothing
+      // went wrong, so it is left as it is for next time.
+      if (!state.lastError && !state.paused) state = { ...state, complete: true };
       if (done) {
         const spent = looker.where === "api" ? (await ledger.budget()).usedMicro - startedAt : 0;
         console.log(
@@ -626,7 +773,7 @@ export function indexLibrary(looker: Looker): Promise<void> {
       console.error("Image index: the pass failed:", e?.message || e);
       state = { ...state, lastError: String(e?.message || e).slice(0, 200) };
     } finally {
-      state = { ...state, working: false };
+      state = { ...state, working: false, counting: false };
       pass = null;
     }
   })();

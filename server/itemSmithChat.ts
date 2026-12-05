@@ -398,11 +398,13 @@ async function runStrip(store: ScopeStore, asked: Strip[]): Promise<{ made: Draf
   const made: DraftResult[] = [];
   const failed: string[] = [];
   for (const x of asked.slice(0, 25)) {
-    const found = findSheet(store, x?.sheet);
+    const wantButton = String(x?.button ?? "").trim().toLowerCase();
+    const found = findSheet(store, x?.sheet, (n) =>
+      store.actionsOf(n.id).some((a) => a.name.trim().toLowerCase() === wantButton));
     const note = found.note;
     if (!note) { failed.push(`Couldn't take a button off "${x?.sheet}": ${found.why}`); continue; }
     if (!isDraft(note)) { failed.push(`"${note.name}" isn't one of the smith's drafts, so its buttons weren't touched.`); continue; }
-    const want = String(x?.button ?? "").trim().toLowerCase();
+    const want = wantButton;
     const action = store.actionsOf(note.id).find((a) => a.name.trim().toLowerCase() === want);
     if (!action) {
       const has = store.actionsOf(note.id).map((a) => a.name);
@@ -649,7 +651,7 @@ async function runTune(store: ScopeStore, tunings: Tuning[]): Promise<{ made: Dr
   const failed: string[] = [];
 
   for (const t of tunings.slice(0, 25)) {
-    const found = findSheet(store, t?.sheet);
+    const found = findSheet(store, t?.sheet, (n) => !!findRoll(store, n.id, t?.roll));
     if (!found.note) { failed.push(`Couldn't change a roll on "${t?.sheet}": ${found.why}`); continue; }
     const note = found.note;
     if (!isDraft(note)) {
@@ -748,14 +750,43 @@ async function runTune(store: ScopeStore, tunings: Tuning[]): Promise<{ made: Dr
 export interface Gift { sheet: string; to: string; qty?: string; note?: string }
 
 /**
+ * Sheets that are a category rather than a thing.
+ *
+ * A weapon kind is not a weapon; a species is not a creature. They exist to
+ * be chosen from, and they are named after the thing that led to them being
+ * made, which is why the collision below is the normal case and not a rare
+ * one.
+ */
+const A_CATEGORY = new Set(["weapon_type", "species", "trait", "skill"]);
+
+/** What to call one in a sentence, for the moment somebody has to choose. */
+const whatItIs = (type: string): string =>
+  type === "weapon_type" ? "weapon kind" : type.replace(/_/g, " ");
+
+/**
  * The one sheet that name means.
  *
  * An id, then an exact name, then a name ignoring case and spacing. Never a
  * guess at a near miss: two swords called nearly the same thing and a wrong
  * pick is a wrong sheet in somebody's bag, so an ambiguous name is reported
  * rather than resolved.
+ *
+ * Two things settle a tie before it gets reported, because the smith makes
+ * a weapon and a weapon kind of the same name every single time and sending
+ * the GM a pair of ids is not an answer:
+ *
+ * `narrow` is the caller saying what it needs the sheet to have — the roll
+ * it is about to change, the button it is about to take off. One sheet
+ * having it and the other not is not a guess, it is the question.
+ *
+ * And failing that, a thing beats a category. "Put a picture on Sword"
+ * means the sword. Nobody illustrates a category.
  */
-export function findSheet(store: ScopeStore, who: string): { note?: AgNote; why?: string } {
+export function findSheet(
+  store: ScopeStore,
+  who: string,
+  narrow?: (n: AgNote) => boolean,
+): { note?: AgNote; why?: string } {
   const want = String(who ?? "").trim();
   if (!want) return { why: "no sheet was named" };
   const byId = store.notes.get(want);
@@ -763,13 +794,26 @@ export function findSheet(store: ScopeStore, who: string): { note?: AgNote; why?
 
   const real = Array.from(store.notes.values()).filter((n) => !n.isTemplate);
   const loose = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
-  for (const match of [
+
+  /** Narrow a tie, but never down to nothing: no answer is worse than this one. */
+  const thin = (match: AgNote[], by: (n: AgNote) => boolean): AgNote[] => {
+    const left = match.filter(by);
+    return left.length ? left : match;
+  };
+
+  for (const found of [
     real.filter((n) => n.name === want),
     real.filter((n) => loose(n.name) === loose(want)),
   ]) {
+    let match = found;
+    if (match.length > 1 && narrow) match = thin(match, narrow);
+    if (match.length > 1) match = thin(match, (n) => !A_CATEGORY.has(n.type));
     if (match.length === 1) return { note: match[0] };
     if (match.length > 1) {
-      return { why: `"${want}" is the name of ${match.length} sheets, say which by id: ${match.slice(0, 6).map((n) => `${n.name} (${n.id})`).join(", ")}` };
+      return {
+        why: `"${want}" is the name of ${match.length} sheets, say which by id: ` +
+          match.slice(0, 6).map((n) => `${n.name}, the ${whatItIs(n.type)} (${n.id})`).join("; "),
+      };
     }
   }
   const near = real.filter((n) => loose(n.name).includes(loose(want))).slice(0, 4);

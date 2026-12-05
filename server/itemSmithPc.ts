@@ -585,6 +585,33 @@ export async function preferred(ownerEmail: string): Promise<Brain> {
   }
 }
 
+/**
+ * Has the owner stopped the picture scan?
+ *
+ * Kept with the brain preference because it is the same kind of fact: it
+ * is about the owner's computer, not about a campaign, and there is one
+ * owner.
+ */
+export async function scanPaused(ownerEmail: string): Promise<boolean> {
+  try {
+    const { rows } = await (await poolOf()).query(
+      `SELECT scan_paused FROM item_smith_prefs WHERE owner_email = $1`, [ownerEmail.toLowerCase()],
+    );
+    return rows[0]?.scan_paused === true;
+  } catch (e: any) {
+    console.error("Item smith: couldn't read whether scanning is paused:", e?.message || e);
+    return false;
+  }
+}
+
+export async function setScanPaused(ownerEmail: string, on: boolean): Promise<void> {
+  await (await poolOf()).query(
+    `INSERT INTO item_smith_prefs (owner_email, prefer, scan_paused, updated_at) VALUES ($1, 'pc', $2, now())
+     ON CONFLICT (owner_email) DO UPDATE SET scan_paused = EXCLUDED.scan_paused, updated_at = now()`,
+    [ownerEmail.toLowerCase(), !!on],
+  );
+}
+
 export async function setPreferred(ownerEmail: string, prefer: Brain): Promise<void> {
   await (await poolOf()).query(
     `INSERT INTO item_smith_prefs (owner_email, prefer, updated_at) VALUES ($1, $2, now())
