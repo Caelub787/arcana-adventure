@@ -18144,7 +18144,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       available: true,
       model: MODEL_FOR_SMITH,
       spend: {
-        used: b.usedMicro / 1e6, cap: b.capMicro / 1e6, month: b.month, room: b.room,
+        used: b.usedMicro / 1e6, cap: b.capMicro / 1e6, month: b.month, room: b.room, known: b.known,
         // Where it went. "The budget is spent" is not an answer when the
         // conversations were free, and looking at eight thousand pictures
         // is a quite different thing from asking for a sword.

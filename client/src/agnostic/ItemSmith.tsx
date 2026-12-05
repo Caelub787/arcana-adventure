@@ -34,13 +34,15 @@ const INPUT_MAX = 260;
 
 interface Spend {
   used: number; cap: number; month: string; room: boolean;
+  /** False when the ledger could not be read and `used` is a stand-in. */
+  known?: boolean;
   /** Where it went, model by model. */
   on?: { model: string; used: number; calls: number }[];
 }
 /** Where the thinking happens: the GM's own computer, or the API. */
 interface Brain {
   prefer: "pc" | "api";
-  pc: { awake: boolean; secondsSince: number | null; version: string | null };
+  pc: { awake: boolean; secondsSince: number | null; version: string | null; canLook?: boolean };
   hasApi: boolean;
   /** Whether the deployment is set up for a computer to connect at all. */
   pcSetUp: boolean;
@@ -365,7 +367,11 @@ function ChatStrip({ key_, now }: { key_: string; now: ReturnType<typeof chats.s
 }
 
 /** How much of the picture library has been looked at. */
-interface Pictures { ready: boolean; total: number | null; indexed: number; working: boolean; lastError: string | null }
+interface Pictures {
+  ready: boolean; total: number | null; indexed: number; working: boolean; lastError: string | null;
+  /** Why a pass that is achieving nothing is achieving nothing. */
+  couldNotFetch?: number; couldNotCaption?: number; why?: string | null;
+}
 
 /**
  * A line about the pictures, while there is something to say.
@@ -382,21 +388,27 @@ interface Pictures { ready: boolean; total: number | null; indexed: number; work
  * out of the way. The only thing left to press is a retry, and that only
  * appears when a pass actually failed.
  */
-function PictureLine({ pics, onIndex, onFill, filling }: {
+function PictureLine({ pics, onIndex, onFill, filling, stale }: {
   pics: Pictures; onIndex: () => void; onFill: () => void; filling: boolean;
+  /** The computer is there but is running a copy too old to look at pictures. */
+  stale?: boolean;
 }) {
   const broke = !!pics.lastError && !pics.working;
   const left = pics.total === null ? null : Math.max(0, pics.total - pics.indexed);
-  const done = pics.ready && !pics.working && !broke && left === 0;
+  const done = pics.ready && !pics.working && !broke && left === 0 && !stale;
 
   return (
     <div className="flex items-center gap-2 border-b border-stone-800 bg-stone-900/50 px-2.5 py-1 text-[10px] text-stone-400" data-testid="ag-smith-pictures">
       <Images className="h-3 w-3 shrink-0 opacity-70" />
       <span className="flex-1 min-w-0 truncate">
-        {!pics.ready
+        {stale
+          ? "The program on your computer is an older one that can't look at pictures. Press \"set up this computer\" below and run the launcher again."
+          : !pics.ready
           ? "This server can't reach your picture library, so nothing it makes can have a picture."
           : pics.working
-            ? `Looking at your pictures, so it can find them by what they show: ${pics.indexed.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()}`
+            ? (pics.why
+                ? `Getting nowhere with your pictures (${pics.indexed.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()}): ${pics.why}`
+                : `Looking at your pictures, so it can find them by what they show: ${pics.indexed.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()}`)
             : broke
               ? `Stopped looking at your pictures: ${pics.lastError}${left ? ` (${left.toLocaleString()} to go)` : ""}`
               : left && left > 0
@@ -632,7 +644,7 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
       {setUp ? <SetUpThisPc onClose={() => setSetUp(false)} /> : (
       <div className="flex h-full flex-col">
         <ChatStrip key_={key} now={now} />
-        {pics && <PictureLine pics={pics} onIndex={lookAtPictures} onFill={fillPictures} filling={filling} />}
+        {pics && <PictureLine pics={pics} onIndex={lookAtPictures} onFill={fillPictures} filling={filling} stale={!!brain?.pc.awake && brain?.pc.canLook === false} />}
         {/* The conversation */}
         <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2.5">
           {!turns.length && (
@@ -719,8 +731,13 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
           {spend && !spend.room ? (
             <div className="px-1 py-2 space-y-1" data-testid="ag-smith-budget-spent">
               <div className="text-[11px] text-red-400">
-                The month's API budget is spent (${spend.cap.toFixed(2)}). It starts again next month, or raise
-                {" "}<code className="text-stone-400">ITEM_SMITH_MONTHLY_USD</code>.
+                {spend.known === false
+                  // Shown as a number this read "you have spent ninety
+                  // dollars", which was never true and sent somebody
+                  // hunting for money nobody had spent.
+                  ? "Couldn't read the spend ledger, so the API is held back until it can. Nothing has necessarily been spent."
+                  : <>The month's API budget is spent (${spend.cap.toFixed(2)}). It starts again next month, or raise{" "}
+                      <code className="text-stone-400">ITEM_SMITH_MONTHLY_USD</code>.</>}
               </div>
               {/* Which is confusing when the conversations are free, so it
                   says what the money actually went on and why the free

@@ -68,17 +68,20 @@ export const monthKey = (at: Date = new Date()) =>
   `${at.getUTCFullYear()}-${String(at.getUTCMonth() + 1).padStart(2, "0")}`;
 
 /** What this month has cost so far. */
-export async function spentThisMonth(month = monthKey()): Promise<number> {
+export async function spentThisMonth(month = monthKey()): Promise<{ micro: number; known: boolean }> {
   try {
     const { rows } = await (await poolOf()).query(
       `SELECT COALESCE(SUM(micro_usd), 0)::bigint AS total FROM item_smith_spend WHERE month = $1`,
       [month],
     );
-    return Number(rows[0]?.total ?? 0);
+    return { micro: Number(rows[0]?.total ?? 0), known: true };
   } catch (e: any) {
-    // Can't read the ledger: assume the worst rather than spend blind.
+    // Can't read the ledger: assume the worst rather than spend blind, but
+    // say that is what this is. Reported as a real number it reads as "you
+    // have spent your whole budget", which is a lie, and a lie that blocks
+    // everything and sends somebody looking for money they never spent.
     console.error("Item smith: couldn't read the spend ledger:", e?.message || e);
-    return capMicroUsd();
+    return { micro: capMicroUsd(), known: false };
   }
 }
 
@@ -89,13 +92,23 @@ export interface Budget {
   month: string;
   /** False once the month's spend has reached the cap. */
   room: boolean;
+  /**
+   * Is `usedMicro` a real figure?
+   *
+   * False means the ledger could not be read and this is the cap standing
+   * in for it, so that nothing spends blind. Worth telling apart: shown as
+   * a plain number it says "you have spent ninety dollars", which is a
+   * different thing from "I do not know what you have spent" and sends
+   * somebody hunting for money that was never spent.
+   */
+  known: boolean;
 }
 
 export async function budget(): Promise<Budget> {
   const month = monthKey();
-  const usedMicro = await spentThisMonth(month);
+  const { micro: usedMicro, known } = await spentThisMonth(month);
   const capMicro = capMicroUsd();
-  return { usedMicro, capMicro, month, room: usedMicro < capMicro };
+  return { usedMicro, capMicro, month, room: usedMicro < capMicro, known };
 }
 
 /**

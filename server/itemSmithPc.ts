@@ -91,12 +91,42 @@ export function pcAwake(now = Date.now()): boolean {
   return lastSeen > 0 && now - lastSeen < AWAKE_MS;
 }
 
-export function pcState(now = Date.now()): { awake: boolean; secondsSince: number | null; version: string | null } {
+export function pcState(now = Date.now()): {
+  awake: boolean; secondsSince: number | null; version: string | null; canLook: boolean;
+} {
   return {
     awake: pcAwake(now),
     secondsSince: lastSeen ? Math.round((now - lastSeen) / 1000) : null,
     version: lastVersion || null,
+    canLook: canLook(),
   };
+}
+
+/**
+ * The first version of the program that can look at a picture.
+ *
+ * Before this one it only answered questions, so a copy from before then
+ * is sent nothing about pictures: it would take the job, make nothing of
+ * it, and report a failure, which reads as "my computer is broken" rather
+ * than "my computer needs updating".
+ */
+export const LOOKS_FROM = "1.2";
+
+/** Does the computer that is connected know how to look at pictures? */
+export function canLook(): boolean {
+  if (!pcAwake()) return false;
+  return atLeast(lastVersion, LOOKS_FROM);
+}
+
+/** "1.10" is after "1.2", so this compares numbers rather than text. */
+export function atLeast(have: string, want: string): boolean {
+  const parts = (v: string) => String(v || "0").split(".").map((n) => Number(n.replace(/[^0-9]/g, "")) || 0);
+  const a = parts(have), b = parts(want);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] ?? 0, y = b[i] ?? 0;
+    if (x !== y) return x > y;
+  }
+  return true;
 }
 
 /** For tests. */

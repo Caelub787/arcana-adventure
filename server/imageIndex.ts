@@ -194,12 +194,24 @@ export function tidyCaption(raw: string): string {
  * nothing happens and the caller is told why.
  */
 export async function lookerNow(
-  pc: { pcAwake(): boolean; look(pictures: any[], answerMs?: number): Promise<Map<string, string>> },
+  pc: {
+    pcAwake(): boolean;
+    canLook?(): boolean;
+    look(pictures: any[], answerMs?: number): Promise<Map<string, string>>;
+  },
   api: Anthropic | null,
   prefer: "pc" | "api",
 ): Promise<{ looker: Looker } | { why: string }> {
-  if (pc.pcAwake()) return { looker: pcLooker(pc) };
+  const awake = pc.pcAwake();
+  // Connected, but an older copy of the program that only ever answered
+  // questions. Sending it pictures gets a failure back and reads as a
+  // broken computer rather than one that wants updating.
+  const tooOld = awake && pc.canLook ? !pc.canLook() : false;
+  if (awake && !tooOld) return { looker: pcLooker(pc) };
   if (prefer === "api" && api) return { looker: apiLooker(api) };
+  if (tooOld) {
+    return { why: "The Arcana AI program on your computer is an older one that can't look at pictures. Open the item smith, press \"set up this computer\" and run the launcher again." };
+  }
   if (api) return { why: "Your computer isn't connected, and looking at pictures on the API costs money, so it waits. Switch the smith to the API if you'd rather pay for it." };
   return { why: "Your computer isn't connected, so there's nothing to look at your pictures with." };
 }
@@ -286,8 +298,10 @@ export function apiLooker(client: Anthropic): Looker {
 
 export async function captionSome(
   looker: Looker, todo: Pic[], onOne?: (done: number) => void,
-): Promise<{ done: number; failed: number; fullSized: number }> {
-  let done = 0, failed = 0, fullSized = 0;
+): Promise<{ done: number; failed: number; fullSized: number; noFetch: number; noCaption: number; why: string | null }> {
+  let done = 0, failed = 0, fullSized = 0, noFetch = 0, noCaption = 0;
+  let why: string | null = null;
+  const blame = (what: string) => { if (!why) why = what.slice(0, 200); };
 
   // Fetched a few at a time whoever is looking, because the fetching is
   // the slow half and it parallelises; the looking is then one handover.
@@ -298,26 +312,36 @@ export async function captionSome(
       if (!small) fullSized++;
       const raw = small ?? (await getImageBase64(pic.fileId));
       const img = mediaOf(raw);
-      if (!img) { failed++; return; }
+      if (!img) { failed++; noFetch++; blame(`${pic.name} isn't a picture this can read`); return; }
       batch.push({ pic, kind: img.media.replace("image/", ""), data: img.data });
     } catch (e: any) {
       console.error(`Image index: couldn't fetch ${pic.name}:`, e?.message || e);
-      failed++;
+      failed++; noFetch++;
+      blame(`couldn't get the pictures from Drive: ${e?.message || e}`);
     }
   });
 
-  if (!batch.length) return { done, failed, fullSized };
+  if (!batch.length) return { done, failed, fullSized, noFetch, noCaption, why };
   let said: Map<string, string>;
   try {
     said = await looker.look(batch);
   } catch (e: any) {
     console.error("Image index: the looker couldn't answer:", e?.message || e);
-    return { done, failed: failed + batch.length, fullSized };
+    blame(looker.where === "pc"
+      ? `your computer couldn't look at them: ${e?.message || e}`
+      : `the API couldn't look at them: ${e?.message || e}`);
+    return { done, failed: failed + batch.length, fullSized, noFetch, noCaption: noCaption + batch.length, why };
   }
 
   for (const { pic } of batch) {
     const caption = tidyCaption(said.get(pic.fileId) ?? "");
-    if (!caption) { failed++; continue; }
+    if (!caption) {
+      failed++; noCaption++;
+      blame(looker.where === "pc"
+        ? "your computer answered but said nothing about the pictures"
+        : "the model answered but said nothing about the pictures");
+      continue;
+    }
     try {
       await remember({ ...pic, caption, thumb: undefined } as Pic);
       done++;
@@ -325,9 +349,10 @@ export async function captionSome(
     } catch (e: any) {
       console.error(`Image index: couldn't write down ${pic.name}:`, e?.message || e);
       failed++;
+      blame(`couldn't write the captions down: ${e?.message || e}`);
     }
   }
-  return { done, failed, fullSized };
+  return { done, failed, fullSized, noFetch, noCaption, why };
 }
 
 // --- finding one -----------------------------------------------------------------
@@ -434,9 +459,21 @@ export interface IndexState {
   /** True while a pass is running. */
   working: boolean;
   lastError: string | null;
+  /**
+   * What went wrong with the pictures themselves, as it happens.
+   *
+   * A pass that runs for an hour and reports "0 of 8,476" with no error
+   * is the worst possible thing to be shown: it looks like patience is
+   * the answer when something is broken. These say which half broke, and
+   * the first reason in plain words, so a pass that is achieving nothing
+   * says so instead of spinning.
+   */
+  couldNotFetch: number;
+  couldNotCaption: number;
+  why: string | null;
 }
 
-let state: IndexState = { ready: false, complete: false, total: null, indexed: 0, working: false, lastError: null };
+let state: IndexState = { ready: false, complete: false, total: null, indexed: 0, working: false, lastError: null, couldNotFetch: 0, couldNotCaption: 0, why: null };
 let pass: Promise<void> | null = null;
 
 export function indexState(): IndexState {
@@ -492,7 +529,7 @@ export function indexLibrary(looker: Looker): Promise<void> {
       const all = await walkLibrary();
       const have = await savedCaptions();
       const already = all.filter((p) => have.has(p.fileId)).length;
-      state = { ...state, total: all.length, indexed: already };
+      state = { ...state, total: all.length, indexed: already, couldNotFetch: 0, couldNotCaption: 0, why: null };
       counted = { at: Date.now(), total: all.length };
       // Only what has never been looked at. The captions live in the
       // database, so a second pass costs nothing for everything already
@@ -505,11 +542,23 @@ export function indexLibrary(looker: Looker): Promise<void> {
       const startedAt = looker.where === "api" ? (await ledger.budget()).usedMicro : 0;
       for (let i = 0; i < todo.length; i += BATCH) {
         const from = already + done;
-        const { done: n, fullSized } = await captionSome(looker, todo.slice(i, i + BATCH), (k) => {
+        const { done: n, fullSized, noFetch, noCaption, why } = await captionSome(looker, todo.slice(i, i + BATCH), (k) => {
           state = { ...state, indexed: from + k };
         });
         done += n;
         big += fullSized;
+        state = {
+          ...state,
+          couldNotFetch: state.couldNotFetch + noFetch,
+          couldNotCaption: state.couldNotCaption + noCaption,
+          why: state.why ?? why,
+        };
+        // Getting nowhere is not patience, it is a fault. Stop and say so
+        // rather than grinding through eight thousand of the same failure.
+        if (n === 0 && (noFetch || noCaption)) {
+          state = { ...state, lastError: state.why ?? "nothing could be looked at" };
+          break;
+        }
         state = { ...state, indexed: already + done };
         // The month's cap is the API's cap, and this spends against it, so
         // it is checked between runs rather than only at the start.
