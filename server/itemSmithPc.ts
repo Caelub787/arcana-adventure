@@ -244,6 +244,16 @@ export interface PcAnswer {
   scrap: { sheet: string; note: string }[];
   /** Buttons to take off a draft that came with ones it shouldn't have. */
   strip: { sheet: string; button: string; note: string }[];
+  /**
+   * What the pictures in a picture job show.
+   *
+   * This was missing, and it is the whole reason the library never got
+   * captioned. A picture answer came back as nothing but captions, went
+   * through the parser below looking for a reply and sheets and rolls,
+   * matched none of them, and was failed as unreadable. Every fix before
+   * this one was upstream of a door that was shut.
+   */
+  captions?: { id: string; caption: string }[];
 }
 
 interface Job {
@@ -534,10 +544,21 @@ export function readAnswer(raw: unknown): PcAnswer | null {
     }))
     // Both halves or nothing: a sheet with no button named takes nothing off.
     .filter((x: any) => x.sheet && x.button);
+  // What the pictures show, for a picture job. A whole answer on its own:
+  // nothing else comes back with it and nothing else needs to.
+  const captions = (Array.isArray(o.captions) ? o.captions : [])
+    .filter((c: any) => c && typeof c === "object")
+    .slice(0, 64)
+    .map((c: any) => ({
+      id: String(c.id ?? "").slice(0, 200),
+      caption: String(c.caption ?? "").slice(0, 600),
+    }))
+    .filter((c: any) => c.id && c.caption);
   const reply = String(o.reply ?? "").slice(0, 8000);
   // A reply with nothing in it and nothing to do is not an answer.
-  if (!reply && !make.length && !change.length && !give.length && !tune.length && !picture.length && !scrap.length && !strip.length) return null;
-  return { reply, make, change, give, tune, picture, scrap, strip };
+  if (!reply && !make.length && !change.length && !give.length && !tune.length
+      && !picture.length && !scrap.length && !strip.length && !captions.length) return null;
+  return { reply, make, change, give, tune, picture, scrap, strip, captions };
 }
 
 /**

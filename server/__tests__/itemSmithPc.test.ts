@@ -262,7 +262,7 @@ describe("reading what the computer said", () => {
     // Nothing forces the smith to build. A turn that just asks the GM
     // something is the whole reason the conversation works.
     const out = pc.readAnswer({ reply: "Which element?", make: [], change: [] });
-    expect(out).toEqual({ reply: "Which element?", make: [], change: [], give: [], tune: [], picture: [], scrap: [], strip: [] });
+    expect(out).toEqual({ reply: "Which element?", make: [], change: [], give: [], tune: [], picture: [], scrap: [], strip: [], captions: [] });
   });
 
   it("refuses an answer that says nothing and does nothing", () => {
@@ -297,7 +297,7 @@ describe("reading what the computer said", () => {
     // This is text from a process the server doesn't run, so nothing about
     // its shape can be assumed.
     const out = pc.readAnswer({ reply: "r", make: "not a list", change: 7, give: "nope", tune: 1, picture: null });
-    expect(out).toEqual({ reply: "r", make: [], change: [], give: [], tune: [], picture: [], scrap: [], strip: [] });
+    expect(out).toEqual({ reply: "r", make: [], change: [], give: [], tune: [], picture: [], scrap: [], strip: [], captions: [] });
   });
 
   it("caps how much one answer can ask for", () => {
