@@ -75,3 +75,18 @@ describe("getting back to the setup page", () => {
     expect(near).toContain("brain?.pcSetUp");
   });
 });
+
+describe("before anything has been counted", () => {
+  it("does not claim the library is finished", () => {
+    // total null read as zero, and zero of zero is "all looked at", so a
+    // library of 8,476 pictures announced itself as 0 pictures, all done.
+    const none = { ...pics, total: null, indexed: 0 } as any;
+    render(<PictureLine pics={none} onIndex={() => {}} onFill={() => {}} filling={false} />);
+    expect(screen.getByTestId("ag-smith-picture-says").textContent).not.toContain("all looked at");
+  });
+
+  it("says a real library is finished, though", () => {
+    render(<PictureLine pics={{ ...pics, total: 8476, indexed: 8476 } as any} onIndex={() => {}} onFill={() => {}} filling={false} />);
+    expect(screen.getByTestId("ag-smith-picture-says").textContent).toContain("all looked at");
+  });
+});

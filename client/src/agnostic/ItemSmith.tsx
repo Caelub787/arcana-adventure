@@ -413,9 +413,11 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running }: 
                 : `Looking at your pictures, so it can find them by what they show: ${pics.indexed.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()}`)
             : broke
               ? `Stopped looking at your pictures: ${pics.lastError}${left ? ` (${left.toLocaleString()} to go)` : ""}`
-              : left && left > 0
-                ? `${left.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()} pictures still to look at. It carries on by itself.`
-                : `${(pics.total ?? 0).toLocaleString()} pictures, all looked at.`}
+              : left === null
+                ? "Counting what's in your picture library."
+                : left > 0
+                  ? `${left.toLocaleString()} of ${(pics.total ?? 0).toLocaleString()} pictures still to look at. It carries on by itself.`
+                  : `${(pics.total ?? 0).toLocaleString()} pictures, all looked at.`}
       </span>
 
       {/* The one thing that gets you out of this, next to the sentence that

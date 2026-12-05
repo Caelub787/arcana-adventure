@@ -226,11 +226,32 @@ export async function lookerNow(
  * that can see one, and Claude Code can open an image file, so there was
  * never a good reason for it to be the API.
  */
+export type Shot = { pic: Pic; kind: string; data: string };
+
+/**
+ * Told about part of the answer, before the rest of it exists.
+ *
+ * The point is that the caller writes those down straight away. A pass
+ * that saves nothing until the whole handover is finished loses the lot
+ * to a deploy, and shows a counter that has not moved in half an hour.
+ */
+export type SomeSaid = (said: Map<string, string>) => Promise<void> | void;
+
 export type Looker = {
   where: "pc" | "api";
   /** Hand over some pictures, get back what they show, by file id. */
-  look(batch: { pic: Pic; kind: string; data: string }[]): Promise<Map<string, string>>;
+  look(batch: Shot[], onSome?: SomeSaid): Promise<Map<string, string>>;
 };
+
+/** Tell the caller, and never let their problem become the pass's problem. */
+async function tell(onSome: SomeSaid | undefined, said: Map<string, string>): Promise<void> {
+  if (!onSome || !said.size) return;
+  try {
+    await onSome(said);
+  } catch (e: any) {
+    console.error("Image index: couldn't write a run down:", e?.message || e);
+  }
+}
 
 /**
  * How many pictures to hand the computer at once.
@@ -246,7 +267,7 @@ export const PER_RUN = 8;
 export function pcLooker(pc: { look(pictures: any[], answerMs?: number): Promise<Map<string, string>> }): Looker {
   return {
     where: "pc",
-    async look(batch) {
+    async look(batch, onSome) {
       const out = new Map<string, string>();
       // A few at a time, in order. One at a time overall, because the
       // computer runs one job at a time anyway and queueing a hundred
@@ -258,6 +279,10 @@ export function pcLooker(pc: { look(pictures: any[], answerMs?: number): Promise
             id: pic.fileId, kind, data, name: pic.name, folder: pic.folder,
           })));
           for (const [id, caption] of Array.from(said)) out.set(id, caption);
+          // Handed over now rather than at the end of all 240, so eight
+          // pictures is the most a deploy can throw away and the count on
+          // screen moves every run instead of every half hour.
+          await tell(onSome, said);
         } catch (e: any) {
           // One run that failed is eight pictures without captions, not a
           // pass that stops: they come round again next time.
@@ -273,7 +298,7 @@ export function pcLooker(pc: { look(pictures: any[], answerMs?: number): Promise
 export function apiLooker(client: Anthropic): Looker {
   return {
     where: "api",
-    async look(batch) {
+    async look(batch, onSome) {
       const out = new Map<string, string>();
       await inParallel(batch, AT_ONCE, async ({ pic, kind, data }) => {
         const res = await client.messages.create({
@@ -289,7 +314,9 @@ export function apiLooker(client: Anthropic): Looker {
         });
         await ledger.record(CAPTION_MODEL, res.usage);
         const caption = tidyCaption(res.content.filter((b) => b.type === "text").map((b: any) => b.text).join(" "));
-        if (caption) out.set(pic.fileId, caption);
+        if (!caption) return;
+        out.set(pic.fileId, caption);
+        await tell(onSome, new Map([[pic.fileId, caption]]));
       });
       return out;
     },
@@ -322,35 +349,53 @@ export async function captionSome(
   });
 
   if (!batch.length) return { done, failed, fullSized, noFetch, noCaption, why };
+  const byId = new Map(batch.map((b) => [b.pic.fileId, b.pic]));
+  const wrote = new Set<string>();
+
+  // Each run of eight, the moment it comes back. Not at the end: the end
+  // of 240 pictures is half an hour away on the computer, and a deploy in
+  // that window used to throw all of it away.
+  const keep = async (said: Map<string, string>) => {
+    for (const [id, raw] of Array.from(said)) {
+      const pic = byId.get(id);
+      if (!pic || wrote.has(id)) continue;
+      const caption = tidyCaption(raw);
+      if (!caption) continue;
+      try {
+        await remember({ ...pic, caption, thumb: undefined } as Pic);
+        wrote.add(id);
+        done++;
+        onOne?.(done);
+      } catch (e: any) {
+        console.error(`Image index: couldn't write down ${pic.name}:`, e?.message || e);
+        failed++;
+        blame(`couldn't write the captions down: ${e?.message || e}`);
+      }
+    }
+  };
+
   let said: Map<string, string>;
   try {
-    said = await looker.look(batch);
+    said = await looker.look(batch, keep);
   } catch (e: any) {
     console.error("Image index: the looker couldn't answer:", e?.message || e);
     blame(looker.where === "pc"
       ? `your computer couldn't look at them: ${e?.message || e}`
       : `the API couldn't look at them: ${e?.message || e}`);
-    return { done, failed: failed + batch.length, fullSized, noFetch, noCaption: noCaption + batch.length, why };
+    // Whatever it managed before it fell over is already saved and counted.
+    const left = batch.length - wrote.size;
+    return { done, failed: failed + left, fullSized, noFetch, noCaption: noCaption + left, why };
   }
 
+  // Anything the streaming did not already cover: a looker that answers
+  // only at the end, and the pictures nothing was said about at all.
+  await keep(said);
   for (const { pic } of batch) {
-    const caption = tidyCaption(said.get(pic.fileId) ?? "");
-    if (!caption) {
-      failed++; noCaption++;
-      blame(looker.where === "pc"
-        ? "your computer answered but said nothing about the pictures"
-        : "the model answered but said nothing about the pictures");
-      continue;
-    }
-    try {
-      await remember({ ...pic, caption, thumb: undefined } as Pic);
-      done++;
-      onOne?.(done);
-    } catch (e: any) {
-      console.error(`Image index: couldn't write down ${pic.name}:`, e?.message || e);
-      failed++;
-      blame(`couldn't write the captions down: ${e?.message || e}`);
-    }
+    if (wrote.has(pic.fileId)) continue;
+    failed++; noCaption++;
+    blame(looker.where === "pc"
+      ? "your computer answered but said nothing about the pictures"
+      : "the model answered but said nothing about the pictures");
   }
   return { done, failed, fullSized, noFetch, noCaption, why };
 }
