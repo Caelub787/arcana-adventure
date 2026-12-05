@@ -50,7 +50,7 @@ import { createInterface } from "node:readline";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
-const VERSION = "1.2";
+const VERSION = "1.3";
 
 /**
  * Your server's address, written in by the app when you downloaded this.
@@ -181,7 +181,29 @@ const quoted = (arg) => `"${String(arg).replace(/"/g, '""')}"`;
 /** Flags that aren't on every version of the CLI, dropped if it says it doesn't know one. */
 const NICE_TO_HAVE = ["--tools", "", "--disallowedTools", "mcp__*", "--strict-mcp-config", "--max-turns", "1"];
 
-function runClaude(cfg, system, ask, { minimal = false, cwd = null } = {}) {
+/**
+ * The flags a picture job needs instead.
+ *
+ * A conversation is text in and text out, so it gets no tools and one
+ * turn, and that is right. A picture job is the opposite: it is handed a
+ * folder of images and told, in as many words, to read each one. With no
+ * tools it has nothing to read them with, and with one turn it could not
+ * use a tool and then answer even if it had one. So that job could never
+ * work, and what came back was guessed from the filenames.
+ *
+ * This is the narrowest set that can do the work. Reading files in the
+ * one folder it was started in, and nothing else: no writing, no running
+ * commands, nothing of the machine beyond the pictures it was given.
+ */
+const TO_SEE = [
+  "--allowedTools", "Read,Glob",
+  "--disallowedTools", "mcp__*",
+  "--strict-mcp-config",
+  // One to open each picture, plus room to answer. A run is eight.
+  "--max-turns", "20",
+];
+
+function runClaude(cfg, system, ask, { minimal = false, cwd = null, seeing = false } = {}) {
   const work = cwd ?? join(HOME, ".work");
   mkdirSync(work, { recursive: true });
   // Written as a file and passed by a relative name: the knowledge block is
@@ -190,7 +212,7 @@ function runClaude(cfg, system, ask, { minimal = false, cwd = null } = {}) {
   writeFileSync(join(work, "system.txt"), system, "utf8");
 
   const args = ["-p", "--output-format", "json", "--system-prompt-file", "system.txt"];
-  if (!minimal) args.push(...NICE_TO_HAVE);
+  if (!minimal) args.push(...(seeing ? TO_SEE : NICE_TO_HAVE));
   if (cfg.model) args.push("--model", cfg.model);
 
   // The two variables that would make `claude -p` bill an API key instead of
@@ -704,7 +726,14 @@ async function lookAt(cfg, job) {
     }
     if (!wrote) return { error: "none of those pictures could be written down" };
 
-    const run = await runClaude(cfg, job.system, job.ask, { cwd: shed });
+    let run = await runClaude(cfg, job.system, job.ask, { cwd: shed, seeing: true });
+    if (!run.ok && unknownFlag(run.err)) {
+      // Conversations already recovered from this and pictures did not,
+      // so on a Claude Code that did not know a flag, questions worked
+      // and the library silently never scanned.
+      log("Your Claude Code doesn't know one of the optional flags; trying again without them.");
+      run = await runClaude(cfg, job.system, job.ask, { cwd: shed, minimal: true });
+    }
     const answer = jsonIn(textOfRun(run.out));
     if (answer && Array.isArray(answer.captions)) return { answer };
     return { error: run.err || "couldn't read the captions back" };
@@ -799,7 +828,29 @@ async function updateSelf(cfg, theirs) {
   writeFileSync(`${to}.new`, src, "utf8");
   copyFileSync(`${to}.new`, to);
   unlinkSync(`${to}.new`);
-  log("Updated. Restarting.");
+
+  // "Restarting" has to be true. Started from the menu there is nothing
+  // watching this process, so stopping was the end of it: the program
+  // updated itself and then never came back, and from the outside that
+  // is a computer that has stopped answering for no reason.
+  if (autostartInstalled()) {
+    // The login runner starts it again within fifteen seconds. Two of
+    // them would be one too many.
+    log("Updated. The login runner will start the new one.");
+    return true;
+  }
+  try {
+    const fd = openSync(logPath(), "a");
+    const child = spawn(process.execPath, [to, "--service"], {
+      cwd: HOME, detached: true, windowsHide: true, stdio: ["ignore", fd, fd],
+    });
+    child.unref();
+    closeSync(fd);
+    writeFileSync(pidPath(), String(child.pid), "utf8");
+    log("Updated. The new one is running.");
+  } catch (e) {
+    log(`Updated, but couldn't start the new one (${e.message}). Start it again from the menu.`);
+  }
   return true;
 }
 

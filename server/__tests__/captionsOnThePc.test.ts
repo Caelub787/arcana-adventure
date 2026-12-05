@@ -13,6 +13,7 @@
  */
 import { describe, it, expect, vi } from "vitest";
 import { pcLooker, lookerNow, PER_RUN, type Pic } from "../imageIndex";
+import { atLeast, LOOKS_FROM } from "../itemSmithPc";
 
 const pic = (id: string): Pic => ({ fileId: id, name: `${id}.png`, folder: "Gear", caption: "" });
 const batch = (n: number) => Array.from({ length: n }, (_, i) => ({ pic: pic(`f${i}`), kind: "jpeg", data: "AAAA" }));
@@ -106,6 +107,11 @@ describe("the agent on the computer", () => {
   });
 
   it("says which version it is, so an old copy is spotted", () => {
-    expect(src()).toMatch(/const VERSION = "1\.2"/);
+    // Not pinned to a number here: the number moves, and what matters is
+    // that there is one and that it is new enough to do this job.
+    // server/__tests__/agentUpdates.test.ts checks the server agrees.
+    const v = /^const VERSION = "([^"]+)"/m.exec(src())?.[1];
+    expect(v).toBeTruthy();
+    expect(atLeast(v!, LOOKS_FROM)).toBe(true);
   });
 });

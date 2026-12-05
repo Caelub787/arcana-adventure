@@ -109,8 +109,13 @@ export function pcState(now = Date.now()): {
  * is sent nothing about pictures: it would take the job, make nothing of
  * it, and report a failure, which reads as "my computer is broken" rather
  * than "my computer needs updating".
+ *
+ * 1.2 could receive the job but ran Claude with no tools and one turn,
+ * having just told it to read each picture with its Read tool. So it
+ * could not open a single file and failed all eight, every time. It is
+ * ruled out here for the same reason: it is not broken, it is old.
  */
-export const LOOKS_FROM = "1.2";
+export const LOOKS_FROM = "1.3";
 
 /**
  * The version of the program this server is handing out.

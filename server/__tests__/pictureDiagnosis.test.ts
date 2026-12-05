@@ -50,12 +50,13 @@ describe("knowing whether the computer can look at pictures", () => {
 });
 
 describe("comparing versions like numbers, not like words", () => {
-  it("knows 1.2 is enough", () => {
-    expect(atLeast("1.2", LOOKS_FROM)).toBe(true);
+  it("knows 1.3 is enough", () => {
     expect(atLeast("1.3", LOOKS_FROM)).toBe(true);
+    expect(atLeast("1.4", LOOKS_FROM)).toBe(true);
   });
 
-  it("knows 1.1 is not", () => {
+  it("knows 1.2 is not, since it could take the job but never open a file", () => {
+    expect(atLeast("1.2", LOOKS_FROM)).toBe(false);
     expect(atLeast("1.1", LOOKS_FROM)).toBe(false);
     expect(atLeast("0.9", LOOKS_FROM)).toBe(false);
   });
