@@ -16,12 +16,17 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("../agnostic/snapshot", () => ({ createFromSnapshot: vi.fn(), copyNotes: vi.fn(), takeSnapshot: vi.fn() }));
 
 // Hoisted, because vi.mock runs before anything else in the file.
-const { savedCaptions, libraryUsable, indexLibrary, saveFor } = vi.hoisted(() => ({
+const { savedCaptions, libraryUsable, indexLibrary, saveFor, lookerNow, pcAwake } = vi.hoisted(() => ({
   savedCaptions: vi.fn(), libraryUsable: vi.fn(), indexLibrary: vi.fn(), saveFor: vi.fn(),
+  lookerNow: vi.fn(), pcAwake: vi.fn(),
 }));
 vi.mock("../imageIndex", async (orig) => {
   const real = await (orig() as any);
-  return { ...real, savedCaptions, libraryUsable, indexLibrary, saveFor };
+  return { ...real, savedCaptions, libraryUsable, indexLibrary, saveFor, lookerNow };
+});
+vi.mock("../itemSmithPc", async (orig) => {
+  const real = await (orig() as any);
+  return { ...real, pcAwake, preferred: async () => "pc" };
 });
 
 import { fillMissingPictures } from "../itemSmithChat";
@@ -92,13 +97,26 @@ describe("filling in the ones that were missed", () => {
     expect(out.set).toBe(0);
   });
 
-  it("starts the pass, and says so, when nothing has been looked at yet", async () => {
+  it("starts the pass on the owner's computer when nothing has been looked at yet", async () => {
     libraryUsable.mockResolvedValue(true);
     savedCaptions.mockResolvedValue(new Map());
     indexLibrary.mockResolvedValue(undefined);
+    lookerNow.mockResolvedValue({ looker: { where: "pc", look: vi.fn() } });
     const out = await fillMissingPictures(campaign(), {} as any);
-    expect(out.why).toMatch(/started/);
+    expect(out.why).toMatch(/started on your computer/);
     expect(indexLibrary).toHaveBeenCalled();
+  });
+
+  it("waits, and says why, rather than spending when the computer is off", async () => {
+    // The whole point: nobody's budget gets spent on this without them
+    // saying so. Silence and a bill is the thing that must not happen.
+    libraryUsable.mockResolvedValue(true);
+    savedCaptions.mockResolvedValue(new Map());
+    lookerNow.mockResolvedValue({ why: "Your computer isn't connected, and looking at pictures on the API costs money, so it waits." });
+    indexLibrary.mockClear();
+    const out = await fillMissingPictures(campaign(), {} as any);
+    expect(out.why).toMatch(/isn't connected/);
+    expect(indexLibrary).not.toHaveBeenCalled();
   });
 });
 

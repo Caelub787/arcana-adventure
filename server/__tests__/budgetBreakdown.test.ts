@@ -71,9 +71,11 @@ describe("what the panel is told", () => {
     expect(read("../routes.ts")).toMatch(/spendByModel\(b\.month\)/);
   });
 
-  it("and says the free path does not pay for captions", () => {
+  it("and says that nothing on the owner's own computer touches it", () => {
+    // Including the pictures, now that those are looked at there too.
     const ui = read("../../client/src/agnostic/ItemSmith.tsx");
-    expect(ui).toMatch(/free and does not touch this/);
+    expect(ui).toMatch(/Nothing on your own computer touches this/);
+    expect(ui).toMatch(/looking at your pictures included/);
     expect(ui).toMatch(/ITEM_SMITH_MONTHLY_USD/);
   });
 });

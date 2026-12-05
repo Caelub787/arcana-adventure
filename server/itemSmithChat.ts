@@ -337,14 +337,29 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
  */
 const WANTS_A_PICTURE = new Set(["item", "ability", "ability_aspect", "weapon_type", "species", "trait", "beast", "wound"]);
 
+/**
+ * Who should look at the pictures, here and now.
+ *
+ * The owner's own computer first, because that is the subscription they
+ * already pay for; the API only if they have asked for it. Reached for
+ * once, by both the people who start a pass.
+ */
+async function whoLooks(client?: Anthropic | null): Promise<{ looker: imageIndex.Looker } | { why: string }> {
+  const owner = (await import("./itemSmith")).itemSmith()?.ownerEmail ?? "";
+  const prefer = owner ? await pc.preferred(owner).catch(() => "pc" as const) : ("pc" as const);
+  return imageIndex.lookerNow(pc, client ?? null, prefer);
+}
+
 export async function fillMissingPictures(
   store: ScopeStore, client?: Anthropic | null,
 ): Promise<{ set: number; looked: number; missed: string[]; why?: string }> {
   if (!(await imageIndex.libraryUsable())) return { set: 0, looked: 0, missed: [], why: "This server can't reach your picture library." };
   const pics = await imageIndex.savedCaptions();
   if (!pics.size) {
-    if (client) void imageIndex.indexLibrary(client).catch(() => {});
-    return { set: 0, looked: 0, missed: [], why: "Nothing in the library has been looked at yet. That's started; try again when it has got somewhere." };
+    const who = await whoLooks(client);
+    if ("why" in who) return { set: 0, looked: 0, missed: [], why: who.why };
+    void imageIndex.indexLibrary(who.looker).catch(() => {});
+    return { set: 0, looked: 0, missed: [], why: "Nothing in the library has been looked at yet. That's started on your computer; try again when it has got somewhere." };
   }
 
   const blank = Array.from(store.notes.values())
@@ -488,12 +503,9 @@ async function runPictures(
   const state = imageIndex.indexState();
   const left = await imageIndex.notLookedAt();
   if (!state.complete || (left ?? 0) > 0) {
-    if (!client) {
-      failed.push(
-        pics.size
-          ? "Some of your picture library still hasn't been looked at, and there's no API key here to look at it with, so these are the best of what has."
-          : "No pictures have been looked at yet, and there's no API key here to look at them with.",
-      );
+    const who = await whoLooks(client);
+    if ("why" in who) {
+      failed.push(pics.size ? `${who.why} These are the best of what has been looked at so far.` : who.why);
       return pics.size ? setPictures(store, wants, pics) : { made, failed };
     }
     // The caller starts the pass and holds these sheets back until it
@@ -1100,19 +1112,30 @@ async function runBoth(
   if (pending.size && client) {
     await park(store, pending);
     notes.push(
-      `Your picture library isn't all looked at yet, so I've started on the rest. ` +
+      `Your picture library isn't all looked at yet, so I've started on the rest on your computer. ` +
       `${pending.size} sheet${pending.size === 1 ? "" : "s"} ${pending.size === 1 ? "is" : "are"} finishing and will ` +
       `appear for you to approve${held.length ? `, and go on their sheets,` : ""} once ${pending.size === 1 ? "its" : "their"} ` +
       `picture${pending.size === 1 ? " is" : "s are"} on. Nothing for you to press.`,
     );
-    void imageIndex
-      .indexLibrary(client!)
-      .then(() => finishParked(store, later, pending, held, act))
-      .catch(async (e) => {
+    void (async () => {
+      const who = await whoLooks(client);
+      if ("why" in who) {
+        // Nothing can look right now, so the sheets come out as they are
+        // rather than waiting in a folder for something that is not going
+        // to happen.
+        console.log("Item smith: not looking at pictures:", who.why);
+        await finishParked(store, [], pending, held, act);
+        return;
+      }
+      try {
+        await imageIndex.indexLibrary(who.looker);
+        await finishParked(store, later, pending, held, act);
+      } catch (e: any) {
         console.error("Item smith: the picture pass failed:", e?.message || e);
         // A pass that died must not leave sheets stuck out of sight.
         await finishParked(store, [], pending, held, act);
-      });
+      }
+    })();
   }
 
   return {

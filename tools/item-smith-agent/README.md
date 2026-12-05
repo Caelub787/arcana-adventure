@@ -8,6 +8,14 @@ It works from any device. Your phone doesn't talk to your computer: it asks the
 server, and the server asks your computer. So if the computer is on, your phone
 uses it.
 
+It does the picture library too. Saying what a picture shows needs a model
+that can look at one, so that used to go to the API and cost real money
+while every conversation beside it was free. It doesn't any more: the
+server sends the pictures down, this looks at them with the subscription
+you already pay for, and nothing is spent. With the computer off it waits
+rather than reaching for the API, unless you have switched the smith to
+the API yourself.
+
 **You do not need this file.** The app walks you through it: open the item
 smith, click **set up this computer** at the bottom, and follow the five steps.
 This is the same thing written down, plus the parts that only matter when

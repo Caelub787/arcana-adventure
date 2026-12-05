@@ -18212,10 +18212,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (!(await imageIndex.libraryUsable())) return res.status(400).json({ error: "The image library can't be reached from this server." });
     // Looking at a picture needs a model that can see one, and that is the
     // API. The owner's own computer answers in text.
-    if (!smith.api) return res.status(400).json({ error: "Looking at pictures needs an API key set up on the server." });
+    // The owner's computer does the looking, through the subscription they
+    // already pay for. The API only if they have asked for it.
+    const prefer = await smithPc.preferred(smith.ownerEmail).catch(() => "pc" as const);
+    const who = await imageIndex.lookerNow(smithPc, smith.api, prefer);
+    if ("why" in who) return res.status(400).json({ error: who.why });
     // Started, not awaited: it takes as long as the library is big, and the
     // panel watches how far along it is.
-    void imageIndex.indexLibrary(smith.api);
+    void imageIndex.indexLibrary(who.looker);
     res.json(imageIndex.indexState());
   });
 
@@ -18234,10 +18238,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
    */
   app.post("/api/ca/item-smith/images/catch-up", requireAuth, async (req, res) => {
     const smith = await smithOwner(req).catch(() => null);
-    if (!smith?.api || !(await imageIndex.libraryUsable())) return res.json({ started: false });
+    if (!smith || !(await imageIndex.libraryUsable())) return res.json({ started: false });
     const state = imageIndex.indexState();
     if (state.working) return res.json({ started: false, working: true });
-    void imageIndex.indexLibrary(smith.api);
+    const prefer = await smithPc.preferred(smith.ownerEmail).catch(() => "pc" as const);
+    const who = await imageIndex.lookerNow(smithPc, smith.api, prefer);
+    if ("why" in who) return res.json({ started: false });
+    void imageIndex.indexLibrary(who.looker);
     res.json({ started: true });
   });
 

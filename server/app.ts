@@ -860,8 +860,14 @@ async function keepLookingAtPictures(): Promise<void> {
     if (!(await imageIndex.libraryUsable())) return;
     const left = await imageIndex.notLookedAt();
     if (left === null || left <= 0) return;
-    log(`[images] ${left} picture(s) still to look at; carrying on`);
-    await imageIndex.indexLibrary(smith.api);
+    // The owner's own computer does the looking, through the subscription
+    // they already pay for. The API only if they have asked for it.
+    const pc = await import("./itemSmithPc");
+    const prefer = await pc.preferred(smith.ownerEmail).catch(() => "pc" as const);
+    const pick = await imageIndex.lookerNow(pc, smith.api, prefer);
+    if ("why" in pick) { log(`[images] ${left} to look at, but: ${pick.why}`); return; }
+    log(`[images] ${left} picture(s) still to look at; carrying on on the ${pick.looker.where === "pc" ? "owner's computer" : "API"}`);
+    await imageIndex.indexLibrary(pick.looker);
     const after = imageIndex.indexState();
     log(`[images] looked at ${after.indexed} of ${after.total ?? "?"}${after.lastError ? `; stopped: ${after.lastError}` : ""}`);
   } catch (e: any) {

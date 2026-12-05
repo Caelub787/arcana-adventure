@@ -183,49 +183,150 @@ export function tidyCaption(raw: string): string {
  * runs for an hour, and so a failure costs one batch. Each is written down as
  * it is done: stopping halfway keeps everything done so far.
  */
+/**
+ * Whoever should be doing the looking right now.
+ *
+ * The computer first, always, because the subscription is already paid
+ * for and the API is not. The API only when the owner has actually asked
+ * for it: this spent ninety dollars of somebody's budget without being
+ * asked, and the honest answer to that is not a smaller number, it is
+ * not spending it. With the computer off and the API not asked for,
+ * nothing happens and the caller is told why.
+ */
+export async function lookerNow(
+  pc: { pcAwake(): boolean; look(pictures: any[], answerMs?: number): Promise<Map<string, string>> },
+  api: Anthropic | null,
+  prefer: "pc" | "api",
+): Promise<{ looker: Looker } | { why: string }> {
+  if (pc.pcAwake()) return { looker: pcLooker(pc) };
+  if (prefer === "api" && api) return { looker: apiLooker(api) };
+  if (api) return { why: "Your computer isn't connected, and looking at pictures on the API costs money, so it waits. Switch the smith to the API if you'd rather pay for it." };
+  return { why: "Your computer isn't connected, so there's nothing to look at your pictures with." };
+}
+
+/**
+ * Who does the looking.
+ *
+ * The owner's own computer, through the subscription already paid for, or
+ * the API. It was the API and only the API, which meant a GM running
+ * every conversation free on their own machine still woke up to a spent
+ * budget they had never agreed to. Looking at a picture needs a model
+ * that can see one, and Claude Code can open an image file, so there was
+ * never a good reason for it to be the API.
+ */
+export type Looker = {
+  where: "pc" | "api";
+  /** Hand over some pictures, get back what they show, by file id. */
+  look(batch: { pic: Pic; kind: string; data: string }[]): Promise<Map<string, string>>;
+};
+
+/**
+ * How many pictures to hand the computer at once.
+ *
+ * One run of Claude Code reads them all, so this is how many images are
+ * in one conversation: small enough to be quick and to lose little when
+ * one goes wrong, big enough that the overhead of starting a run is
+ * spread over something.
+ */
+export const PER_RUN = 8;
+
+/** The computer, through the subscription. Costs nothing and is the default. */
+export function pcLooker(pc: { look(pictures: any[], answerMs?: number): Promise<Map<string, string>> }): Looker {
+  return {
+    where: "pc",
+    async look(batch) {
+      const out = new Map<string, string>();
+      // A few at a time, in order. One at a time overall, because the
+      // computer runs one job at a time anyway and queueing a hundred
+      // behind each other only makes the first one time out.
+      for (let i = 0; i < batch.length; i += PER_RUN) {
+        const some = batch.slice(i, i + PER_RUN);
+        try {
+          const said = await pc.look(some.map(({ pic, kind, data }) => ({
+            id: pic.fileId, kind, data, name: pic.name, folder: pic.folder,
+          })));
+          for (const [id, caption] of Array.from(said)) out.set(id, caption);
+        } catch (e: any) {
+          // One run that failed is eight pictures without captions, not a
+          // pass that stops: they come round again next time.
+          console.error("Image index: the computer couldn't look at a batch:", e?.message || e);
+        }
+      }
+      return out;
+    },
+  };
+}
+
+/** The API. Only ever used when the owner has asked for it. */
+export function apiLooker(client: Anthropic): Looker {
+  return {
+    where: "api",
+    async look(batch) {
+      const out = new Map<string, string>();
+      await inParallel(batch, AT_ONCE, async ({ pic, kind, data }) => {
+        const res = await client.messages.create({
+          model: CAPTION_MODEL,
+          max_tokens: 150,
+          messages: [{
+            role: "user",
+            content: [
+              { type: "image", source: { type: "base64", media_type: `image/${kind}` as any, data } },
+              { type: "text", text: `${CAPTION_ASK}\n\nIts filename is "${pic.name}" and it is filed under "${pic.folder || "the top level"}", which may or may not be a clue.` },
+            ],
+          }],
+        });
+        await ledger.record(CAPTION_MODEL, res.usage);
+        const caption = tidyCaption(res.content.filter((b) => b.type === "text").map((b: any) => b.text).join(" "));
+        if (caption) out.set(pic.fileId, caption);
+      });
+      return out;
+    },
+  };
+}
+
 export async function captionSome(
-  client: Anthropic, todo: Pic[], onOne?: (done: number) => void,
+  looker: Looker, todo: Pic[], onOne?: (done: number) => void,
 ): Promise<{ done: number; failed: number; fullSized: number }> {
   let done = 0, failed = 0, fullSized = 0;
+
+  // Fetched a few at a time whoever is looking, because the fetching is
+  // the slow half and it parallelises; the looking is then one handover.
+  const batch: { pic: Pic; kind: string; data: string }[] = [];
   await inParallel(todo, AT_ONCE, async (pic) => {
     try {
-      // Drive's own small copy first: it is one plain GET of a few tens of
-      // kilobytes instead of a metadata call and a multi-megabyte download,
-      // and a 512px copy is plenty to tell a spear from a staff. The real
-      // file is the fallback for anything with no thumbnail.
-      // The small copy, or the whole file if Drive will not hand one over.
-      // Counted, because the difference is about thirty times the tokens
-      // and the whole bill turns on which of these is happening.
       const small = await thumbnailBase64(pic.thumb, LOOK_WIDTH);
       if (!small) fullSized++;
       const raw = small ?? (await getImageBase64(pic.fileId));
       const img = mediaOf(raw);
       if (!img) { failed++; return; }
-      const res = await client.messages.create({
-        model: CAPTION_MODEL,
-        max_tokens: 150,
-        messages: [{
-          role: "user",
-          content: [
-            { type: "image", source: { type: "base64", media_type: img.media, data: img.data } },
-            { type: "text", text: `${CAPTION_ASK}\n\nIts filename is "${pic.name}" and it is filed under "${pic.folder || "the top level"}", which may or may not be a clue.` },
-          ],
-        }],
-      });
-      await ledger.record(CAPTION_MODEL, res.usage);
-      const caption = tidyCaption(res.content.filter((b) => b.type === "text").map((b: any) => b.text).join(" "));
-      if (!caption) { failed++; return; }
-      // Written down one at a time as they arrive, never in a lump at the
-      // end: a pass that is stopped, restarted or killed keeps everything
-      // it had already looked at.
-      await remember({ ...pic, caption: caption, thumb: undefined } as Pic);
-      done++;
-      onOne?.(done);
+      batch.push({ pic, kind: img.media.replace("image/", ""), data: img.data });
     } catch (e: any) {
-      console.error(`Image index: couldn't look at ${pic.name}:`, e?.message || e);
+      console.error(`Image index: couldn't fetch ${pic.name}:`, e?.message || e);
       failed++;
     }
   });
+
+  if (!batch.length) return { done, failed, fullSized };
+  let said: Map<string, string>;
+  try {
+    said = await looker.look(batch);
+  } catch (e: any) {
+    console.error("Image index: the looker couldn't answer:", e?.message || e);
+    return { done, failed: failed + batch.length, fullSized };
+  }
+
+  for (const { pic } of batch) {
+    const caption = tidyCaption(said.get(pic.fileId) ?? "");
+    if (!caption) { failed++; continue; }
+    try {
+      await remember({ ...pic, caption, thumb: undefined } as Pic);
+      done++;
+      onOne?.(done);
+    } catch (e: any) {
+      console.error(`Image index: couldn't write down ${pic.name}:`, e?.message || e);
+      failed++;
+    }
+  }
   return { done, failed, fullSized };
 }
 
@@ -383,7 +484,7 @@ export function forgetCount(): void { counted = null; }
  * caption down as it goes — so stopping, restarting or failing halfway keeps
  * everything already done.
  */
-export function indexLibrary(client: Anthropic): Promise<void> {
+export function indexLibrary(looker: Looker): Promise<void> {
   if (pass) return pass;
   pass = (async () => {
     state = { ...state, working: true, lastError: null };
@@ -401,10 +502,10 @@ export function indexLibrary(client: Anthropic): Promise<void> {
       // A fresh walk, so what we knew about being finished is out of date.
       state = { ...state, complete: todo.length === 0 };
       let done = 0, big = 0;
-      const startedAt = (await ledger.budget()).usedMicro;
+      const startedAt = looker.where === "api" ? (await ledger.budget()).usedMicro : 0;
       for (let i = 0; i < todo.length; i += BATCH) {
         const from = already + done;
-        const { done: n, fullSized } = await captionSome(client, todo.slice(i, i + BATCH), (k) => {
+        const { done: n, fullSized } = await captionSome(looker, todo.slice(i, i + BATCH), (k) => {
           state = { ...state, indexed: from + k };
         });
         done += n;
@@ -412,14 +513,18 @@ export function indexLibrary(client: Anthropic): Promise<void> {
         state = { ...state, indexed: already + done };
         // The month's cap is the API's cap, and this spends against it, so
         // it is checked between runs rather than only at the start.
-        if (!(await ledger.budget()).room) { state = { ...state, lastError: "the month's budget ran out partway" }; break; }
+        // Only the API spends. On the computer there is nothing to cap.
+        if (looker.where === "api" && !(await ledger.budget()).room) {
+          state = { ...state, lastError: "the month's API budget ran out partway" };
+          break;
+        }
       }
       // Got to the end of the list with nothing left and nothing wrong.
       if (!state.lastError) state = { ...state, complete: true };
       if (done) {
-        const spent = (await ledger.budget()).usedMicro - startedAt;
+        const spent = looker.where === "api" ? (await ledger.budget()).usedMicro - startedAt : 0;
         console.log(
-          `[images] looked at ${done} picture(s) for ${ledger.usd(spent)}` +
+          `[images] looked at ${done} picture(s) on the ${looker.where === "pc" ? "owner's computer, for nothing" : `API, for ${ledger.usd(spent)}`}` +
           `${big ? `; ${big} had no small copy and were read whole, which costs about thirty times as much each` : ""}`,
         );
       }

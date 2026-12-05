@@ -411,7 +411,7 @@ function PictureLine({ pics, onIndex, onFill, filling }: {
         <button
           type="button" onClick={onIndex}
           className="shrink-0 rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-stone-300 hover:border-stone-500"
-          title="Get on with the rest of them now. Everything already looked at is kept."
+          title="Get on with the rest of them now, on your computer. Everything already looked at is kept."
           data-testid="ag-smith-index-pictures"
         >
           Get on with it
@@ -715,8 +715,8 @@ export function ItemSmithDialog({ campaignId, onClose }: { campaignId: string; o
                   says what the money actually went on and why the free
                   path cannot cover that part. */}
               <div className="text-[10px] text-stone-500">
-                Talking to the smith on your own computer is free and does not touch this. Looking at your picture
-                library does: a caption needs a model that can see a picture, and your computer answers in text.
+                Nothing on your own computer touches this, looking at your pictures included. This is what the API
+                was used for before your computer was doing it, or turns taken while it was switched off.
               </div>
               {!!spend.on?.length && (
                 <ul className="text-[10px] text-stone-500">

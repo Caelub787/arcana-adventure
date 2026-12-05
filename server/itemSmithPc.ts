@@ -131,6 +131,37 @@ export interface PcAsk {
   system: string;
   /** The conversation and what the GM just said. Becomes the prompt. */
   ask: string;
+  /**
+   * Pictures to look at, for a job that is about looking rather than
+   * building.
+   *
+   * Writing down what a picture shows needs a model that can see one, and
+   * for a long while that meant the API, so looking at a library spent
+   * real money while every conversation beside it was free. It does not
+   * have to: Claude Code can open an image file. So the server hands the
+   * bytes over, the computer writes them down, looks at them with the
+   * subscription that is already paid for, and hands back the sentences.
+   *
+   * Small copies, a few tens of kilobytes each, never the originals.
+   */
+  pictures?: PcPicture[];
+}
+
+export interface PcPicture {
+  /** Drive's id for it, which is what the caption is filed under. */
+  id: string;
+  /** jpeg, png, gif or webp: what to call the file written on the computer. */
+  kind: string;
+  /** The picture itself, base64, with no data: prefix. */
+  data: string;
+  /** Its filename and folder, which are a hint and nothing more. */
+  name: string;
+  folder: string;
+}
+
+/** What the computer hands back when it has been looking at pictures. */
+export interface PcCaptions {
+  captions: { id: string; caption: string }[];
 }
 
 /** What the computer hands back. The shapes match the API path's three tools exactly. */
@@ -154,7 +185,7 @@ interface Job {
   id: string;
   ask: PcAsk;
   claimedAt: number | null;
-  settle(err: Error | null, answer?: PcAnswer): void;
+  settle(err: Error | null, answer?: PcAnswer | PcCaptions): void;
   /** Re-arms the clock: being picked up buys the longer window, being ignored does not. */
   onClaim(): void;
 }
@@ -229,8 +260,8 @@ export const queueDepth = () => waiting.length + working.size;
  * is what lets the caller fall back to the API. A question that hangs is a
  * question nobody answers.
  */
-export function ask(a: PcAsk, claimMs = limits.claimMs, answerMs = limits.answerMs): Promise<PcAnswer> {
-  return new Promise<PcAnswer>((resolve, reject) => {
+export function ask(a: PcAsk, claimMs = limits.claimMs, answerMs = limits.answerMs): Promise<any> {
+  return new Promise<any>((resolve, reject) => {
     const id = randomUUID();
     let timer: ReturnType<typeof setTimeout>;
     let done = false;
@@ -278,18 +309,21 @@ export async function claimWaiting(ms: number): Promise<ReturnType<typeof claim>
 }
 
 /** The computer takes the oldest job, if there is one. */
-export function claim(): { id: string; system: string; ask: string } | null {
+export function claim(): { id: string; system: string; ask: string; pictures?: PcPicture[] } | null {
   seen();
   const job = waiting.shift();
   if (!job) return null;
   job.claimedAt = Date.now();
   working.set(job.id, job);
   job.onClaim();
-  return { id: job.id, system: job.ask.system, ask: job.ask.ask };
+  return {
+    id: job.id, system: job.ask.system, ask: job.ask.ask,
+    ...(job.ask.pictures?.length ? { pictures: job.ask.pictures } : {}),
+  };
 }
 
 /** The computer has an answer. Unknown ids are ignored: the job has already timed out. */
-export function finish(id: string, answer: PcAnswer): boolean {
+export function finish(id: string, answer: PcAnswer | PcCaptions): boolean {
   seen();
   const job = working.get(id);
   if (!job) return false;
@@ -440,6 +474,45 @@ export function readAnswer(raw: unknown): PcAnswer | null {
   if (!reply && !make.length && !change.length && !give.length && !tune.length && !picture.length && !scrap.length && !strip.length) return null;
   return { reply, make, change, give, tune, picture, scrap, strip };
 }
+
+/**
+ * Ask the computer what some pictures show.
+ *
+ * The same queue as everything else, so it needs no second way in and no
+ * second thing to be connected. Longer to answer than a conversation,
+ * because it is a dozen pictures rather than one question, and it is
+ * allowed to come back with fewer than it was given: a picture the model
+ * would not describe is one picture without a caption, not a failed pass.
+ */
+export async function look(pictures: PcPicture[], answerMs = 180_000): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (!pictures.length) return out;
+  const answer = await ask({ system: LOOK_SYSTEM, ask: LOOK_ASK, pictures }, limits.claimMs, answerMs);
+  const list = Array.isArray(answer?.captions) ? answer.captions : [];
+  for (const c of list) {
+    const id = String(c?.id ?? "").trim();
+    const caption = String(c?.caption ?? "").trim();
+    if (id && caption) out.set(id, caption.slice(0, 400));
+  }
+  return out;
+}
+
+/** What the computer is told it is doing when it is looking rather than building. */
+export const LOOK_SYSTEM = `You write one short sentence saying what a picture shows, for somebody searching a tabletop RPG art library.
+
+Name the thing plainly first ("a spear", "a leather bracer", "a glass vial of red liquid"), then two or three words on its look: material, colour, style. Then any other words somebody might search for it by.
+
+No preamble, no "this image shows", no markdown. One sentence each, under 30 words. If it is not of anything in particular, say what it looks like anyway.`;
+
+export const LOOK_ASK = `Look at every picture in this folder and say what each one shows.
+
+Read each file with your Read tool. The filename before the extension is the picture's id.
+
+Answer with ONE JSON object and nothing else, no markdown fence:
+
+{ "captions": [ { "id": "the filename without its extension", "caption": "one sentence" } ] }
+
+One entry per picture you managed to look at. Leave out any you could not.`;
 
 // --- the owner's preference ------------------------------------------------------
 

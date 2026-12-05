@@ -41,7 +41,7 @@
 import { spawn } from "node:child_process";
 import {
   readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync, unlinkSync,
-  statSync, openSync, closeSync, chmodSync,
+  statSync, openSync, closeSync, chmodSync, rmSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,7 +50,7 @@ import { createInterface } from "node:readline";
 
 const SELF = fileURLToPath(import.meta.url);
 const HERE = dirname(SELF);
-const VERSION = "1.1";
+const VERSION = "1.2";
 
 /**
  * Your server's address, written in by the app when you downloaded this.
@@ -181,8 +181,8 @@ const quoted = (arg) => `"${String(arg).replace(/"/g, '""')}"`;
 /** Flags that aren't on every version of the CLI, dropped if it says it doesn't know one. */
 const NICE_TO_HAVE = ["--tools", "", "--disallowedTools", "mcp__*", "--strict-mcp-config", "--max-turns", "1"];
 
-function runClaude(cfg, system, ask, { minimal = false } = {}) {
-  const work = join(HOME, ".work");
+function runClaude(cfg, system, ask, { minimal = false, cwd = null } = {}) {
+  const work = cwd ?? join(HOME, ".work");
   mkdirSync(work, { recursive: true });
   // Written as a file and passed by a relative name: the knowledge block is
   // thousands of words (too long for a command line on Windows) and a
@@ -647,7 +647,61 @@ async function menu() {
 
 // --- the loop -------------------------------------------------------------------
 
+/**
+ * Look at some pictures and say what each one shows.
+ *
+ * This is here so that looking at a picture library costs nothing. It
+ * needs a model that can see a picture, which for a while meant the API,
+ * so a library of eight thousand ran up a real bill while every
+ * conversation beside it was free on this machine. Claude Code can open
+ * an image file, so the server sends the bytes, they are written into a
+ * folder here, and Claude is asked to read them.
+ *
+ * The folder is emptied first and emptied after: these are somebody's
+ * pictures and there is no reason to keep them lying about.
+ */
+async function lookAt(cfg, job) {
+  const shed = join(HOME, ".work", "pictures");
+  rmSync(shed, { recursive: true, force: true });
+  mkdirSync(shed, { recursive: true });
+  let wrote = 0;
+  try {
+    for (const p of job.pictures) {
+      const kind = /^(jpeg|png|gif|webp)$/.test(String(p.kind)) ? p.kind : "png";
+      // Named by its id, because that is what the caption is filed under,
+      // and ids from Drive are letters, digits, dashes and underscores.
+      const id = String(p.id).replace(/[^A-Za-z0-9_-]/g, "");
+      if (!id || typeof p.data !== "string") continue;
+      writeFileSync(join(shed, `${id}.${kind === "jpeg" ? "jpg" : kind}`), Buffer.from(p.data, "base64"));
+      wrote++;
+    }
+    if (!wrote) return { error: "none of those pictures could be written down" };
+
+    const run = await runClaude(cfg, job.system, job.ask, { cwd: shed });
+    const answer = jsonIn(textOfRun(run.out));
+    if (answer && Array.isArray(answer.captions)) return { answer };
+    return { error: run.err || "couldn't read the captions back" };
+  } finally {
+    rmSync(shed, { recursive: true, force: true });
+  }
+}
+
 async function handle(cfg, job) {
+  if (Array.isArray(job.pictures) && job.pictures.length) {
+    const started = Date.now();
+    log(`Looking at ${job.pictures.length} picture(s)...`);
+    const out = await lookAt(cfg, job);
+    const secs = Math.round((Date.now() - started) / 1000);
+    if (out.answer) {
+      log(`Said what ${out.answer.captions.length} of them show (${secs}s)`);
+      await post(cfg, "/api/ca/item-smith/agent/answer", { id: job.id, answer: out.answer, version: VERSION }, 30_000);
+    } else {
+      log(`Couldn't look at those (${secs}s): ${out.error}`);
+      await post(cfg, "/api/ca/item-smith/agent/answer", { id: job.id, error: out.error, version: VERSION }, 30_000);
+    }
+    return;
+  }
+
   log("Thinking...");
   const started = Date.now();
   let run = await runClaude(cfg, job.system, job.ask);
