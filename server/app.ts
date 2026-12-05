@@ -879,7 +879,12 @@ async function keepLookingAtPictures(): Promise<void> {
 async function onePass(): Promise<void> {
   const { itemSmith } = await import("./itemSmith");
   const smith = itemSmith();
-  if (!smith?.api) return;
+  // Not `!smith?.api`. The key and the owner's computer are two ways of
+  // answering and neither is required — that is the whole point of the
+  // PC-only setup. Asking for an API client here meant that on a
+  // deployment with no key this never ran at all, not once, and the only
+  // thing that ever started a pass was the owner pressing a button.
+  if (!smith) return;
   const imageIndex = await import("./imageIndex");
   if (imageIndex.indexState().working) return;
   if (!(await imageIndex.libraryUsable())) {
