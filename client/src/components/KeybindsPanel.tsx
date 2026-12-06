@@ -13,7 +13,18 @@ import {
 const GROUP_ORDER = ["Panels", "View", "Battlemap", "Hotbar"] as const;
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-export function KeybindsPanel({ onClose, isGM }: { onClose: () => void; isGM: boolean }) {
+export function KeybindsPanel({ onClose, isGM, canSmith = false }: {
+  onClose: () => void;
+  isGM: boolean;
+  /**
+   * Does this account have the item smith?
+   *
+   * A different question from being the GM: the smith belongs to the one
+   * account the server names. Offering everybody else a key for a panel
+   * they cannot open is a row about a thing that will never happen.
+   */
+  canSmith?: boolean;
+}) {
   const version = useKeybindVersion();
   const [query, setQuery] = useState("");
   const [recordingFor, setRecordingFor] = useState<string | null>(null);
@@ -56,7 +67,7 @@ export function KeybindsPanel({ onClose, isGM }: { onClose: () => void; isGM: bo
   }, [recordingFor]);
 
   const q = query.trim().toLowerCase();
-  const shown = useMemo(() => KEYBIND_ACTIONS.filter((a) => (!a.gmOnly || isGM) && (!q || a.label.toLowerCase().includes(q) || a.group.toLowerCase().includes(q) || bindingsFor(a.id).some((c) => c.toLowerCase().includes(q)))), [q, isGM, version]);
+  const shown = useMemo(() => KEYBIND_ACTIONS.filter((a) => (!a.gmOnly || isGM) && (!a.smithOnly || canSmith) && (!q ||  a.label.toLowerCase().includes(q) || a.group.toLowerCase().includes(q) || bindingsFor(a.id).some((c) => c.toLowerCase().includes(q)))), [q, isGM, canSmith, version]);
   const changedCount = Object.keys(getKeybindOverrides()).length;
 
   const row = (a: KeybindAction) => {

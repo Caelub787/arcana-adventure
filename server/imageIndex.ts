@@ -333,7 +333,11 @@ async function tell(onSome: SomeSaid | undefined, said: Map<string, string>): Pr
 export const PER_RUN = 8;
 
 /** The computer, through the subscription. Costs nothing and is the default. */
-export function pcLooker(pc: { look(pictures: any[], answerMs?: number): Promise<Map<string, string>> }): Looker {
+export function pcLooker(pc: {
+  look(pictures: any[], answerMs?: number): Promise<Map<string, string>>;
+  /** Is somebody sat waiting on an answer? Then this can wait. */
+  talkWaiting?(): boolean;
+}): Looker {
   return {
     where: "pc",
     // The computer takes eight at a time, so there is nothing to gain
@@ -349,6 +353,13 @@ export function pcLooker(pc: { look(pictures: any[], answerMs?: number): Promise
         // Between runs, so "pause" means seconds. A batch of 240 is half
         // an hour on the computer, and a pause you wait half an hour for
         // is not a pause.
+        if (state.paused) break;
+        // Somebody is waiting on an answer. The computer does one job at
+        // a time, so queueing another run now is eighteen more seconds
+        // they sit looking at a spinner. The scan has hours; they do not.
+        for (let held = 0; pc.talkWaiting?.() && held < 120; held++) {
+          await new Promise((r) => setTimeout(r, 500));
+        }
         if (state.paused) break;
         const some = batch.slice(i, i + PER_RUN);
         try {

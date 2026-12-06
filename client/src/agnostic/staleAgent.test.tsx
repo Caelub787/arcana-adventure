@@ -110,8 +110,12 @@ describe("while it is working through them", () => {
     return screen.getByTestId("ag-smith-pictures").textContent ?? "";
   };
 
-  it("says exactly how many of how many", () => {
-    expect(line(working)).toContain("1,248 of 8,476");
+  it("says exactly how many are left and how many are done", () => {
+    // Counted down. "1,248 of 8,476" reads as a library about to be
+    // scanned from scratch, which is the one thing it must never say.
+    const t = line(working);
+    expect(t).toContain("7,228");
+    expect(t).toContain("1,248");
   });
 
   it("says how much longer", () => {
@@ -272,7 +276,8 @@ describe("when it is not running and will not start", () => {
 
   it("does not nag while a pass is actually running", () => {
     const t = words({ ...stalled, working: true, whyNotStarting: "something stale" });
-    expect(t).toContain("Looking at your pictures");
+    expect(t).toContain("still to look at");
+    expect(t).not.toContain("nothing is looking right now");
   });
 });
 
@@ -304,5 +309,43 @@ describe("a line that is telling you something is wrong", () => {
 
   it("but an ordinary count still stays on one line", () => {
     expect(says({ ...base, indexed: 1248, lastError: null }).className).toContain("truncate");
+  });
+});
+
+/**
+ * Saying what the number means.
+ *
+ * "Looking at your pictures: 1,704 of 8,476" after a refresh reads as
+ * "about to look at 8,476 pictures", which is the one thing the GM was
+ * promised would never happen again. It was in fact 1,704 already done
+ * and 6,772 to go, carrying on exactly where it left off, but nothing
+ * on the line said so.
+ */
+describe("a scan that is carrying on", () => {
+  const going = {
+    ready: true, working: true, indexed: 1704, total: 8476, lastError: null, why: null,
+    counting: false, found: 0, folders: 0, paused: false, whyNotStarting: null,
+    perMinute: 12, etaMs: 10 * 3600_000,
+  } as any;
+
+  const words = (p: any = going) => {
+    render(<PictureLine pics={p} onIndex={() => {}} onFill={() => {}} filling={false} onPause={() => {}} />);
+    return screen.getByTestId("ag-smith-picture-says").textContent ?? "";
+  };
+
+  it("leads with how many are left, not with the whole library", () => {
+    expect(words()).toContain("6,772");
+  });
+
+  it("says the ones already done are done", () => {
+    expect(words()).toMatch(/1,704 .*(already|done)/i);
+  });
+
+  it("promises it is not starting over", () => {
+    expect(words().toLowerCase()).toContain("never looked at twice");
+  });
+
+  it("still says how long is left", () => {
+    expect(words()).toContain("about 10 hours");
   });
 });

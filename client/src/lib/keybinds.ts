@@ -15,6 +15,14 @@ export interface KeybindAction {
   defaults: string[];
   description?: string;
   gmOnly?: boolean;
+  /**
+   * Only for the one account the server names as the item smith's owner.
+   *
+   * A different question from gmOnly: the GM of another campaign is not
+   * that account. Offering everybody a key for a panel they cannot open
+   * is a row in Settings about a thing that will never happen.
+   */
+  smithOnly?: boolean;
   /** Keep firing while the key is held. */
   repeat?: boolean;
 }
@@ -34,6 +42,7 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
   { id: "panel.ledger", label: "Working Ledger", group: "Panels", defaults: [], description: "Swampy" },
   { id: "panel.deck", label: "Deck of Houses", group: "Panels", defaults: [], description: "Swampy" },
   { id: "panel.keybinds", label: "Keyboard shortcuts", group: "Panels", defaults: ["Alt+K"] },
+  { id: "panel.itemSmith", label: "Item smith", group: "Panels", defaults: [], smithOnly: true, description: "Say what you want made" },
   { id: "view.gmPlayer", label: "Switch GM / Player view", group: "View", defaults: ["Ctrl+K"], gmOnly: true, description: "Agnostic systems" },
   { id: "map.toolSelect", label: "Select tool", group: "Battlemap", defaults: [] },
   { id: "map.toolTarget", label: "Target tool", group: "Battlemap", defaults: [] },

@@ -7,6 +7,7 @@ import { AgWindowsProvider, AgWindowStack, useAgWindows } from "./AgWindows";
 import { AgGuideHost } from "./AgGuide";
 import { AgConfirmHost } from "./float";
 import { AgCraftHost } from "./craft/CraftHost";
+import { ItemSmithHost } from "./ItemSmith";
 
 function Inner({ scope, system, children }: { scope: AgScope; system?: string | null; children: React.ReactNode }) {
   const win = useAgWindows();
@@ -17,6 +18,7 @@ function Inner({ scope, system, children }: { scope: AgScope; system?: string | 
       <AgGuideHost />
       <AgConfirmHost />
       <AgCraftHost />
+      {scope.kind === "campaign" && <ItemSmithHost campaignId={scope.id} />}
     </AgScopeProvider>
   );
 }

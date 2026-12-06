@@ -10,7 +10,8 @@ import { createPortal } from "react-dom";
 import { useDragScroll } from "@/lib/dragScroll";
 import { AclEditor } from "./pickers";
 import { assignedNoteOf } from "@shared/agnostic/types";
-import { ItemSmithDialog, useItemSmith } from "./ItemSmith";
+import { useItemSmith } from "./ItemSmith";
+import { setSmithOpen } from "./smithOpen";
 import type { AgAcl } from "@shared/agnostic/types";
 import type { AgNote, AgScope } from "@shared/agnostic/types";
 import { AG_BUILTIN_TYPES, agTypeLabel, agLibraryScope } from "@shared/agnostic/types";
@@ -178,7 +179,8 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
   // Describing an item: only for the account the server names.
   const smith0 = useItemSmith(viewer.userId);
   const smithOk = smith0.available;
-  const [smith, setSmith] = useState(false);
+  // Shared with the keyboard shortcut, which has to work with this shut.
+  const setSmith = setSmithOpen;
   const tabs = CONTENT_TABS.filter(([t]) => (!allowed || allowed.includes(t)) && typesOf(t).length > 0);
   const tab: Tab = tabs.some(([t]) => t === tabState) ? tabState : tabs[0]?.[0] ?? "characters";
   const tabTypes = typesOf(tab);
@@ -311,7 +313,6 @@ export function AgNotesBrowser({ opts = {} }: { opts?: BrowserOptions }) {
           <AgGuideHost primary={false} />
         </div>
       )}
-      {smith && scope.kind === "campaign" && <ItemSmithDialog campaignId={scope.id} onClose={() => setSmith(false)} />}
       <div className="p-2 space-y-1.5 shrink-0">
         <div className="flex gap-1.5">
           <div className="relative flex-1">

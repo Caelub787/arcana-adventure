@@ -17,6 +17,8 @@ import { useToast } from "@/hooks/use-toast";
 import { SMITH_ROOT, isPending, isWorking, pendingFolderFor } from "@shared/agnostic/smithFolders";
 import { agTypeLabel, type AgNote } from "@shared/agnostic/types";
 import { etaWords } from "@shared/agnostic/howLongLeft";
+import { useKeybind } from "@/lib/keybinds";
+import { useSmithOpen, closeSmith, toggleSmith } from "./smithOpen";
 import * as chats from "./smithChatStore";
 import { currentOf, ordered, busyCount, type Chat } from "./smithChats";
 
@@ -446,7 +448,10 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running, on
               : pics.working
                 ? (pics.why
                     ? `Getting nowhere with your pictures (${soFar}): ${pics.why}`
-                    : `Looking at your pictures, so it can find them by what they show: ${soFar}${longer ? `, ${longer} left` : ""}`)
+                    // Counted down, not up. "1,704 of 8,476" after a
+                    // refresh reads as "about to look at 8,476", which is
+                    // the one thing that must never be true.
+                    : `${count(left ?? 0)} pictures still to look at, ${count(pics.indexed)} already done and never looked at twice${longer ? `. ${longer} left` : ""}`)
                 : broke
                   ? `Stopped looking at your pictures: ${pics.lastError}${left ? ` (${count(left)} to go)` : ""}`
                   : left === null
@@ -1128,4 +1133,24 @@ export function WaitingList({ pending, finishing = 0, onOpen, onApprove, onDisca
       )}
     </div>
   );
+}
+
+/**
+ * The Item Smith, mounted once for the whole campaign.
+ *
+ * Here rather than inside the notes browser because the shortcut has to
+ * work wherever you are. A shortcut that only works once you have opened
+ * the panel the button is in is not a shortcut, and two mount points
+ * would be two panels.
+ *
+ * Nothing at all for anybody but the one account the server names: no
+ * panel, and no key listener either.
+ */
+export function ItemSmithHost({ campaignId }: { campaignId: string }) {
+  const { viewer } = useAg();
+  const smith = useItemSmith(viewer.userId);
+  const open = useSmithOpen();
+  useKeybind("panel.itemSmith", () => toggleSmith(), smith.available);
+  if (!smith.available || !open) return null;
+  return <ItemSmithDialog campaignId={campaignId} onClose={closeSmith} />;
 }

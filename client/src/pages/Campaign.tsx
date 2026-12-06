@@ -36,6 +36,7 @@ import { soundscape as soundscapeEngine } from "@/lib/soundscape";
 import { CalendarTracker } from "@/components/game/CalendarTracker";
 import { CraftChatCard, parseCraftChat } from "@/agnostic/craft/CraftHost";
 import { AgRoot } from "@/agnostic/AgRoot";
+import { useItemSmith } from "@/agnostic/ItemSmith";
 import { AgCampaignPanel } from "@/agnostic/AgCampaignPanel";
 import { AgTracker } from "@/agnostic/AgTracker";
 import { AgViewModeButton } from "@/agnostic/viewMode";
@@ -7863,6 +7864,9 @@ export default function Campaign() {
   // Anything that needs agnostic sheets to exist (the Table) asks for this.
   const isCAAgnostic = (campaign as any)?.system === 'ca-agnostic';
   const isSwampy = isSwampySystem((campaign as any)?.system);
+  // Only so Settings knows whether to list the item smith's shortcut. The
+  // answer is cached, so this costs nothing after the first page load.
+  const smithForKeybinds = useItemSmith(user?.id ?? "");
   // Agnostic: fully notes-based, GM-built system (its own data layer + live channel).
   const isAgnostic = isAgnosticSystem((campaign as any)?.system);
 
@@ -15031,7 +15035,7 @@ export default function Campaign() {
       {/* The GM's last line, under the top bar, for everyone. */}
       {campaignId && isAgnostic && <GmSpeechBubble />}
       {/* Settings > Keyboard shortcuts (per user, same in every campaign). */}
-      {keybindsOpen && <KeybindsPanel onClose={() => setKeybindsOpen(false)} isGM={role === 'gm'} />}
+      {keybindsOpen && <KeybindsPanel onClose={() => setKeybindsOpen(false)} isGM={role === 'gm'} canSmith={smithForKeybinds.available} />}
 
       {/* Free hotbar: replaces the V2-style battle/GM hotbars in V3, C.A. and
           Swampy campaigns. Swampy uses it for the same reason C.A. does: it has

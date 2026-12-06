@@ -259,6 +259,15 @@ export interface PcAnswer {
 interface Job {
   id: string;
   ask: PcAsk;
+  /**
+   * Somebody waiting for an answer, or the picture scan grinding away.
+   *
+   * The computer does one job at a time and the scan feeds it runs back
+   * to back for hours, so without this a question lands behind a wall of
+   * picture work and times out. One of these has a person sat in front
+   * of it and the other does not.
+   */
+  kind: "talk" | "look";
   claimedAt: number | null;
   settle(err: Error | null, answer?: PcAnswer | PcCaptions): void;
   /** Re-arms the clock: being picked up buys the longer window, being ignored does not. */
@@ -327,6 +336,24 @@ export function clearQueue(): void {
 
 export const queueDepth = () => waiting.length + working.size;
 
+/** Is somebody waiting on an answer, or having one worked on right now? */
+export function talkWaiting(): boolean {
+  return waiting.some((j) => j.kind === "talk")
+    || Array.from(working.values()).some((j) => j.kind === "talk");
+}
+
+/** Is the computer part way through a run of pictures it cannot be taken off? */
+const lookInFlight = () => Array.from(working.values()).some((j) => j.kind === "look");
+
+/**
+ * Room for a run of pictures to finish before a question gives up.
+ *
+ * A run is about eighteen seconds and cannot be called back, so without
+ * this the question's claim window expires for a reason that has nothing
+ * to do with whether the computer is there.
+ */
+const LOOK_GRACE_MS = 45_000;
+
 /**
  * Put a question to the computer and wait for the answer.
  *
@@ -338,10 +365,11 @@ export const queueDepth = () => waiting.length + working.size;
 export function ask(a: PcAsk, claimMs = limits.claimMs, answerMs = limits.answerMs): Promise<any> {
   return new Promise<any>((resolve, reject) => {
     const id = randomUUID();
+    const kind: "talk" | "look" = a.pictures?.length ? "look" : "talk";
     let timer: ReturnType<typeof setTimeout>;
     let done = false;
     const job: Job = {
-      id, ask: a, claimedAt: null,
+      id, ask: a, kind, claimedAt: null,
       onClaim() {
         clearTimeout(timer);
         timer = setTimeout(() => job.settle(new Error("Your computer took too long")), answerMs);
@@ -356,8 +384,19 @@ export function ask(a: PcAsk, claimMs = limits.claimMs, answerMs = limits.answer
         if (err) reject(err); else resolve(answer!);
       },
     };
-    timer = setTimeout(() => job.settle(new Error("Your computer didn't pick that up")), claimMs);
-    waiting.push(job);
+    // Waiting out the run that is already on the computer is not the same
+    // as the computer being away.
+    const grace = kind === "talk" && lookInFlight() ? LOOK_GRACE_MS : 0;
+    timer = setTimeout(() => job.settle(new Error("Your computer didn't pick that up")), claimMs + grace);
+    // A question goes in front of the picture work, behind any question
+    // already asked. The scan is in no hurry and the person is.
+    if (kind === "talk") {
+      const firstLook = waiting.findIndex((j) => j.kind === "look");
+      if (firstLook >= 0) waiting.splice(firstLook, 0, job);
+      else waiting.push(job);
+    } else {
+      waiting.push(job);
+    }
     pokeIdle();
   });
 }
