@@ -139,10 +139,20 @@ export async function walkLibrary(onSoFar?: (pictures: number, folders: number) 
     seen.add(id);
     // Each listing takes its own slot, so the number above is the number
     // of requests Drive sees at once, which is the thing Drive counts.
-    const [images, folders] = await Promise.all([
-      queue.run(() => listImages(id)),
-      queue.run(() => listFolders(id)),
-    ]);
+    let images: Awaited<ReturnType<typeof listImages>>;
+    let folders: Awaited<ReturnType<typeof listFolders>>;
+    try {
+      [images, folders] = await Promise.all([
+        queue.run(() => listImages(id)),
+        queue.run(() => listFolders(id)),
+      ]);
+    } catch (e: any) {
+      // Named, so a folder Drive keeps refusing can be found and fixed
+      // rather than guessed at. Thrown rather than skipped: a folder
+      // nobody could read is not a folder with nothing in it, and
+      // treating it as empty makes the whole library quietly smaller.
+      throw new Error(`couldn't read the folder "${path || "the top level"}": ${e?.message || e}`);
+    }
     for (const f of images) out.push({ fileId: f.id, name: f.name, folder: path, caption: "", thumb: f.thumbnailLink });
     opened++;
     onSoFar?.(out.length, opened);
@@ -211,6 +221,26 @@ export async function savedCaptions(): Promise<Map<string, Pic>> {
   );
   for (const r of rows) out.set(r.file_id, { fileId: r.file_id, name: r.name, folder: r.folder, caption: r.caption });
   return out;
+}
+
+/**
+ * How many captions are saved, asked of the database directly.
+ *
+ * Nothing to do with a pass, a walk, or anything held in this process:
+ * one count, straight off the table. It is on screen so that "your
+ * captions are still there" is something you can read for yourself
+ * rather than something I keep telling you.
+ */
+export async function savedCount(): Promise<number | null> {
+  try {
+    const { rows } = await (await poolOf()).query(
+      `SELECT count(*)::int AS n FROM ag_image_index WHERE caption <> ''`,
+    );
+    return Number(rows[0]?.n ?? 0);
+  } catch (e: any) {
+    console.error("Image index: couldn't count the captions:", e?.message || e);
+    return null;
+  }
 }
 
 /** The same, for searching, where coming back with nothing is only unhelpful. */

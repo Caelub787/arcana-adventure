@@ -60,9 +60,18 @@ describe("how the library is listed", () => {
     // Empty rather than failed is the trigger: the key does not error on a
     // folder it cannot see, it returns nothing, which looks exactly like an
     // empty folder until you look again with better eyes.
-    const twice = source.slice(source.indexOf("async function listTwice"), source.indexOf("export async function listFolders"));
+    const twice = source.slice(source.indexOf("export async function listEither"), source.indexOf("export async function listFolders"));
     expect(twice).toContain("getGoogleDriveClient()");
-    expect(twice).toMatch(/if \(first\.length\) return first;/);
+    expect(twice).toMatch(/if \(answered && first\.length\) return first;/);
+  });
+
+  it("but only believes an empty answer from something that answered", () => {
+    // Both ways failing used to come back as an empty folder, so one
+    // refusal made the whole library quietly smaller: the short count
+    // became the total and those pictures were never captioned.
+    // server/__tests__/listEither.test.ts drives all four cases.
+    const either = source.slice(source.indexOf("export async function listEither"), source.indexOf("async function listTwice"));
+    expect(either).toMatch(/throw new Error\(`couldn't list \$\{what\}/);
   });
 
   it("still only ever offers the library, whichever eyes found it", () => {

@@ -150,27 +150,70 @@ async function everyPage<T>(
  * on a folder it cannot see, it returns nothing, which is indistinguishable
  * from an empty folder until you look again with better eyes.
  */
+/**
+ * Two ways of asking, and the difference between "nothing" and "no answer".
+ *
+ * This used to return an empty array when both ways failed, which reads
+ * as a folder with nothing in it. The picture scan walks every folder,
+ * so one refusal made the library quietly smaller: the short count
+ * became the total, those pictures were never captioned, and the pass
+ * could reach the end and call itself finished having never seen them.
+ *
+ * So: an empty answer from something that answered is an empty folder.
+ * An empty answer from something that did not answer is an error, and it
+ * says so rather than inventing a fact.
+ *
+ * Exported so it can be tested on its own. Every caller in the app
+ * already handles a throw.
+ */
+export async function listEither<T>(
+  viaKey: () => Promise<T[]>,
+  viaAccount: (() => Promise<T[]>) | null,
+  what: string,
+): Promise<T[]> {
+  let answered = false;
+  let first: T[] = [];
+  let keyErr: Error | null = null;
+  try {
+    first = await viaKey();
+    answered = true;
+  } catch (err) {
+    keyErr = err as Error;
+    console.warn('[GoogleDrive] the API key could not list a folder:', keyErr.message);
+  }
+  if (answered && first.length) return first;
+  if (!viaAccount) {
+    if (answered) return first;
+    throw new Error(`couldn't list ${what}: ${keyErr?.message ?? 'no way in'}`);
+  }
+  try {
+    return await viaAccount();
+  } catch (err) {
+    const why = (err as Error).message;
+    console.warn('[GoogleDrive] the connected account could not list it either:', why);
+    // The key did answer, so "empty" is a fact about the folder and the
+    // second attempt failing changes nothing.
+    if (answered) return first;
+    throw new Error(`couldn't list ${what}: ${why}`);
+  }
+}
+
 async function listTwice<T>(
   run: (drive: ReturnType<typeof getPublicDriveClient>) => Promise<T[]>,
   parentId: string,
+  what = parentId,
 ): Promise<T[]> {
-  let first: T[] = [];
-  try {
-    first = await run(getPublicDriveClient());
-  } catch (err) {
-    console.warn('[GoogleDrive] the API key could not list a folder:', (err as Error).message);
-  }
-  if (first.length) return first;
-  try {
-    const drive = await getGoogleDriveClient();
-    // The same guard the download path uses: the connected account can see
-    // far more than the library, and only the library is on offer here.
-    if (!(await isUnderLibraryRoot(drive as any, parentId))) return first;
-    return await run(drive as any);
-  } catch (err) {
-    console.warn('[GoogleDrive] the connected account could not list it either:', (err as Error).message);
-    return first;
-  }
+  return listEither(
+    () => run(getPublicDriveClient()),
+    async () => {
+      const drive = await getGoogleDriveClient();
+      // The same guard the download path uses: the connected account can see
+      // far more than the library, and only the library is on offer here.
+      if (!(await isUnderLibraryRoot(drive as any, parentId))) return [];
+      return run(drive as any);
+    },
+    what,
+  );
 }
 
 export async function listFolders(parentId?: string): Promise<{ id: string; name: string; }[]> {

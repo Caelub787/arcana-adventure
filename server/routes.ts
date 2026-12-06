@@ -18203,7 +18203,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (!(await smithOwner(req))) return res.status(404).json({ error: "Not found" });
     // Asked rather than assumed, so "ready" means the library answered.
     await imageIndex.libraryUsable().catch(() => false);
-    res.json(imageIndex.indexState());
+    // Counted off the table every time, not carried in this process, so
+    // it is the same number after a restart and can be used to check
+    // that a deploy did not cost anything.
+    res.json({ ...imageIndex.indexState(), saved: await imageIndex.savedCount() });
   });
 
   app.post("/api/ca/item-smith/images/index", requireAuth, async (req, res) => {

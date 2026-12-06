@@ -384,6 +384,8 @@ interface Pictures {
   paused?: boolean;
   /** Why no pass is running, when one should be. */
   whyNotStarting?: string | null;
+  /** Captions in the database right now, counted straight off the table. */
+  saved?: number | null;
   /** Measured, not guessed. Null until there is enough to say. */
   perMinute?: number | null;
   etaMs?: number | null;
@@ -451,7 +453,7 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running, on
                     // Counted down, not up. "1,704 of 8,476" after a
                     // refresh reads as "about to look at 8,476", which is
                     // the one thing that must never be true.
-                    : `${count(left ?? 0)} pictures still to look at, ${count(pics.indexed)} already done and never looked at twice${longer ? `. ${longer} left` : ""}`)
+                    : `${count(left ?? 0)} pictures still to look at, ${count(pics.saved ?? pics.indexed)} captions saved and never looked at twice${longer ? `. ${longer} left` : ""}`)
                 : broke
                   ? `Stopped looking at your pictures: ${pics.lastError}${left ? ` (${count(left)} to go)` : ""}`
                   : left === null
@@ -459,7 +461,7 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running, on
                     : left > 0
                       ? (pics.whyNotStarting
                           ? `${count(left)} of ${count(pics.total ?? 0)} pictures still to look at, but nothing is looking right now: ${pics.whyNotStarting} It keeps checking.`
-                          : `${count(left)} of ${count(pics.total ?? 0)} pictures still to look at. It carries on by itself.`)
+                          : `${count(left)} still to look at, ${count(pics.saved ?? pics.indexed)} captions saved. It carries on by itself.`)
                       : `${count(pics.total ?? 0)} pictures, all looked at.`}
       </span>
 

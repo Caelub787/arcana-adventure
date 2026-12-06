@@ -337,8 +337,8 @@ describe("a scan that is carrying on", () => {
     expect(words()).toContain("6,772");
   });
 
-  it("says the ones already done are done", () => {
-    expect(words()).toMatch(/1,704 .*(already|done)/i);
+  it("says how many captions are saved", () => {
+    expect(words()).toMatch(/1,704 captions saved/i);
   });
 
   it("promises it is not starting over", () => {
@@ -347,5 +347,38 @@ describe("a scan that is carrying on", () => {
 
   it("still says how long is left", () => {
     expect(words()).toContain("about 10 hours");
+  });
+});
+
+/**
+ * A number the GM can check without taking my word for it.
+ *
+ * "Your captions are still there, nothing was lost" is a claim, and
+ * after a scan restarted itself it is a claim worth nothing. This is the
+ * count straight off the database table, so it reads the same after a
+ * deploy as before one, and anybody can watch it.
+ */
+describe("captions saved", () => {
+  const base = {
+    ready: true, working: true, indexed: 1704, total: 8476, lastError: null, why: null,
+    counting: false, found: 0, folders: 0, paused: false, whyNotStarting: null,
+    perMinute: 12, etaMs: null,
+  } as any;
+
+  const words = (p: any) => {
+    render(<PictureLine pics={p} onIndex={() => {}} onFill={() => {}} filling={false} onPause={() => {}} />);
+    return screen.getByTestId("ag-smith-picture-says").textContent ?? "";
+  };
+
+  it("is shown while it works", () => {
+    expect(words({ ...base, saved: 1704 })).toContain("1,704 captions saved");
+  });
+
+  it("is shown while it is stopped too, which is when it matters", () => {
+    expect(words({ ...base, working: false, saved: 1704 })).toContain("1,704 captions saved");
+  });
+
+  it("falls back to the running count when the database did not answer", () => {
+    expect(words({ ...base, saved: null })).toContain("1,704");
   });
 });
