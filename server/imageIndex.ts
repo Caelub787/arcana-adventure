@@ -192,17 +192,35 @@ export async function inParallel<T>(items: T[], width: number, job: (item: T) =>
 
 // --- what has been looked at -----------------------------------------------------
 
+/**
+ * What has already been looked at. Throws rather than answering "none".
+ *
+ * This used to swallow the error and hand back an empty map. Empty means
+ * nothing has ever been captioned, so a pass took the whole library as
+ * still to do and started 8,476 pictures again from the beginning, with
+ * every caption still sitting in the table untouched. One dropped
+ * connection during a deploy was all it took, and the only sign of it
+ * was a line in a log on the server.
+ *
+ * Callers that only want to search can catch this; the pass must not.
+ */
 export async function savedCaptions(): Promise<Map<string, Pic>> {
   const out = new Map<string, Pic>();
-  try {
-    const { rows } = await (await poolOf()).query(
-      `SELECT file_id, name, folder, caption FROM ag_image_index WHERE caption <> ''`,
-    );
-    for (const r of rows) out.set(r.file_id, { fileId: r.file_id, name: r.name, folder: r.folder, caption: r.caption });
-  } catch (e: any) {
-    console.error("Image index: couldn't read it:", e?.message || e);
-  }
+  const { rows } = await (await poolOf()).query(
+    `SELECT file_id, name, folder, caption FROM ag_image_index WHERE caption <> ''`,
+  );
+  for (const r of rows) out.set(r.file_id, { fileId: r.file_id, name: r.name, folder: r.folder, caption: r.caption });
   return out;
+}
+
+/** The same, for searching, where coming back with nothing is only unhelpful. */
+export async function savedCaptionsOrNone(): Promise<Map<string, Pic>> {
+  try {
+    return await savedCaptions();
+  } catch (e: any) {
+    console.error("Image index: couldn't read the captions:", e?.message || e);
+    return new Map();
+  }
 }
 
 async function remember(pic: Pic): Promise<void> {
@@ -613,7 +631,7 @@ export function bestEffort(wants: string[], pics: Iterable<Pic>): { pic: Pic; sc
 
 /** Search what has been looked at. */
 export async function lookFor(want: string, limit = 5): Promise<{ pic: Pic; score: number }[]> {
-  return bestOf(want, (await savedCaptions()).values(), limit);
+  return bestOf(want, (await savedCaptionsOrNone()).values(), limit);
 }
 
 // --- how fast, and how much longer ------------------------------------------------
@@ -921,7 +939,19 @@ export function indexLibrary(looker: Looker): Promise<void> {
         state = { ...state, counting: false, lastError: "Drive didn't list anything in the picture library. Nothing was marked as done." };
         return;
       }
-      const have = await savedCaptions();
+      let have: Map<string, Pic>;
+      try {
+        have = await savedCaptions();
+      } catch (e: any) {
+        // Never "so none of them are done". That reads the whole library
+        // as still to do and starts it over with every caption still in
+        // the table.
+        state = {
+          ...state, counting: false,
+          lastError: `Couldn't read what has already been looked at, so nothing was looked at again (${String(e?.message || e).slice(0, 120)}).`,
+        };
+        return;
+      }
       const already = all.filter((p) => have.has(p.fileId)).length;
       state = { ...state, counting: false, total: all.length, indexed: already, couldNotFetch: 0, couldNotCaption: 0, why: null };
       // Only what has never been looked at. The captions live in the

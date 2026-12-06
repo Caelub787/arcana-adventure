@@ -14,6 +14,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup, act } from "@testing-library/react";
 import { KEYBIND_ACTIONS } from "@/lib/keybinds";
 import { smithIsOpen, openSmith, closeSmith, toggleSmith, useSmithOpen } from "./smithOpen";
+import { ItemSmithHost } from "./ItemSmith";
 
 afterEach(cleanup);
 
@@ -95,5 +96,37 @@ describe("the thing that renders it", () => {
   it("and only while this account actually has the smith", () => {
     const host = smith.slice(smith.indexOf("export function ItemSmithHost"));
     expect(host).toMatch(/available/);
+  });
+});
+
+/**
+ * The host must survive a page that is not ready yet.
+ *
+ * A campaign mounts Agnostic non-blocking, which means the provider
+ * serves no context at all until the store has loaded. useAg throws
+ * there by design. Every other host beside this one uses useAgMaybe;
+ * this one did not, and took the whole campaign page down with
+ * "useAg outside AgScopeProvider" on every load.
+ */
+describe("before the campaign has finished loading", () => {
+  const smith = require("fs").readFileSync(
+    require("path").join(process.cwd(), "client/src/agnostic/ItemSmith.tsx"), "utf8",
+  );
+  const host = smith.slice(smith.indexOf("export function ItemSmithHost"));
+
+  it("asks for the context in the way that is allowed to come back empty", () => {
+    expect(host).toMatch(/useAgMaybe\(\)/);
+    expect(host).not.toMatch(/=\s*useAg\(\)/);
+  });
+
+  it("renders nothing rather than throwing when it is not there yet", () => {
+    expect(host).toMatch(/if \(!ag \|\|/);
+  });
+
+  it("renders nothing at all when there is no context", () => {
+    act(() => { openSmith(); });
+    // No provider anywhere above it: the exact shape that crashed.
+    expect(() => render(<ItemSmithHost campaignId="c1" />)).not.toThrow();
+    act(() => { closeSmith(); });
   });
 });

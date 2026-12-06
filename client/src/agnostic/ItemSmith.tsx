@@ -12,7 +12,7 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Wand2, Send, Check, Loader2, AlertTriangle, Trash2, ExternalLink, Laptop, Cloud, Download, X, Plus, MessageSquare, Images, ChevronDown, GripHorizontal } from "lucide-react";
 import { AgPanel } from "./float";
-import { useAg } from "./hooks";
+import { useAg, useAgMaybe } from "./hooks";
 import { useToast } from "@/hooks/use-toast";
 import { SMITH_ROOT, isPending, isWorking, pendingFolderFor } from "@shared/agnostic/smithFolders";
 import { agTypeLabel, type AgNote } from "@shared/agnostic/types";
@@ -1147,10 +1147,14 @@ export function WaitingList({ pending, finishing = 0, onOpen, onApprove, onDisca
  * panel, and no key listener either.
  */
 export function ItemSmithHost({ campaignId }: { campaignId: string }) {
-  const { viewer } = useAg();
-  const smith = useItemSmith(viewer.userId);
+  // useAgMaybe, not useAg. A campaign page mounts this non-blocking, and
+  // a non-blocking mount deliberately serves no context at all until the
+  // store is ready, so useAg throws there, and it took the whole page down
+  // with it. The other hosts beside this one all do the same.
+  const ag = useAgMaybe();
+  const smith = useItemSmith(ag?.viewer.userId ?? "");
   const open = useSmithOpen();
-  useKeybind("panel.itemSmith", () => toggleSmith(), smith.available);
-  if (!smith.available || !open) return null;
+  useKeybind("panel.itemSmith", () => toggleSmith(), !!ag && smith.available);
+  if (!ag || !smith.available || !open) return null;
   return <ItemSmithDialog campaignId={campaignId} onClose={closeSmith} />;
 }
