@@ -28,8 +28,11 @@ describe("the version the server hands out", () => {
   });
 
   it("goes out with every job it hands over", () => {
+    // Through versionToOffer, which leaves a copy that can do the job
+    // alone: an older one that updates itself may not come back, and a
+    // computer that silently stops overnight is the worst outcome here.
     expect(readFileSync(new URL("../routes.ts", import.meta.url), "utf8"))
-      .toMatch(/agentVersion: smithPc\.AGENT_VERSION/);
+      .toMatch(/agentVersion: smithPc\.versionToOffer\(/);
   });
 
   it("is fetchable by the program, which has a secret and not a sign-in", () => {

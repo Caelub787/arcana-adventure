@@ -114,14 +114,13 @@ export function pcState(now = Date.now()): {
  * having just told it to read each picture with its Read tool. So it
  * could not open a single file and failed all eight, every time.
  *
- * 1.3 could open them and described all eight, but named each one by
- * its forty character Drive id, which no model transcribes correctly
- * eight times in a row. Nothing matched and nothing was saved, so it
- * looked like success on the computer and zero on the screen.
- *
- * Both are ruled out here for the same reason: not broken, old.
+ * 1.3 can, so this is 1.3. Its one doubt — that it names pictures by
+ * their Drive id and asks Claude to repeat that back — was never
+ * actually shown to fail: every answer it sent was thrown away at the
+ * door by a different bug before anything could match or not match. The
+ * server matches those ids loosely now, which covers it either way.
  */
-export const LOOKS_FROM = "1.4";
+export const LOOKS_FROM = "1.3";
 
 /**
  * The version of the program this server is handing out.
@@ -129,6 +128,25 @@ export const LOOKS_FROM = "1.4";
  * Read from the file itself, so there is one place it is written down and
  * no chance of the server believing in a version it does not have.
  */
+/**
+ * The version to tell a computer about, which is not always the newest.
+ *
+ * An update is only offered to a copy that cannot do the job. 1.4
+ * replaces itself and starts the new copy before it exits; 1.3 just
+ * exits, and if it was started from the menu nothing is watching it, so
+ * it never comes back. Telling a working computer to update itself
+ * overnight is how somebody wakes up to one that is not connected, with
+ * no idea why and nine hours gone.
+ *
+ * A copy that works is left alone. The newer one is still there to
+ * download by hand whenever it suits.
+ */
+export function versionToOffer(theirs: string): string {
+  const have = String(theirs || "");
+  if (have && atLeast(have, LOOKS_FROM)) return have;
+  return AGENT_VERSION;
+}
+
 export const AGENT_VERSION = (() => {
   try {
     const { readFileSync } = require("node:fs") as typeof import("node:fs");

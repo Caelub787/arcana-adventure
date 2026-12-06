@@ -52,14 +52,15 @@ describe("knowing whether the computer can look at pictures", () => {
 describe("comparing versions like numbers, not like words", () => {
   it("knows 1.4 is enough", () => {
     expect(atLeast("1.4", LOOKS_FROM)).toBe(true);
+    expect(atLeast("1.3", LOOKS_FROM)).toBe(true);
     expect(atLeast("1.5", LOOKS_FROM)).toBe(true);
     expect(atLeast("1.10", LOOKS_FROM)).toBe(true);
   });
 
-  it("knows the earlier ones are not, each for its own reason", () => {
-    // 1.2 could not open a picture. 1.3 could, and described all eight,
-    // but named them in a way nothing could be matched against.
-    expect(atLeast("1.3", LOOKS_FROM)).toBe(false);
+  it("knows the earlier ones are not", () => {
+    // 1.2 ran Claude with no tools and one turn, so it could not open a
+    // picture at all. 1.3 can, and is allowed.
+    expect(atLeast("1.3", LOOKS_FROM)).toBe(true);
     expect(atLeast("1.2", LOOKS_FROM)).toBe(false);
     expect(atLeast("1.1", LOOKS_FROM)).toBe(false);
     expect(atLeast("0.9", LOOKS_FROM)).toBe(false);

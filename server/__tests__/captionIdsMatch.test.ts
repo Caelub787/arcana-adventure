@@ -73,8 +73,11 @@ describe("the version", () => {
     expect(/^const VERSION = "([^"]+)"/m.exec(agent)?.[1]).toBe("1.4");
   });
 
-  it("and 1.3 is no longer sent picture work", () => {
+  it("but 1.3 is still sent picture work, since it can do it", () => {
+    // Ruling it out would make every 1.3 out there update itself, and
+    // 1.3 exits without starting its replacement. Its ids are matched
+    // loosely instead, which costs nothing.
     const pc = readFileSync(join(process.cwd(), "server/itemSmithPc.ts"), "utf8");
-    expect(/export const LOOKS_FROM = "([^"]+)"/.exec(pc)?.[1]).toBe("1.4");
+    expect(/export const LOOKS_FROM = "([^"]+)"/.exec(pc)?.[1]).toBe("1.3");
   });
 });

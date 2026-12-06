@@ -525,11 +525,18 @@ export async function captionSome(
     // Looked up without regard for case. An id that came back with one
     // letter in the wrong case is still that picture, and throwing the
     // caption away over it means doing the whole thing again for nothing.
-    const byId = new Map(batch.map((b) => [b.pic.fileId.toLowerCase(), b.pic]));
+    // Matched loosely on purpose. 1.3 names each picture by its forty
+    // character Drive id and asks Claude to repeat it back; 1.4 numbers
+    // them 1 to 8. Either is fine, and so is one that comes back with
+    // its extension still on, or a letter in the wrong case. A caption
+    // thrown away over that is eighteen seconds of the computer's work
+    // binned for a reason nobody would defend.
+    const loose = (id: string) => String(id).trim().replace(/\.[a-z0-9]{1,5}$/i, "").toLowerCase();
+    const byId = new Map(batch.map((b) => [loose(b.pic.fileId), b.pic]));
     const wrote = new Set<string>();
     const keep = async (said: Map<string, string>) => {
       for (const [id, raw] of Array.from(said)) {
-        const pic = byId.get(String(id).trim().toLowerCase());
+        const pic = byId.get(loose(id));
         if (!pic || wrote.has(pic.fileId)) continue;
         const shot = { pic };
         const caption = tidyCaption(raw);

@@ -18389,7 +18389,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // than taking work it cannot do: downloading a new one by hand and
       // pressing Start used to carry on running the old installed copy,
       // which is a trap nobody could see from either end.
-      res.json({ job, agentVersion: smithPc.AGENT_VERSION });
+      // Not always the newest: a copy that can do the job is left alone,
+      // because an older one that updates itself may not come back.
+      res.json({ job, agentVersion: smithPc.versionToOffer(String(req.body?.version || "")) });
     } catch (e: any) {
       console.error("Item smith agent claim failed:", e?.message || e);
       res.status(500).json({ error: "Couldn't hand out work" });
