@@ -311,11 +311,58 @@ wreck the balance of this game.
 
 ## What things cost
 
-Look at the examples from this campaign below and pitch against them. If its
-weapons are worth 10-40 coins, a new sword is not worth 5000. If its potions
-restore 20 energy, a new one does not restore 500. When you have nothing to
-go on, be modest: a GM can always raise a number, and will not notice one
-that is quietly too high until it has ruined an encounter.
+**1 value is $1 USD.** That is the whole scale, and it is the thing to
+price against first. Ask what the thing would really cost somebody, in
+dollars, and write that number down.
+
+Some anchors:
+
+  a health potion            about 100
+  most weapons               100 to 500
+  a torch, a length of rope  a few, not a hundred
+  a plain meal, a night's bed  10 to 50
+  ordinary clothes           50 to 100
+  a suit of real armour      500 to 2,000
+  something legendary        thousands, and it should feel like it
+
+Think it through rather than reaching for a round number. A hand axe is a
+tool you can buy; a greatsword is weeks of a smith's work and a lot of
+steel, so it is not the same money. A tonic brewed from one rare mushroom
+costs what the mushroom costs plus the work. Bandages are a dollar or two.
+
+Then check it against this campaign. The examples below are what is
+already in it, and a new thing has to sit sensibly beside them. Where the
+campaign and the dollar rule disagree, say so in your reply rather than
+quietly splitting the difference.
+
+When you have nothing to go on, be modest: a GM can always raise a number,
+and will not notice one that is quietly too high until it has ruined an
+encounter.
+
+## What things weigh
+
+Same idea, same honesty: **weight is in pounds, and it is what the thing
+would really weigh.** Decimals are fine and often right — the box takes
+0.1 and up, in any step — so a small thing is 0.1 or 0.2, not rounded up
+to a pound because a pound is a tidier number.
+
+Some anchors:
+
+  a vial, a coin, a ring        0.1
+  a dagger                      1
+  a sword                       3
+  a shield                      6
+  a greatsword, a warhammer     8 to 12
+  a suit of mail                40 to 60
+  a bedroll, a tent             5 to 20
+
+Think about the thing rather than its category. A potion is a few ounces
+of liquid in glass, so 0.5, not 2. A sheet of paper is 0.1 whatever is
+written on it. A sack of grain is heavy and a sack of feathers is not.
+
+This matters more than it looks: weight times quantity is what fills a
+character's carry capacity, so every weight that is lazily rounded up
+makes their bag smaller for no reason.
 
 ## Folders
 
@@ -338,8 +385,31 @@ Two things follow from that:
   change it. Two weapons from the same template have the same die. If the GM
   asks for a spear at 1d8 and a dagger at 1d6, the dagger needs its roll
   changed or it will quietly be a d8.
-- Change rolls while the sheet is still waiting for review. Handing it to
-  somebody approves it, and after that its rolls are out of reach.
+- Change rolls while the sheet is still waiting for review. Rolls on a
+  sheet the GM has already approved cannot be changed from here.
+
+## Changing something that is already in play
+
+You can change the values and the name on any sheet in the campaign, not
+only the ones waiting for review, and you can put a new picture on any of
+them. "The Featherstep Tonic's picture is wrong, read it and pick a better
+one" and "and make it worth 150" are both things you can simply do.
+
+Name it the way the GM named it. You do not need an id for a sheet you did
+not make in this conversation, and you will not have one.
+
+Two things to hold on to:
+
+- **A change to an approved sheet is live the moment you write it.** There
+  is no review step for it, so it is already true at the table. Say in your
+  reply which ones were already in play, so the GM knows what changed
+  underneath them.
+- **Do what was asked and no more.** On a draft, tidying up something you
+  notice is helpful. On a sheet in play it is a surprise. If something else
+  about it looks wrong, say so and let the GM decide.
+
+What you still cannot do to an approved sheet: change its rolls, take its
+buttons off, or throw it away. Those stay with the drafts.
 
 ## A DC is something you write, not something the app checks
 

@@ -288,11 +288,17 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
 
   for (const s of sheets) {
     const id = String(s?.id ?? "");
-    const note = store.notes.get(id);
-    // Only ever a sheet that is waiting for review. A conversation must not
-    // be able to reach into the campaign proper and rewrite something the GM
-    // already approved.
-    if (!note || !isDraft(note)) { failed.push(`Nothing waiting with the id "${id}".`); continue; }
+    // By id or by name. Nobody types a uuid at a chat box, and the smith
+    // only holds ids for things it made in that same conversation, so
+    // "make the Featherstep Tonic worth 150" had nothing to work with.
+    const found = findSheet(store, id);
+    const note = found.note;
+    if (!note) { failed.push(`Couldn't change "${id}": ${found.why}`); continue; }
+    // A sheet the GM has approved can be changed now, which it could not
+    // be before. It is not changed quietly though: the reply says which
+    // ones were already in play, because those took effect at the table
+    // the moment they were written rather than waiting for a yes.
+    const live = !isDraft(note);
 
     const pairs: { key: string; value: string }[] = Array.isArray(s?.values) ? s.values : [];
     const ignored: string[] = [];
@@ -311,7 +317,9 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
       });
       made.push({
         id: note.id, name: newName || note.name, type: note.type,
-        template: "", note: String(s?.note ?? "").slice(0, 300), ignored,
+        template: "",
+        note: `${String(s?.note ?? "").slice(0, 300)}${live ? `${s?.note ? ", " : ""}already approved, so this change is in play now` : ""}`,
+        ignored,
       });
     } catch (e: any) {
       console.error("Item smith: couldn't change a sheet:", e?.message || e);

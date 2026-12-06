@@ -266,7 +266,14 @@ describe("what the smith is told about the app", () => {
   });
 
   it("tells it to pitch against this campaign rather than some other game", () => {
-    expect(APP_KNOWLEDGE).toMatch(/pitch against them/i);
+    expect(APP_KNOWLEDGE).toMatch(/sit sensibly beside them/i);
+  });
+
+  it("and gives it a real scale to start from, so it is not guessing in a vacuum", () => {
+    // A number is only right against the rest of the campaign, but a brand
+    // new campaign has no rest of it to be right against.
+    expect(APP_KNOWLEDGE).toMatch(/1 value is \$1 USD/);
+    expect(APP_KNOWLEDGE).toMatch(/weight is in pounds/i);
   });
 
   it("covers every kind of sheet it is allowed to make", () => {

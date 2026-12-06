@@ -325,19 +325,34 @@ describe("changing something already waiting", () => {
     expect(s.__written.some((f: any) => f.key === "damage_bonus" && f.value === 7)).toBe(true);
   });
 
-  it("will not reach into the campaign and change a sheet that was already approved", async () => {
-    // The guard that matters: a conversation can only touch what is waiting.
-    // Without it, "make the sword stronger" could silently rewrite a weapon
-    // the players have been carrying for a month.
+  it("can change a sheet that was already approved, and says that it did", async () => {
+    // This used to be refused outright, so that "put a better picture on
+    // the Featherstep Tonic" worked and "and make it worth 150" did not,
+    // which is a strange pair of answers to one sentence. It is allowed
+    // now, and the GM is told, because a change to a sheet in play is
+    // true at the table the moment it is written.
     const s = store();
     s.notes.set("live", { id: "live", name: "In Play", type: "item", isTemplate: false, folder: "Gear/Weapons" });
     s.fieldsByNote.set("live", new Map([["damage_bonus", { key: "damage_bonus", type: "number", value: 1 }]]));
 
-    const { smith } = smithThatSays(revise("live"), text("Couldn't."));
+    const { smith } = smithThatSays(revise("live"), text("Done."));
+    const out = await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "buff it" });
+    expect(out.drafted).toHaveLength(1);
+    expect(out.drafted[0].note).toMatch(/already approved/i);
+  });
+
+  it("but never a template, whatever it is asked", async () => {
+    // The guard that still matters. A template is what every future sheet
+    // is built from, so rewriting one by accident is a campaign-wide
+    // change nobody asked for.
+    const s = store();
+    s.notes.set("tpl", { id: "tpl", name: "CA Weapon", type: "item", isTemplate: true, folder: "Templates" });
+    s.fieldsByNote.set("tpl", new Map([["damage_bonus", { key: "damage_bonus", type: "number", value: 1 }]]));
+
+    const { smith } = smithThatSays(revise("tpl"), text("Couldn't."));
     const out = await runTurn({ smith, prefer: "api", pcOn: false, store: s, history: [], message: "buff it" });
     expect(out.drafted).toEqual([]);
     expect(s.__written).toEqual([]);
-    expect(s.notes.get("live").name).toBe("In Play");
   });
 });
 
@@ -553,17 +568,26 @@ describe("thinking on the owner's computer", () => {
     expect(asked[0].ask).toContain("which draw weight?");
   });
 
-  it("only ever changes something already waiting for review", async () => {
-    // The same guard as the API path: a conversation must not be able to
-    // reach into the campaign proper and rewrite an approved sheet.
+  it("can change an approved sheet, the same as the API path", async () => {
     const s = store();
     s.notes.set("live", { id: "live", name: "In Play", type: "item", isTemplate: false, folder: "Gear/Weapons" });
-    const { serve } = pcThatSays({ reply: "changed it", make: [], change: [{ id: "live", name: "Hacked", values: [], note: "" }] });
+    const { serve } = pcThatSays({ reply: "changed it", make: [], change: [{ id: "live", name: "Renamed", values: [], note: "" }] });
     const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "rename it" });
     await serve();
     const out = await turn;
-    expect(s.notes.get("live").name).toBe("In Play");
-    expect(out.reply).toContain("Nothing waiting");
+    expect(s.notes.get("live").name).toBe("Renamed");
+    expect(out.drafted[0].note).toMatch(/already approved/i);
+  });
+
+  it("and still cannot touch a template from there either", async () => {
+    const s = store();
+    s.notes.set("tpl", { id: "tpl", name: "CA Weapon", type: "item", isTemplate: true, folder: "Templates" });
+    const { serve } = pcThatSays({ reply: "changed it", make: [], change: [{ id: "tpl", name: "Hacked", values: [], note: "" }] });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "rename it" });
+    await serve();
+    const out = await turn;
+    expect(s.notes.get("tpl").name).toBe("CA Weapon");
+    expect(out.reply).toContain("no sheet called");
   });
 });
 
