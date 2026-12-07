@@ -108,3 +108,40 @@ describe("a campaign made from scratch", () => {
     expect(kitTemplates().some(([key]) => key === "language")).toBe(true);
   });
 });
+
+describe("a character picking its languages", () => {
+  const ca = require("fs").readFileSync(
+    require("path").join(process.cwd(), "server/agnostic/kits/ca.ts"), "utf8",
+  );
+  const up = require("fs").readFileSync(
+    require("path").join(process.cwd(), "server/agnostic/kits/upgrade.ts"), "utf8",
+  );
+
+  it("picks from the campaign's languages rather than typing a word", () => {
+    expect(ca).toMatch(/add: \{ types: \["language"\]/);
+  });
+
+  it("can have several, since most characters do", () => {
+    // A connections block rather than a select: a select is one answer.
+    expect(ca).toMatch(/links\("languages_known", \[\], CHARACTER_LANGUAGES_CONFIG\)/);
+  });
+
+  it("is on the sheet beside the traits, not in with the numbers", () => {
+    expect(ca).toMatch(/\.\.\.traitsNodes\(\),\s*\n\s*\.\.\.languagesNodes\(\),/);
+  });
+
+  it("reaches sheets that already exist", () => {
+    expect(up).toMatch(/putLanguagesOnCharacters/);
+  });
+
+  it("without being added twice to one that has it", () => {
+    expect(up).toMatch(/languages_known"\).length\) return;/);
+  });
+
+  it("and leaves whatever was typed into the old box alone", () => {
+    // Reading "Old Veridish" and guessing which sheet it means would be
+    // wrong as often as right, and quietly wrong at that.
+    const fn = up.slice(up.indexOf("async function putLanguagesOnCharacters"));
+    expect(fn).not.toMatch(/field\.set|putField|"languages"/);
+  });
+});

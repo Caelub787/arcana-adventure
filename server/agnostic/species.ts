@@ -296,12 +296,20 @@ export function speciesGranting(store: ScopeStore, traitId: string): AgNote[] {
  * revoked, because by the time anyone looks the species no longer says it
  * ever granted it.
  */
+const languageReaders = () => import("./languageReaders");
+const afterLanguageLink = async (store: ScopeStore, link: { fromNoteId: string; toNoteId: string }, cs: ChangeSet) =>
+  (await languageReaders()).afterLanguageLink(store, link, cs);
+
 export async function afterLinkChange(
   store: ScopeStore,
   link: { id?: string; fromNoteId: string; toNoteId: string; label: string },
   cs: ChangeSet,
   gone = false,
 ): Promise<void> {
+  // A language on either end means the people who can read it changed.
+  // Done before the species check below, which returns early for every
+  // other kind of connection.
+  await afterLanguageLink(store, link, cs);
   if (link.label !== OF_SPECIES_LABEL) return;
   if (store.notes.get(link.toNoteId)?.type !== "species") return;
   if (gone) await revokeTrait(store, link.toNoteId, link.fromNoteId, cs);

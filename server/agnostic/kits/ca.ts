@@ -592,6 +592,7 @@ function characterTemplate(beast = false): AgSnapshot {
     ...vitalsNodes(initiative),
     canvas("cv_identity", 648, 162),
     ...traitsNodes(),
+    ...languagesNodes(),
     hr(),
     framed(s, "wounds", "HeartPulse", "Wounds", [val("wounds_count", { look: { bold: true } })], [
       links("wounds", [{ ref: "severity", display: "badge" }, { ref: "location", display: "badge" }, { ref: "", display: "effects" }], {
@@ -747,6 +748,14 @@ export const TRAIT_ICON_CONFIG = {
 /** The character's traits as small icons on the Overview. */
 export function traitsNodes(): DocNode[] {
   return [h(3, icon("Star", GILT, 18), " Traits ", tip(TRAITS_HELP)), links("traits", TRAIT_ICON_COLUMNS, TRAIT_ICON_CONFIG)];
+}
+
+/** The languages the character can read, picked from the campaign's own. */
+export function languagesNodes(): DocNode[] {
+  return [
+    h(3, icon("Languages", GILT, 18), " Languages ", tip(CHARACTER_LANGUAGES_HELP)),
+    links("languages_known", [], CHARACTER_LANGUAGES_CONFIG),
+  ];
 }
 
 /** The six attribute boxes on the Skills tab's canvas: a name and a number each. */
@@ -1534,6 +1543,24 @@ export const LANGUAGE_PLAIN_HELP = "On for a language that is simply written in 
 export const LANGUAGE_DIRECTION_HELP = "Which way the writing runs when a passage is converted. Left to right like English, right to left like Arabic, or in columns from the top like traditional Japanese. Change it and every passage already written in this language re-lays itself out, because the symbols are stored in the order they were written rather than in the order they are shown.";
 export const LANGUAGE_SHAPES_HELP = "The symbols themselves, as the strokes they were drawn with. Everyone can see these: they are on the page in front of them either way. What they cannot see is which letter each one stands for, which is the key below.";
 export const LANGUAGE_KEY_HELP = "Which letter or pair each symbol stands for. This is the secret half: anybody who has it can read every passage written in this language, one symbol at a time. It is kept from players whose characters do not know the language, by the server rather than by the page, so opening the developer tools does not get around it.";
+/**
+ * The languages a character can read, as connections rather than words.
+ *
+ * It used to be a text box, so "Old Veridish" was a string and nothing
+ * else: nothing could tell whether two characters meant the same
+ * language, and nothing could act on it. Picking from the campaign's
+ * own languages means a passage written in one is readable by exactly
+ * the people whose characters have it, worked out rather than kept by
+ * hand, and changing live the moment a character is given one.
+ */
+export const CHARACTER_LANGUAGES_CONFIG = {
+  layout: "chips", expand: "none",
+  add: { types: ["language"], reverse: "speakers", existing: true },
+  remove: "disconnect",
+  emptyText: "None yet: press Add to give this character a language it can read.",
+};
+export const CHARACTER_LANGUAGES_HELP = "The languages this character can read. Picked from the campaign's languages rather than typed, so a passage written in one of them opens for this character's player the moment you add it here, with nothing to reload. The old typed-in box is still below if you had anything in it.";
+
 export const LANGUAGE_SPEAKERS_HELP = "Who can read it. Filled in from the characters that have this language on their own sheet, so it keeps itself right: give a character the language and its player can read every passage in it from that moment, with nothing to reload.";
 
 // --------------------------------------------------------------------------- skills as sheets

@@ -37,7 +37,7 @@ import {
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
   itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
-  languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE,
+  languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE, languagesNodes,
   skillTemplateSnapshot, skillSheetValues, SKILL_TEMPLATES_FOLDER, SKILL_SHEETS_FOLDER, SHEET_SUMMARY_HELP,
   INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
   RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
@@ -3631,4 +3631,33 @@ async function upgrade72(store: ScopeStore) {
     if (summary) await store.putField({ ...summary, value: "The tongue nearly everyone shares. Written in plain English, so there is nothing to convert and nothing to draw." }, cs);
     console.log("[agnostic] CA kit: added Common");
   });
+  await putLanguagesOnCharacters(store);
+}
+
+/**
+ * The Languages block on every character sheet that has not got one.
+ *
+ * Added below Traits on the Overview, where the traits already are, so
+ * it sits with the other "what this character is" things rather than in
+ * with the numbers.
+ *
+ * The old typed-in Languages box is left exactly where it is. Reading
+ * "Old Veridish" and guessing which language sheet it means would be
+ * wrong as often as right, and quietly wrong at that.
+ */
+async function putLanguagesOnCharacters(store: ScopeStore) {
+  const sheets = Array.from(store.notes.values()).filter((n) => n.type === "character" || n.type === "beast");
+  let added = 0;
+  for (const note of sheets) {
+    await editPage(note, (_doc, frag) => {
+      if (findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === "languages_known").length) return;
+      const traits = findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === "traits")[0];
+      if (!traits) return;
+      const at = frag.toArray().indexOf(traits);
+      if (at < 0) return;
+      insertNodes(frag, at + 1, languagesNodes() as any);
+      added++;
+    });
+  }
+  if (added) console.log(`[agnostic] CA kit: put Languages on ${added} sheet(s)`);
 }
