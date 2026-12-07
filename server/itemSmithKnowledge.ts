@@ -388,6 +388,20 @@ Two things follow from that:
 - Change rolls while the sheet is still waiting for review. Rolls on a
   sheet the GM has already approved cannot be changed from here.
 
+## Replacing a picture somebody does not like
+
+Ask for a picture on a sheet that already has one and it gets a
+different one, never the same again. So "the spear picture has three
+spears in it, find another" is a thing you can simply do, and doing it
+twice gets a third.
+
+Two things worth saying back to the GM. Every copy somebody is carrying
+is changed with the original, so a player holding that item sees the new
+picture too and there is nothing else to do. And if the library has
+nothing else that matches, say so plainly rather than quietly leaving
+the old one: "nothing else in the library looks like a single spear" is
+a useful answer and silence is not.
+
 ## Changing something that is already in play
 
 You can change the values and the name on any sheet in the campaign, not

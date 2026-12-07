@@ -16,13 +16,49 @@ const MAX_DIM = 1600;
 const THUMB = 128;
 
 /** Store a picture; returns the URL sheets use. */
-export async function saveAgImage(buffer: Buffer): Promise<string> {
+/**
+ * Keep a picture, and remember where it came from.
+ *
+ * `source` is the library file id when there is one. Saving the same
+ * library picture twice hands back the first one rather than making
+ * another copy of it, and it is what lets the smith tell which picture
+ * a sheet already has when somebody asks for a different one.
+ */
+export async function saveAgImage(buffer: Buffer, source?: string): Promise<string> {
+  if (source) {
+    // Never let this stop a picture being saved. If the column is not
+    // there yet the worst case is storing the same library picture
+    // twice, which nobody notices; a thrown error here would break
+    // every upload in the app.
+    try {
+      const already = await db.select({ id: agnosticImages.id }).from(agnosticImages)
+        .where(eq(agnosticImages.source, source)).limit(1);
+      if (already[0]) return `${AG_IMAGE_PREFIX}${already[0].id}`;
+    } catch (e: any) {
+      console.error("[ag images] couldn't look for an existing copy:", e?.message || e);
+    }
+  }
   const img = sharp(buffer, { failOn: "none" }).rotate();
   const full = await img.clone().resize({ width: MAX_DIM, height: MAX_DIM, fit: "inside", withoutEnlargement: true }).webp({ quality: 85 }).toBuffer();
   const thumb = await img.clone().resize({ width: THUMB, height: THUMB, fit: "cover" }).webp({ quality: 75 }).toBuffer();
   const id = randomUUID().replace(/-/g, "");
-  await db.insert(agnosticImages).values({ id, mime: "image/webp", data: full.toString("base64"), thumb: thumb.toString("base64") });
+  const row = { id, mime: "image/webp", data: full.toString("base64"), thumb: thumb.toString("base64") };
+  try {
+    await db.insert(agnosticImages).values({ ...row, source: source ?? null });
+  } catch (e: any) {
+    // Same reasoning: a picture saved without knowing where it came
+    // from beats a picture that could not be saved.
+    console.error("[ag images] saving without its source:", e?.message || e);
+    await db.insert(agnosticImages).values(row);
+  }
   return `${AG_IMAGE_PREFIX}${id}`;
+}
+
+/** Where a saved picture came from, by its id. */
+export async function pictureSource(id: string): Promise<string | null> {
+  const rows = await db.select({ source: agnosticImages.source }).from(agnosticImages)
+    .where(eq(agnosticImages.id, id)).limit(1);
+  return rows[0]?.source ?? null;
 }
 
 /** A data: URL (pasted, or from the image library) stored as a picture. */

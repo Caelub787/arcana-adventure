@@ -578,14 +578,29 @@ async function setPictures(
     // The words asked for, then the sheet's own name, then single words
     // out of either. A sheet with no picture is the thing to avoid, and a
     // loose match beats a grey box.
-    const best = imageIndex.bestEffort([String(w?.looking_for ?? ""), note.name], pics.values());
+    // The one it already has is ruled out, so "give me a different one"
+    // means something. Without this the search is handed the same words
+    // against the same library, returns the same picture, and saves it
+    // over the top of itself: the smith reports success and the sheet
+    // does not change, which is exactly what it was doing.
+    const already = note.portrait ? await imageIndex.sourceOfPicture(note.portrait) : null;
+    const skip = already ? new Set([already]) : undefined;
+    const best = imageIndex.bestEffort([String(w?.looking_for ?? ""), note.name], pics.values(), skip);
     if (!best) { noPicture.push(note.name); continue; }
     try {
       const url = await imageIndex.saveFor(best.pic.fileId);
-      await store.run(async (cs) => { await store.putNote({ ...note, portrait: url }, cs); });
+      // Every copy somebody is carrying follows. An item handed to a
+      // character is a copy of this one, and the copy is the only
+      // picture that player ever sees.
+      const copies = copiesOfDraft(store, note.id);
+      await store.run(async (cs) => {
+        await store.putNote({ ...note, portrait: url }, cs);
+        for (const copy of copies) await store.putNote({ ...copy, portrait: url }, cs);
+      });
       made.push({
         id: note.id, name: note.name, type: note.type, template: "",
-        note: `${w?.note ? `${String(w.note).slice(0, 200)}, ` : ""}picture: ${best.pic.caption}`,
+        note: `${w?.note ? `${String(w.note).slice(0, 200)}, ` : ""}picture: ${best.pic.caption}`
+          + (copies.length ? ` (and ${copies.length} cop${copies.length === 1 ? "y" : "ies"} somebody is carrying)` : ""),
         ignored: [],
       });
     } catch (e: any) {

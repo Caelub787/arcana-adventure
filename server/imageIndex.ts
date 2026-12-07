@@ -626,8 +626,9 @@ export function score(want: string, pic: Pic): number {
 }
 
 /** The best few for what was asked, best first. Nothing scoring zero. */
-export function bestOf(want: string, pics: Iterable<Pic>, limit = 5): { pic: Pic; score: number }[] {
+export function bestOf(want: string, pics: Iterable<Pic>, limit = 5, skip?: Set<string>): { pic: Pic; score: number }[] {
   const scored = Array.from(pics)
+    .filter((pic) => !skip?.has(pic.fileId))
     .map((pic) => ({ pic, score: score(want, pic) }))
     .filter((s) => s.score > 0);
   scored.sort((a, b) => b.score - a.score || a.pic.name.localeCompare(b.pic.name));
@@ -646,8 +647,16 @@ export function bestOf(want: string, pics: Iterable<Pic>, limit = 5): { pic: Pic
  * because the longest word is usually the noun. Something matching
  * loosely beats nothing, and the GM can change a picture in two clicks.
  */
-export function bestEffort(wants: string[], pics: Iterable<Pic>): { pic: Pic; score: number } | null {
-  const all = Array.from(pics);
+/**
+ * The best picture for some words, with the option of ruling some out.
+ *
+ * `skip` is what makes "give me a different one" mean anything. The
+ * search is the same every time, so without it the answer to that is
+ * the picture the sheet already has, saved over the top of itself,
+ * which looks exactly like nothing happening.
+ */
+export function bestEffort(wants: string[], pics: Iterable<Pic>, skip?: Set<string>): { pic: Pic; score: number } | null {
+  const all = skip?.size ? Array.from(pics).filter((p) => !skip.has(p.fileId)) : Array.from(pics);
   const tried = new Set<string>();
   const queue: string[] = [];
   for (const want of wants) {
@@ -661,6 +670,7 @@ export function bestEffort(wants: string[], pics: Iterable<Pic>): { pic: Pic; sc
     if (tried.has(key)) continue;
     tried.add(key);
     const hit = bestOf(phrase, all, 1)[0];
+    if (hit && skip?.has(hit.pic.fileId)) continue;
     if (hit) return hit;
   }
   return null;
@@ -1052,6 +1062,25 @@ export function indexLibrary(looker: Looker): Promise<void> {
     }
   })();
   return pass;
+}
+
+/**
+ * Which library file a saved picture came from, if it came from one.
+ *
+ * This is how "give me a different picture" knows which one to leave
+ * out. The portrait on a sheet is a URL to a stored copy, not the
+ * library file, so without asking there is no way back to it.
+ */
+export async function sourceOfPicture(url: string): Promise<string | null> {
+  const id = String(url ?? "").split("/").pop() ?? "";
+  if (!id) return null;
+  try {
+    const { pictureSource } = await import("./agnostic/images");
+    return await pictureSource(id);
+  } catch (e: any) {
+    console.error("Image index: couldn't tell where a picture came from:", e?.message || e);
+    return null;
+  }
 }
 
 /**

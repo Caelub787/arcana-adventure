@@ -1,0 +1,128 @@
+/**
+ * Asking for a different picture, and getting a different picture.
+ *
+ * "The spear image has three spears in it, can we replace it with a
+ * different one?" The smith said it had, and the sheet kept the same
+ * picture. Both true: the search is given the same words and the
+ * library has not changed, so it hands back the same best match, which
+ * is then saved over the top of itself.
+ *
+ * Nothing knew which library picture a sheet was already using, so
+ * nothing could rule it out. Every saved picture now records the file
+ * it came from, which also means the same picture is stored once
+ * rather than once per sheet.
+ *
+ * And a copy somebody is carrying has to follow. An item handed to a
+ * character is a copy, so changing the original left the player
+ * looking at the old picture, which is the one they actually see.
+ */
+import { describe, it, expect } from "vitest";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { bestEffort, bestOf, type Pic } from "../imageIndex";
+
+const pic = (fileId: string, caption: string): Pic => ({ fileId, name: fileId, folder: "art", caption });
+
+const library = [
+  pic("three-spears", "three spears standing in a rack, iron and wood"),
+  pic("one-spear", "a spear with an iron head and a wooden shaft"),
+  pic("a-sword", "a sword, steel, plain"),
+];
+
+describe("searching for a picture", () => {
+  it("gives a match, as it always did", () => {
+    expect(bestEffort(["a spear"], library)?.pic.fileId).toMatch(/spear/);
+  });
+
+  it("gives the same one every time, which is the whole problem", () => {
+    // Same words, same library, same answer. Asking for "a different
+    // one" without saying which to avoid can only return this again.
+    const first = bestEffort(["a spear"], library)!.pic.fileId;
+    expect(bestEffort(["a spear"], library)!.pic.fileId).toBe(first);
+  });
+
+  it("can be told to leave one out, and then gives the other", () => {
+    const first = bestEffort(["a spear"], library)!.pic.fileId;
+    const other = bestEffort(["a spear"], library, new Set([first]));
+    expect(other?.pic.fileId).not.toBe(first);
+    expect(other?.pic.fileId).toMatch(/spear/);
+  });
+
+  it("and says there is nothing left when the only match is ruled out", () => {
+    expect(bestEffort(["sword"], library, new Set(["a-sword"]))).toBeNull();
+  });
+
+  it("which the ranked search honours too", () => {
+    const ranked = bestOf("spear", library, 5, new Set(["three-spears"]));
+    expect(ranked.map((r) => r.pic.fileId)).not.toContain("three-spears");
+  });
+});
+
+describe("remembering where a saved picture came from", () => {
+  const images = readFileSync(join(process.cwd(), "server/agnostic/images.ts"), "utf8");
+  const schema = readFileSync(join(process.cwd(), "shared/agnostic-schema.ts"), "utf8");
+
+  it("is a column on the pictures table, declared so a deploy keeps it", () => {
+    // Learned the hard way: a column the schema does not know about is
+    // a column the next deploy drops.
+    expect(schema).toMatch(/source: text\("source"\)/);
+  });
+
+  it("is written down when a library picture is saved", () => {
+    expect(images).toMatch(/saveAgImage\(buffer: Buffer, source\?/);
+  });
+
+  it("and the same library picture is stored once, not once per sheet", () => {
+    expect(images).toMatch(/already|existing/i);
+  });
+});
+
+describe("the copies somebody is carrying", () => {
+  const chat = readFileSync(join(process.cwd(), "server/itemSmithChat.ts"), "utf8");
+
+  it("get the new picture too", () => {
+    // An item handed to a character is a copy. Changing the original
+    // leaves the player looking at the old one, which is the only one
+    // they ever see.
+    expect(chat).toMatch(/copiesOf/);
+  });
+
+  it("and the reply says how many went with it", () => {
+    expect(chat).toMatch(/and .*cop(y|ies)/i);
+  });
+});
+
+describe("what the smith is told about it", () => {
+  const known = readFileSync(join(process.cwd(), "server/itemSmithKnowledge.ts"), "utf8");
+
+  it("knows asking again gets a different picture", () => {
+    expect(known).toMatch(/never the same again/i);
+  });
+
+  it("knows the copies follow, so it does not promise to chase them", () => {
+    expect(known).toMatch(/copy somebody is carrying/i);
+  });
+
+  it("and knows to say when the library has nothing else", () => {
+    // Quietly leaving the old picture is what made this look broken.
+    expect(known).toMatch(/nothing else in the library/i);
+  });
+});
+
+describe("saving a picture when the column is not there yet", () => {
+  const images = readFileSync(join(process.cwd(), "server/agnostic/images.ts"), "utf8");
+
+  it("still saves the picture", () => {
+    // A deploy that skipped the schema step would otherwise break every
+    // upload in the app rather than just this one feature.
+    expect(images).toMatch(/saving without its source/);
+  });
+
+  it("and the column is added at boot as well as by the deploy", () => {
+    // The agnostic tables have their own boot guard, which has its own
+    // test checking it declares every column the schema uses. That test
+    // caught this one being missing.
+    const guard = readFileSync(join(process.cwd(), "shared/agnostic-schema.ts"), "utf8");
+    expect(guard).toMatch(/ALTER TABLE IF EXISTS agnostic_images ADD COLUMN IF NOT EXISTS source/);
+  });
+});

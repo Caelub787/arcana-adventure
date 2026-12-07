@@ -131,6 +131,15 @@ export const agnosticImages = pgTable("agnostic_images", {
   mime: text("mime").notNull(),
   data: text("data").notNull(),
   thumb: text("thumb"),
+  /**
+   * The library file this came from, when it came from the library.
+   *
+   * Two jobs. It is how "give me a different picture" knows which one
+   * a sheet already has, since without it the search returns the same
+   * best match and saves it over the top of itself. And it means one
+   * library picture is stored once rather than once per sheet.
+   */
+  source: text("source"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -267,8 +276,12 @@ export const AGNOSTIC_SCHEMA_STATEMENTS = [
     mime text NOT NULL,
     data text NOT NULL,
     thumb text,
+    source text,
     created_at timestamp NOT NULL DEFAULT now()
   )`,
+  // For the pictures saved before anything recorded where they came from.
+  `ALTER TABLE IF EXISTS agnostic_images ADD COLUMN IF NOT EXISTS source text`,
+  `CREATE INDEX IF NOT EXISTS agnostic_images_source_idx ON agnostic_images (source)`,
   `CREATE TABLE IF NOT EXISTS agnostic_scope_meta (
     scope_key text PRIMARY KEY,
     seed_level integer NOT NULL DEFAULT 0,
