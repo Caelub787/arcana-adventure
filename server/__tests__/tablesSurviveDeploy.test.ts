@@ -29,12 +29,18 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
 
-const app = readFileSync(join(process.cwd(), "server/app.ts"), "utf8");
+// Two more are created in routes.ts. Both happen to be declared, but the
+// check has to look everywhere or the next one put somewhere else slips
+// through exactly the way these four did.
+const app = ["server/app.ts", "server/routes.ts"]
+  .map((f) => readFileSync(join(process.cwd(), f), "utf8"))
+  .join("\n");
 const schema = readFileSync(join(process.cwd(), "shared/schema.ts"), "utf8");
 const render = readFileSync(join(process.cwd(), "render.yaml"), "utf8");
 
 /** Every table server/app.ts creates by hand at boot. */
-const madeByHand = Array.from(app.matchAll(/CREATE TABLE IF NOT EXISTS ([a-z_]+)/g)).map((m) => m[1]);
+// Digits included, or "v3_action_token_types" reads as a table called "v".
+const madeByHand = Array.from(app.matchAll(/CREATE TABLE IF NOT EXISTS ([a-z0-9_]+)/g)).map((m) => m[1]);
 
 describe("the build", () => {
   it("still makes the database match the schema, which is why this matters", () => {
@@ -61,6 +67,12 @@ describe("tables the server creates at boot", () => {
 
   it("and there are enough of them for this to be worth checking", () => {
     expect(madeByHand.length).toBeGreaterThan(10);
+  });
+
+  it("including the ones made somewhere other than app.ts", () => {
+    // The next table made by hand will be put wherever suits whoever is
+    // writing it, not where the last one went.
+    expect(madeByHand).toContain("character_action_tokens");
   });
 });
 
