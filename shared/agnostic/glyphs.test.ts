@@ -146,3 +146,51 @@ describe("placing the tracing picture", () => {
     expect(small.x / 100).toBeCloseTo(big.x / 400, 6);
   });
 });
+
+describe("zooming the tracing picture", () => {
+  const at = (t: any, u: { x: number; y: number }) => ({
+    x: (1 - t.scale) / 2 + t.x + u.x * t.scale,
+    y: (1 - t.scale) / 2 + t.y + u.y * t.scale,
+  });
+
+  it("keeps the middle of the pad on the same part of the picture", async () => {
+    // Scaling about the middle of the PICTURE is wrong once the picture
+    // is mostly off the side, which it is as soon as one letter of a
+    // photographed sheet has been lined up.
+    const { zoomTrace } = await import("./glyphs");
+    const before = { url: "a.png", scale: 3, x: -1.2, y: 0.4 };
+    // Whatever is under the middle of the pad right now.
+    const u = { x: (0.5 - (1 - 3) / 2 - -1.2) / 3, y: (0.5 - (1 - 3) / 2 - 0.4) / 3 };
+    const after = zoomTrace(before, 7);
+    expect(at(after, u).x).toBeCloseTo(0.5, 6);
+    expect(at(after, u).y).toBeCloseTo(0.5, 6);
+  });
+
+  it("or any other point, for a wheel under a pointer", async () => {
+    const { zoomTrace } = await import("./glyphs");
+    const before = { url: "a.png", scale: 2, x: 0.3, y: -0.1 };
+    const anchor = { x: 0.2, y: 0.8 };
+    const u = { x: (anchor.x - (1 - 2) / 2 - 0.3) / 2, y: (anchor.y - (1 - 2) / 2 - -0.1) / 2 };
+    const after = zoomTrace(before, 5, anchor);
+    expect(at(after, u).x).toBeCloseTo(anchor.x, 6);
+    expect(at(after, u).y).toBeCloseTo(anchor.y, 6);
+  });
+
+  it("will not zoom past what it is allowed", async () => {
+    const { zoomTrace, TRACE_LIMITS } = await import("./glyphs");
+    expect(zoomTrace({ url: "a", scale: 1, x: 0, y: 0 }, 9999).scale).toBe(TRACE_LIMITS.scale.max);
+    expect(zoomTrace({ url: "a", scale: 1, x: 0, y: 0 }, 0).scale).toBe(TRACE_LIMITS.scale.min);
+  });
+
+  it("and sliding it is just sliding it", async () => {
+    const { moveTrace } = await import("./glyphs");
+    expect(moveTrace({ url: "a", scale: 2, x: 0.1, y: 0.2 }, 0.05, -0.1))
+      .toMatchObject({ x: 0.15000000000000002, y: 0.1 });
+  });
+
+  it("which stops at the edge of where it may go", async () => {
+    const { moveTrace, TRACE_LIMITS } = await import("./glyphs");
+    expect(moveTrace({ url: "a", scale: 1, x: 0, y: 0 }, 99, -99))
+      .toMatchObject({ x: TRACE_LIMITS.move, y: -TRACE_LIMITS.move });
+  });
+});

@@ -1364,7 +1364,12 @@ function LanguageKeyView(p: NodeViewProps) {
   };
 
   return (
-    <NodeViewWrapper>
+    <NodeViewWrapper
+      // Belt and braces with the block below: anything dragged in here
+      // is a control being used, never the block being moved.
+      draggable={false}
+      onDragStart={(e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); }}
+    >
       {knowsIt && !mayEdit && viewer.isGM && (
         // Player view is remembered per device, so a GM can be building
         // on a desktop and locked out on a phone without anything

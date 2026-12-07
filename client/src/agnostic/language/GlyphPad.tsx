@@ -18,10 +18,10 @@
  * five strokes and the last one is the one that goes wrong.
  */
 import React, { useCallback, useRef, useState } from "react";
-import { Undo2, Trash2, Image as ImageIcon, X, Brush, PenTool, PaintBucket, Check, Hand, CornerUpRight, ZoomIn } from "lucide-react";
+import { Undo2, Trash2, Image as ImageIcon, X, Brush, PenTool, PaintBucket, Check, Hand, CornerUpRight, ZoomIn, Move, SlidersHorizontal } from "lucide-react";
 import {
   GUIDE, encodeStrokes, decodeStrokes, strokePath, glyphPaths, tracePlacement, NO_TRACE,
-  brushStroke, looksClosed, WIDTHS, TRACE_LIMITS,
+  brushStroke, looksClosed, WIDTHS, TRACE_LIMITS, zoomTrace, moveTrace,
   type AgStroke, type AgTrace, type AgPoint, type AgNode, type AgTool,
 } from "@shared/agnostic/glyphs";
 
@@ -79,6 +79,52 @@ export interface GlyphPadProps {
   readOnly?: boolean;
 }
 
+/**
+ * The zoom slider's position for a scale, and back.
+ *
+ * Doubling per step rather than counting up. Spread evenly, a slider
+ * running from a tenth to twenty times gives the whole useful part of
+ * the range about a fifth of its length and the rest to one jump,
+ * which is why it was impossible to land on a number.
+ */
+const zoomSlider = (scale: number) => {
+  const { min, max } = TRACE_LIMITS.scale;
+  return ((Math.log(Math.max(min, Math.min(max, scale))) - Math.log(min)) / (Math.log(max) - Math.log(min))) * 1000;
+};
+const zoomFromSlider = (at: number) => {
+  const { min, max } = TRACE_LIMITS.scale;
+  return Math.exp(Math.log(min) + (at / 1000) * (Math.log(max) - Math.log(min)));
+};
+
+/**
+ * A number to type, for when a slider cannot land on it.
+ *
+ * Kept as text while it is being typed, or a half-typed "-" or "1."
+ * turns into something else under the cursor.
+ */
+function Exact({ value, onChange, suffix, width, testId }: {
+  value: number; onChange: (n: number) => void; suffix?: string; width: string; testId: string;
+}) {
+  const [typing, setTyping] = useState<string | null>(null);
+  const shown = typing ?? String(Math.round(value));
+  return (
+    <span className="inline-flex shrink-0 items-center rounded border border-stone-700 bg-stone-900 px-1">
+      <input
+        type="text" inputMode="numeric" value={shown} style={{ width }}
+        onChange={(e) => {
+          setTyping(e.target.value);
+          const n = Number(e.target.value);
+          if (e.target.value.trim() !== "" && Number.isFinite(n)) onChange(n);
+        }}
+        onBlur={() => setTyping(null)}
+        className="bg-transparent text-right text-[11px] text-stone-200 outline-none md:text-[10px]"
+        data-testid={testId}
+      />
+      {suffix && <span className="text-stone-500">{suffix}</span>}
+    </span>
+  );
+}
+
 export function GlyphPad({
   token, value, onChange, onDone,
   trace = null, traceOpacity = 0.35, onTrace, onTraceOpacity,
@@ -104,6 +150,18 @@ export function GlyphPad({
    * leaves straight instead of carrying the curve on.
    */
   const [corner, setCorner] = useState(false);
+  /**
+   * Moving the tracing picture by hand instead of by slider.
+   *
+   * Sliders are hopeless for this: the range has to be enormous to
+   * reach one letter of a photographed sheet, and an enormous range on
+   * a short slider means every pixel is a jump. Grabbing it and pulling
+   * is the obvious way, and the wheel zooms towards the pointer. It is
+   * a mode rather than always on, so the wheel is not stealing the page
+   * scroll the rest of the time.
+   */
+  const [grab, setGrab] = useState(false);
+  const grabFrom = useRef<{ at: AgPoint; trace: AgTrace } | null>(null);
   /**
    * The pen's path so far.
    *
@@ -202,6 +260,9 @@ export function GlyphPad({
     e.stopPropagation();
     try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* not capturable */ }
 
+    // Grabbing the picture comes before every tool: it is a different
+    // thing being moved, and it is only on while it is being lined up.
+    if (grab && trace && onTrace) { grabFrom.current = { at: p, trace }; return; }
     if (tool === "pan") { panFrom.current = { at: p, eye }; return; }
     if (tool === "fill") { fillAt(p); return; }
 
@@ -232,6 +293,14 @@ export function GlyphPad({
   };
 
   const move = (e: React.PointerEvent) => {
+    if (grabFrom.current) {
+      if (e.buttons === 0) { grabFrom.current = null; return; }
+      const now = at(e);
+      if (!now) return;
+      const from = grabFrom.current;
+      onTrace?.(moveTrace(from.trace, now.x - from.at.x, now.y - from.at.y));
+      return;
+    }
     if (tool === "pan" && panFrom.current) {
       if (e.buttons === 0) { panFrom.current = null; return; }
       const now = at(e);
@@ -275,6 +344,7 @@ export function GlyphPad({
 
   const finish = (e: React.PointerEvent) => {
     try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* already gone */ }
+    if (grabFrom.current) { grabFrom.current = null; return; }
     if (tool === "pan") { panFrom.current = null; return; }
     if (tool === "pen") { pulling.current = false; return; }
     if (!drawing) return;
@@ -470,6 +540,15 @@ export function GlyphPad({
         // No draggable attribute here: the SVG typings have no such
         // property, and refusing the drag outright does the same job.
         onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
+        onWheel={(e) => {
+          // Only while the picture is being grabbed, or this steals the
+          // page scroll from somebody reading the sheet.
+          if (!grab || !trace || !onTrace) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const p = at(e as unknown as React.PointerEvent);
+          onTrace(zoomTrace(trace, trace.scale * (e.deltaY < 0 ? 1.12 : 1 / 1.12), p ?? { x: 0.5, y: 0.5 }));
+        }}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={finish}
@@ -548,37 +627,81 @@ export function GlyphPad({
           pad rather than pixels, so it behaves the same on a phone. */}
       {trace && onTrace && !readOnly && (
         <div className="flex w-full flex-col gap-1.5 text-[11px] text-stone-500 md:flex-row md:flex-wrap md:items-center md:gap-x-3 md:gap-y-1 md:text-[10px]" data-testid="ag-glyph-trace-place" {...onlyHere}>
-          <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Zoom the picture in or out">
-            Zoom
-            <input
-              type="range" min={TRACE_LIMITS.scale.min * 100} max={TRACE_LIMITS.scale.max * 100} step={5}
-              value={Math.round(trace.scale * 100)}
-              onChange={(e) => onTrace({ ...trace, scale: Number(e.target.value) / 100 })}
-              className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
-              data-testid="ag-glyph-trace-zoom"
-            />
-            {Math.round(trace.scale * 100)}%
-          </label>
-          <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Move it left or right">
-            Across
-            <input
-              type="range" min={-TRACE_LIMITS.move * 100} max={TRACE_LIMITS.move * 100} step={2}
-              value={Math.round(trace.x * 100)}
-              onChange={(e) => onTrace({ ...trace, x: Number(e.target.value) / 100 })}
-              className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
-              data-testid="ag-glyph-trace-x"
-            />
-          </label>
-          <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Move it up or down">
-            Down
-            <input
-              type="range" min={-TRACE_LIMITS.move * 100} max={TRACE_LIMITS.move * 100} step={2}
-              value={Math.round(trace.y * 100)}
-              onChange={(e) => onTrace({ ...trace, y: Number(e.target.value) / 100 })}
-              className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
-              data-testid="ag-glyph-trace-y"
-            />
-          </label>
+          <button
+            type="button"
+            onClick={() => setGrab((v) => !v)}
+            aria-pressed={grab}
+            title={grab
+              ? "Back to the sliders. The wheel stops zooming the picture."
+              : "Grab the picture and pull it about, and zoom with the wheel towards wherever the pointer is."}
+            className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] md:text-[10px] ${
+              grab ? "border-amber-500 bg-amber-500/15 text-amber-300" : "border-stone-700 bg-stone-800 text-stone-300"
+            }`}
+            data-testid="ag-glyph-trace-grab"
+          >
+            {grab ? <SlidersHorizontal className="h-3 w-3" /> : <Move className="h-3 w-3" />}
+            {grab ? "Sliders" : "Grab it"}
+          </button>
+
+          {!grab && (
+            <>
+              <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Zoom the picture in or out, towards the middle of the pad">
+                Zoom
+                <input
+                  type="range"
+                  // Doubling per step rather than counting up: a slider
+                  // that runs from a tenth to twenty times is unusable
+                  // spread evenly, because the first tenth of it covers
+                  // everything useful and the rest is a single jump.
+                  min={0} max={1000} step={1}
+                  value={Math.round(zoomSlider(trace.scale))}
+                  onChange={(e) => onTrace(zoomTrace(trace, zoomFromSlider(Number(e.target.value))))}
+                  className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
+                  data-testid="ag-glyph-trace-zoom"
+                />
+                <Exact
+                  value={trace.scale * 100} suffix="%" width="4rem"
+                  onChange={(n) => onTrace(zoomTrace(trace, n / 100))}
+                  testId="ag-glyph-trace-zoom-exact"
+                />
+              </label>
+              <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Move it left or right">
+                Across
+                <input
+                  type="range" min={-TRACE_LIMITS.move * 100} max={TRACE_LIMITS.move * 100} step={1}
+                  value={Math.round(trace.x * 100)}
+                  onChange={(e) => onTrace({ ...trace, x: Number(e.target.value) / 100 })}
+                  className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
+                  data-testid="ag-glyph-trace-x"
+                />
+                <Exact
+                  value={trace.x * 100} suffix="%" width="4.5rem"
+                  onChange={(n) => onTrace({ ...trace, x: n / 100 })}
+                  testId="ag-glyph-trace-x-exact"
+                />
+              </label>
+              <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Move it up or down">
+                Down
+                <input
+                  type="range" min={-TRACE_LIMITS.move * 100} max={TRACE_LIMITS.move * 100} step={1}
+                  value={Math.round(trace.y * 100)}
+                  onChange={(e) => onTrace({ ...trace, y: Number(e.target.value) / 100 })}
+                  className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
+                  data-testid="ag-glyph-trace-y"
+                />
+                <Exact
+                  value={trace.y * 100} suffix="%" width="4.5rem"
+                  onChange={(n) => onTrace({ ...trace, y: n / 100 })}
+                  testId="ag-glyph-trace-y-exact"
+                />
+              </label>
+            </>
+          )}
+          {grab && (
+            <span className="text-stone-400" data-testid="ag-glyph-grab-hint">
+              Drag the pad to move the picture. Wheel to zoom towards the pointer.
+            </span>
+          )}
           <button
             type="button"
             onClick={() => onTrace({ ...trace, ...NO_TRACE })}

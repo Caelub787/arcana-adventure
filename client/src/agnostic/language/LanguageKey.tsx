@@ -93,7 +93,19 @@ export function LanguageKey({
   const total = AG_TOKEN_GROUPS.reduce((n, g) => n + g.tokens.filter((t) => on.has(t)).length, 0);
 
   return (
-    <div className="flex flex-col gap-3" contentEditable={false} data-testid="ag-language-key">
+    <div
+      className="flex flex-col gap-3"
+      contentEditable={false}
+      // The whole block, not only the rows with sliders in them. This
+      // sits inside a part of the page that can be dragged, so a drag
+      // starting anywhere in here used to pick the page up and smear a
+      // ghost of it across the screen. Catching it at the top means a
+      // control added here next year is covered without anybody having
+      // to know about this.
+      draggable={false}
+      onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      data-testid="ag-language-key"
+    >
       <div className="flex flex-wrap items-center gap-3">
         <GlyphPad
           token={token}

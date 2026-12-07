@@ -253,16 +253,30 @@ describe("moving the tracing picture about", () => {
     return onTrace;
   };
 
-  it("can be zoomed in", () => {
+  it("can be zoomed in, and the exact number typed when the slider cannot land on it", () => {
     const onTrace = placed({});
-    fireEvent.change(screen.getByTestId("ag-glyph-trace-zoom"), { target: { value: "250" } });
+    fireEvent.change(screen.getByTestId("ag-glyph-trace-zoom-exact"), { target: { value: "250" } });
     expect(onTrace.mock.calls[0][0].scale).toBeCloseTo(2.5, 2);
   });
 
   it("and back out past its own size", () => {
     const onTrace = placed({});
-    fireEvent.change(screen.getByTestId("ag-glyph-trace-zoom"), { target: { value: "40" } });
+    fireEvent.change(screen.getByTestId("ag-glyph-trace-zoom-exact"), { target: { value: "40" } });
     expect(onTrace.mock.calls[0][0].scale).toBeCloseTo(0.4, 2);
+  });
+
+  it("with the slider doubling per step rather than counting up", () => {
+    // Spread evenly, a slider from a tenth to twenty times gives the
+    // useful part of the range a fifth of its length and the rest to a
+    // single jump, which is why it could not be landed on.
+    const onTrace = placed({ scale: 1 });
+    const slider = screen.getByTestId("ag-glyph-trace-zoom");
+    fireEvent.change(slider, { target: { value: "500" } });
+    const half = onTrace.mock.calls[0][0].scale;
+    fireEvent.change(slider, { target: { value: "1000" } });
+    const full = onTrace.mock.calls[1][0].scale;
+    // Half way along is nowhere near half the range, which is the point.
+    expect(half).toBeLessThan(full / 4);
   });
 
   it("can be moved across and down", () => {
@@ -728,5 +742,115 @@ describe("how smooth the brush is", () => {
     padAt();
     fireEvent.click(screen.getByTestId("ag-glyph-tool-fill"));
     expect(screen.queryByTestId("ag-glyph-smooth")).toBeNull();
+  });
+});
+
+/**
+ * Lining a photographed alphabet up without fighting the controls.
+ *
+ * Sliders were hopeless for this. The range has to be enormous to
+ * reach one letter of a sheet of thirty, and an enormous range on a
+ * short slider means every pixel is a jump. And zooming scaled about
+ * the middle of the picture, which by then is off the side of the pad,
+ * so every nudge threw the alignment away.
+ */
+describe("grabbing the tracing picture", () => {
+  const grabbable = (place: any = {}, onTrace = vi.fn()) => {
+    render(
+      <GlyphPad
+        token="A" value="" onChange={vi.fn()} size={100}
+        trace={{ url: "a.png", scale: 3, x: 0, y: 0, ...place }}
+        onTrace={onTrace} onTraceOpacity={vi.fn()}
+      />,
+    );
+    const svg = screen.getByTestId("ag-glyph-canvas");
+    (svg as any).setPointerCapture = vi.fn();
+    (svg as any).releasePointerCapture = vi.fn();
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 115, right: 100, bottom: 115, x: 0, y: 0, toJSON: () => ({}) });
+    return { svg, onTrace };
+  };
+
+  it("is a mode you turn on, so the wheel is not stealing the page scroll", () => {
+    const { svg } = grabbable();
+    fireEvent.wheel(svg, { deltaY: -100 });
+    expect(screen.getByTestId("ag-glyph-trace-grab")).toBeTruthy();
+    expect(screen.getByTestId("ag-glyph-trace-grab").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("hides the sliders while it is on, since they are the other way of doing it", () => {
+    grabbable();
+    fireEvent.click(screen.getByTestId("ag-glyph-trace-grab"));
+    expect(screen.queryByTestId("ag-glyph-trace-zoom")).toBeNull();
+    expect(screen.getByTestId("ag-glyph-grab-hint")).toBeTruthy();
+  });
+
+  it("pulls the picture about with the pointer", () => {
+    const { svg, onTrace } = grabbable();
+    fireEvent.click(screen.getByTestId("ag-glyph-trace-grab"));
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 50, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 70, clientY: 30, pointerId: 1, buttons: 1 });
+    const moved = onTrace.mock.calls[onTrace.mock.calls.length - 1][0];
+    expect(moved.x).toBeGreaterThan(0);
+    expect(moved.y).toBeLessThan(0);
+  });
+
+  it("and draws nothing while it is being moved", () => {
+    const onDone = vi.fn();
+    render(
+      <GlyphPad
+        token="A" value="" onChange={vi.fn()} onDone={onDone} size={100}
+        trace={{ url: "a.png", scale: 3, x: 0, y: 0 }} onTrace={vi.fn()} onTraceOpacity={vi.fn()}
+      />,
+    );
+    const svg = screen.getByTestId("ag-glyph-canvas");
+    (svg as any).setPointerCapture = vi.fn();
+    (svg as any).releasePointerCapture = vi.fn();
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 115, right: 100, bottom: 115, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.click(screen.getByTestId("ag-glyph-trace-grab"));
+    fireEvent.pointerDown(svg, { clientX: 20, clientY: 20, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 60, clientY: 60, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(svg, { clientX: 60, clientY: 60, pointerId: 1 });
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("zooms with the wheel, towards wherever the pointer is", () => {
+    const { svg, onTrace } = grabbable();
+    fireEvent.click(screen.getByTestId("ag-glyph-trace-grab"));
+    fireEvent.wheel(svg, { deltaY: -100, clientX: 20, clientY: 20 });
+    const zoomed = onTrace.mock.calls[0][0];
+    expect(zoomed.scale).toBeGreaterThan(3);
+    // Scaling about the picture's own middle would leave this at 0.
+    expect(zoomed.x).not.toBe(0);
+  });
+
+  it("and out again the other way", () => {
+    const { svg, onTrace } = grabbable();
+    fireEvent.click(screen.getByTestId("ag-glyph-trace-grab"));
+    fireEvent.wheel(svg, { deltaY: 100, clientX: 50, clientY: 50 });
+    expect(onTrace.mock.calls[0][0].scale).toBeLessThan(3);
+  });
+});
+
+describe("zooming from the slider", () => {
+  it("holds the middle of the pad still rather than the middle of the picture", () => {
+    // Once one letter of a sheet is lined up, the picture's own middle
+    // is off the side, and scaling about it throws the alignment away.
+    const onTrace = vi.fn();
+    render(
+      <GlyphPad
+        token="A" value="" onChange={vi.fn()} size={100}
+        trace={{ url: "a.png", scale: 4, x: -1.5, y: 0.6 }}
+        onTrace={onTrace} onTraceOpacity={vi.fn()}
+      />,
+    );
+    const was = { scale: 4, x: -1.5, y: 0.6 };
+    const under = (t: any) => ({
+      x: (0.5 - (1 - t.scale) / 2 - t.x) / t.scale,
+      y: (0.5 - (1 - t.scale) / 2 - t.y) / t.scale,
+    });
+    fireEvent.change(screen.getByTestId("ag-glyph-trace-zoom-exact"), { target: { value: "900" } });
+    const after = onTrace.mock.calls[0][0];
+    expect(under(after).x).toBeCloseTo(under(was).x, 5);
+    expect(under(after).y).toBeCloseTo(under(was).y, 5);
   });
 });

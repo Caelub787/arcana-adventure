@@ -28,7 +28,7 @@ export {
 } from "./strokes";
 export type { AgPoint, AgNode, AgStroke, AgTool } from "./strokes";
 
-import { decodeStrokes as readStrokes, strokePath, type AgStroke } from "./strokes";
+import { decodeStrokes as readStrokes, strokePath, type AgStroke, type AgPoint } from "./strokes";
 
 /**
  * The lines on the paper, as fractions down the band.
@@ -175,6 +175,39 @@ export function tracePlacement(t: AgTrace, w: number, h: number): { x: number; y
     width,
     height,
   };
+}
+
+/**
+ * Zoom a tracing picture while keeping one point of it still.
+ *
+ * Scaling about the middle of the picture is the wrong thing when the
+ * middle of the picture is off the side of the pad, which it is as soon
+ * as one letter of a photographed sheet has been lined up. Every nudge
+ * of the zoom then throws the alignment away and it has to be found
+ * again.
+ *
+ * `anchor` is where on the pad to hold still, in fractions: the middle
+ * for a slider, the pointer for a wheel. Whatever part of the picture
+ * is under that point stays under it.
+ */
+export function zoomTrace(t: AgTrace, scale: number, anchor: AgPoint = { x: 0.5, y: 0.5 }): AgTrace {
+  const was = t.scale;
+  const now = Math.max(TRACE_LIMITS.scale.min, Math.min(TRACE_LIMITS.scale.max, scale));
+  if (!(was > 0) || !(now > 0)) return t;
+  // Where the picture sits, in pad fractions: a point u of the picture
+  // is drawn at (1 - s) / 2 + offset + u * s.
+  const held = (offset: number, a: number) => {
+    const u = (a - (1 - was) / 2 - offset) / was;
+    return a - (1 - now) / 2 - u * now;
+  };
+  const clamp = (n: number) => Math.max(-TRACE_LIMITS.move, Math.min(TRACE_LIMITS.move, n));
+  return { ...t, scale: now, x: clamp(held(t.x, anchor.x)), y: clamp(held(t.y, anchor.y)) };
+}
+
+/** Slide a tracing picture by a distance in pad fractions. */
+export function moveTrace(t: AgTrace, dx: number, dy: number): AgTrace {
+  const clamp = (n: number) => Math.max(-TRACE_LIMITS.move, Math.min(TRACE_LIMITS.move, n));
+  return { ...t, x: clamp(t.x + dx), y: clamp(t.y + dy) };
 }
 
 /** The symbol this language uses for a token, or nothing if it has none. */

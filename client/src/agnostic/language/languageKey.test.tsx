@@ -187,3 +187,19 @@ describe("filing a symbol away", () => {
     expect(arg.glyphKey).toEqual({});
   });
 });
+
+describe("nothing in the key drags the page about", () => {
+  it("is caught at the top of the block, not slider by slider", () => {
+    // A control added here next year has to be covered without anybody
+    // having to know this was ever a problem.
+    key();
+    const block = screen.getByTestId("ag-language-key");
+    expect((block as HTMLElement).draggable).toBe(false);
+    expect(fireEvent.dragStart(block)).toBe(false);
+  });
+
+  it("including a drag that starts on a token button", () => {
+    key();
+    expect(fireEvent.dragStart(screen.getByTestId("ag-language-token-A"), { bubbles: true })).toBe(false);
+  });
+});
