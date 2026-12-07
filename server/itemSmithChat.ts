@@ -578,29 +578,55 @@ async function setPictures(
     // The words asked for, then the sheet's own name, then single words
     // out of either. A sheet with no picture is the thing to avoid, and a
     // loose match beats a grey box.
-    // The one it already has is ruled out, so "give me a different one"
-    // means something. Without this the search is handed the same words
-    // against the same library, returns the same picture, and saves it
-    // over the top of itself: the smith reports success and the sheet
-    // does not change, which is exactly what it was doing.
+    // Asking about the copy on somebody's character is asking about the
+    // item. The original and every other copy of it change together, or
+    // the same question comes back tomorrow about a different one.
+    const root = (note.copyOf ? store.notes.get(note.copyOf) : null) ?? note;
+    // Everything already tried on this item is ruled out, so "give me a
+    // different one" means something. Without this the search is handed
+    // the same words against the same library, returns the same picture,
+    // and saves it over the top of itself: the smith reports success and
+    // the sheet does not change, which is exactly what it was doing.
     const already = note.portrait ? await imageIndex.sourceOfPicture(note.portrait) : null;
-    const skip = already ? new Set([already]) : undefined;
-    const best = imageIndex.bestEffort([String(w?.looking_for ?? ""), note.name], pics.values(), skip);
+    const tried = await imageIndex.triedOn(root.id);
+    // The one on there now counts as tried even if nothing wrote it down.
+    if (already && !tried.has(already)) { tried.add(already); await imageIndex.noteTried(root.id, already); }
+    // A picture put on before any of this was recorded leaves no trail
+    // at all, and the search gives the same answer every time, so the
+    // picture it already has is whatever comes back first. Ruling out
+    // the top answer is the only way an ask can change anything.
+    const blind = !!note.portrait && tried.size === 0;
+    const words = [String(w?.looking_for ?? ""), note.name];
+    const pool = () => pics.values();
+    let best = imageIndex.bestEffort(words, pool(), tried.size ? tried : undefined);
+    if (blind && best) {
+      const next = imageIndex.bestEffort(words, pool(), new Set([best.pic.fileId]));
+      if (next) best = next;
+    }
+    // Been through everything in the library that matches: round again
+    // rather than saying there is nothing left when there are hundreds.
+    if (!best && tried.size) {
+      await imageIndex.startOver(root.id);
+      best = imageIndex.bestEffort(words, pool(), already ? new Set([already]) : undefined);
+      if (already) await imageIndex.noteTried(root.id, already);
+    }
     if (!best) { noPicture.push(note.name); continue; }
     try {
       const url = await imageIndex.saveFor(best.pic.fileId);
+      await imageIndex.noteTried(root.id, best.pic.fileId);
       // Every copy somebody is carrying follows. An item handed to a
       // character is a copy of this one, and the copy is the only
       // picture that player ever sees.
-      const copies = copiesOfDraft(store, note.id);
+      const family = [root, ...copiesOfDraft(store, root.id)].filter((n) => n.id !== note.id);
+      const copies = family.length;
       await store.run(async (cs) => {
         await store.putNote({ ...note, portrait: url }, cs);
-        for (const copy of copies) await store.putNote({ ...copy, portrait: url }, cs);
+        for (const other of family) await store.putNote({ ...other, portrait: url }, cs);
       });
       made.push({
         id: note.id, name: note.name, type: note.type, template: "",
         note: `${w?.note ? `${String(w.note).slice(0, 200)}, ` : ""}picture: ${best.pic.caption}`
-          + (copies.length ? ` (and ${copies.length} cop${copies.length === 1 ? "y" : "ies"} somebody is carrying)` : ""),
+          + (copies ? ` (and ${copies} other cop${copies === 1 ? "y" : "ies"} of it)` : ""),
         ignored: [],
       });
     } catch (e: any) {

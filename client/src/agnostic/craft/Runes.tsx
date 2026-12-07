@@ -11,6 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { valueOn, hasValue, runesOn, qtyOf, toolEffectsOn, craftHand, runeSpaceOn, type CraftState } from "./session";
 import { ItemTile, ResultBanner, QuickCraftButton, ChoiceRow, DefStrip, DefCard, useDefs, NotHere, stationNameOf, announceRoll, colorOf, Needs, type CraftOutcome } from "./common";
 import { drawSigil, drawSigilParts, loadImage, runePortrait, weaponPortrait, partPortrait, type MarkStyle, type RuneLook } from "./render";
+import { Pull } from "../Pull";
 
 interface Props { characterId: string; state: CraftState; set: (p: CraftState) => void; playing: boolean; /** Begin crafting (whoever does is the one at the controls). */ start: (p: CraftState) => void; /** The station item it's worked at. */ stationId?: string }
 type ScopeState = ReturnType<typeof useAg>["state"];
@@ -392,7 +393,7 @@ function PlacementEditor({ base, name, existing, sigil, placement, look, playing
       <div className="space-y-1.5 text-xs max-w-[360px] mx-auto">
         {(["s", "r"] as const).map((k) => (
           <label key={k} className="flex items-center gap-2"><span className="w-10 text-stone-400">{k === "s" ? "Size" : "Turn"}</span>
-            <input type="range" min={k === "s" ? minSize : -180} max={k === "s" ? RUNE_SIZE_MAX : 180} value={Math.max(pl[k] ?? 0, k === "s" ? minSize : -180)} disabled={!playing} onChange={(e) => onChange({ ...pl, [k]: Number(e.target.value) })} className="flex-1 accent-amber-500 h-6" data-testid={`rune-placement-${k}`} />
+            <Pull label={k === "s" ? "Size" : "Turn"} min={k === "s" ? minSize : -180} max={k === "s" ? RUNE_SIZE_MAX : 180} step={1} value={Math.max(pl[k] ?? 0, k === "s" ? minSize : -180)} disabled={!playing} onChange={(n) => onChange({ ...pl, [k]: n })} className="flex-1" testId={`rune-placement-${k}`} />
             <span className="w-8 text-right text-stone-500">{Math.round(pl[k] ?? 0)}{k === "s" ? "%" : "°"}</span></label>
         ))}
         {playing && (bad ? (

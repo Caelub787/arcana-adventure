@@ -1083,6 +1083,37 @@ export async function sourceOfPicture(url: string): Promise<string | null> {
   }
 }
 
+/** Library pictures already tried on a sheet. Never throws. */
+export async function triedOn(noteId: string): Promise<Set<string>> {
+  try {
+    const { picturesTried } = await import("./agnostic/images");
+    return new Set(await picturesTried(noteId));
+  } catch (e: any) {
+    console.error("Image index: couldn't read a sheet's picture history:", e?.message || e);
+    return new Set();
+  }
+}
+
+/** Note one down, so the next ask moves on. Never throws. */
+export async function noteTried(noteId: string, source: string): Promise<void> {
+  try {
+    const { rememberPicture } = await import("./agnostic/images");
+    await rememberPicture(noteId, source);
+  } catch (e: any) {
+    console.error("Image index: couldn't record a picture:", e?.message || e);
+  }
+}
+
+/** Back to the start, for a sheet that has been through the lot. */
+export async function startOver(noteId: string): Promise<void> {
+  try {
+    const { forgetPictures } = await import("./agnostic/images");
+    await forgetPictures(noteId);
+  } catch (e: any) {
+    console.error("Image index: couldn't clear a picture history:", e?.message || e);
+  }
+}
+
 /**
  * A library picture, saved here so a sheet can point at it.
  *
@@ -1094,5 +1125,9 @@ export async function saveFor(fileId: string): Promise<string> {
   const img = mediaOf(raw);
   if (!img) throw new Error("that file isn't a picture this can use");
   const { saveAgImage } = await import("./agnostic/images");
-  return saveAgImage(Buffer.from(img.data, "base64"));
+  // The library file it came from goes on the saved picture. Without
+  // this nothing ever recorded a source, so "give me a different one"
+  // had nothing to rule out, scored the same library the same way,
+  // and handed back the picture the sheet already had.
+  return saveAgImage(Buffer.from(img.data, "base64"), fileId);
 }

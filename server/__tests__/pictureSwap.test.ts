@@ -100,7 +100,7 @@ describe("what the smith is told about it", () => {
   });
 
   it("knows the copies follow, so it does not promise to chase them", () => {
-    expect(known).toMatch(/copy somebody is carrying/i);
+    expect(known).toMatch(/copy somebody is\s+carrying/i);
   });
 
   it("and knows to say when the library has nothing else", () => {
@@ -124,5 +124,65 @@ describe("saving a picture when the column is not there yet", () => {
     // caught this one being missing.
     const guard = readFileSync(join(process.cwd(), "shared/agnostic-schema.ts"), "utf8");
     expect(guard).toMatch(/ALTER TABLE IF EXISTS agnostic_images ADD COLUMN IF NOT EXISTS source/);
+  });
+});
+
+describe("the one bug that made all of the above pointless", () => {
+  const index = readFileSync(join(process.cwd(), "server/imageIndex.ts"), "utf8");
+
+  it("saving a library picture passes on which file it was", () => {
+    // Everything above worked and nothing changed, because the one
+    // place that actually saves a library picture called saveAgImage
+    // with no source. So no row ever had one, so nothing could be
+    // ruled out, so the search handed back the same picture every
+    // time and saved it over itself under a brand new id: a different
+    // address, the identical picture, and a sheet that looked
+    // untouched.
+    const saveFor = index.slice(index.indexOf("export async function saveFor"));
+    expect(saveFor).toMatch(/saveAgImage\(Buffer\.from\(img\.data, "base64"\), fileId\)/);
+  });
+});
+
+describe("asking a third and fourth time", () => {
+  const chat = readFileSync(join(process.cwd(), "server/itemSmithChat.ts"), "utf8");
+  const images = readFileSync(join(process.cwd(), "server/agnostic/images.ts"), "utf8");
+  const schema = readFileSync(join(process.cwd(), "shared/schema.ts"), "utf8");
+  const guard = readFileSync(join(process.cwd(), "shared/agnostic-schema.ts"), "utf8");
+
+  it("keeps a trail rather than only the picture that is on there now", () => {
+    // Knowing only the current one makes the answer flip between the
+    // best two for ever: rule out A, get B; rule out B, get A.
+    expect(images).toMatch(/export async function picturesTried/);
+    expect(images).toMatch(/export async function rememberPicture/);
+    expect(chat).toMatch(/imageIndex\.triedOn\(root\.id\)/);
+    expect(chat).toMatch(/imageIndex\.noteTried\(root\.id, best\.pic\.fileId\)/);
+  });
+
+  it("and that trail is a declared table, so a deploy keeps it", () => {
+    expect(schema).toMatch(/pgTable\("ag_picture_picks"/);
+    expect(guard).toMatch(/CREATE TABLE IF NOT EXISTS ag_picture_picks/);
+  });
+
+  it("comes back round rather than saying there are none left", () => {
+    expect(chat).toMatch(/imageIndex\.startOver\(root\.id\)/);
+  });
+
+  it("and a sheet whose history nothing recorded still changes on the first ask", () => {
+    // Every picture put on before this existed has no trail at all.
+    // The search is the same every time, so the picture it has is
+    // whatever comes back first: skipping the top answer is the only
+    // thing that can make that first ask do anything.
+    expect(chat).toMatch(/const blind = !!note\.portrait && tried\.size === 0/);
+  });
+});
+
+describe("asking about the copy on somebody's character", () => {
+  const chat = readFileSync(join(process.cwd(), "server/itemSmithChat.ts"), "utf8");
+
+  it("changes the item, not just that one copy", () => {
+    // Otherwise the same question comes back tomorrow about the next
+    // player holding one.
+    expect(chat).toMatch(/const root = \(note\.copyOf \? store\.notes\.get\(note\.copyOf\) : null\) \?\? note/);
+    expect(chat).toMatch(/const family = \[root, \.\.\.copiesOfDraft\(store, root\.id\)\]/);
   });
 });

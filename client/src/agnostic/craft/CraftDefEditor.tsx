@@ -15,6 +15,7 @@ import { useAg, usePerms } from "../hooks";
 import { AgSelector, type SelItem } from "../float";
 import { useToast } from "@/hooks/use-toast";
 import { drawSigil, drawSigilParts, weaponPortrait } from "./render";
+import { Pull } from "../Pull";
 
 const KIND_OF_TYPE: Record<string, CraftKind> = { blueprint: "forge", recipe: "alchemy", rune_recipe: "rune" };
 
@@ -631,14 +632,14 @@ function SigilPad({ strokes, strokeInk = [], inks = [], editable, onChange }: {
       {(tool === "poly" || tool === "star") && (
         <label className="flex items-center gap-2 text-[11px] text-stone-300">
           <span className="w-12 shrink-0 text-stone-400">{sidesLabel}</span>
-          <input type="range" min={3} max={12} value={sides} onChange={(e) => setSides(Number(e.target.value))} className="flex-1 accent-violet-500 h-5" data-testid="craft-def-sigil-sides" />
+          <Pull label={sidesLabel} tone="violet" min={3} max={12} step={1} value={sides} onChange={setSides} className="flex-1" testId="craft-def-sigil-sides" />
           <span className="w-4 text-right font-mono">{sides}</span>
         </label>
       )}
       {tool === "arc" && (
         <label className="flex items-center gap-2 text-[11px] text-stone-300">
           <span className="w-12 shrink-0 text-stone-400">Bow</span>
-          <input type="range" min={-100} max={100} value={bow} onChange={(e) => rebow(Number(e.target.value))} className="flex-1 accent-violet-500 h-5" data-testid="craft-def-sigil-bow" />
+          <Pull label="Bow" tone="violet" min={-100} max={100} step={1} value={bow} onChange={rebow} className="flex-1" testId="craft-def-sigil-bow" />
           <span className="w-8 text-right font-mono">{bow}</span>
         </label>
       )}

@@ -3491,6 +3491,21 @@ export const itemSmithPrefs = pgTable("item_smith_prefs", {
   scanPaused: boolean("scan_paused").notNull().default(false),
 });
 
+/**
+ * Library pictures the smith has already put on a sheet.
+ *
+ * A trail, not a single value. "Give me a different one" has to keep
+ * meaning something the fourth time it is asked, and knowing only the
+ * picture that is on there now makes the search flip between the best
+ * two for ever.
+ */
+export const agPicturePicks = pgTable("ag_picture_picks", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  noteId: varchar("note_id").notNull(),
+  source: text("source").notNull(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ noteIdx: index("ag_picture_picks_note_idx").on(t.noteId) }));
+
 /** Extra blocks somebody added to a sheet by hand. */
 export const customFields = pgTable("custom_fields", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),

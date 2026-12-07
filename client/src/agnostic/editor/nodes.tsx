@@ -38,6 +38,7 @@ import { tokensOn } from "@shared/agnostic/language";
 import { pagesAcross, pagesShown, turnTo, showLeaves } from "./pageTurn";
 // Circular by design: regions contain editors that contain regions.
 import { AgEditor } from "./AgEditor";
+import { Pull } from "../Pull";
 
 /** The Y.Doc and note an editor instance is bound to (regions get their own). */
 export interface AgDocCtx { doc: Y.Doc; noteId: string; undo?: () => void; redo?: () => void }
@@ -683,7 +684,7 @@ function IconView(p: NodeViewProps) {
         <AgPanel title="Icon" onClose={() => setOpen(false)} width={340} height={480}>
           <div className="flex items-center gap-2 text-xs">
             <span className="text-stone-400">Colour</span><input type="color" value={a.color || "#d4a24c"} onChange={(e) => p.updateAttributes({ color: e.target.value })} className="h-7 w-9 bg-transparent" />
-            <span className="text-stone-400">Size</span><input type="range" min={10} max={64} value={a.size || 16} onChange={(e) => p.updateAttributes({ size: Number(e.target.value) })} className="flex-1 accent-amber-500" />
+            <span className="text-stone-400">Size</span><Pull label="Icon size" min={10} max={64} step={1} value={a.size || 16} onChange={(n) => p.updateAttributes({ size: n })} className="flex-1" />
             <button type="button" onClick={() => { setOpen(false); p.deleteNode(); }} className="h-7 px-2 rounded text-red-300 hover:bg-red-950">Remove</button>
           </div>
           <IconGrid value={a.name} onPick={(name) => p.updateAttributes({ name })} />
@@ -847,7 +848,7 @@ function TipView(p: NodeViewProps) {
         <AgPanel title="Tooltip" onClose={() => setOpen(false)} width={360} height={380} testId="ag-tip-editor">
           <TooltipEditor value={text} onChange={(t) => p.updateAttributes({ text: t })} hint="What this explains: shown behind the ? on hover (or a tap on phones)" />
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-stone-400">Size</span><input type="range" min={10} max={28} value={a.size || 14} onChange={(e) => p.updateAttributes({ size: Number(e.target.value) })} className="flex-1 accent-amber-500" />
+            <span className="text-stone-400">Size</span><Pull label="Tooltip size" min={10} max={28} step={1} value={a.size || 14} onChange={(n) => p.updateAttributes({ size: n })} className="flex-1" />
             <button type="button" onClick={() => { setOpen(false); p.deleteNode(); }} className="h-7 px-2 rounded text-red-300 hover:bg-red-950">Remove</button>
           </div>
           {text.trim() && <div className="rounded border border-stone-800 bg-stone-950/60 p-2"><div className="text-[10px] uppercase tracking-wide text-stone-500 mb-1">Preview</div><TipContent text={text} /></div>}

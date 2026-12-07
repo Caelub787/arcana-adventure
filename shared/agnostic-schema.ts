@@ -282,6 +282,15 @@ export const AGNOSTIC_SCHEMA_STATEMENTS = [
   // For the pictures saved before anything recorded where they came from.
   `ALTER TABLE IF EXISTS agnostic_images ADD COLUMN IF NOT EXISTS source text`,
   `CREATE INDEX IF NOT EXISTS agnostic_images_source_idx ON agnostic_images (source)`,
+  // The trail of library pictures already tried on a sheet, so asking
+  // again keeps walking down the list instead of flipping between two.
+  `CREATE TABLE IF NOT EXISTS ag_picture_picks (
+    id varchar PRIMARY KEY DEFAULT gen_random_uuid(),
+    note_id varchar NOT NULL,
+    source text NOT NULL,
+    created_at timestamp NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS ag_picture_picks_note_idx ON ag_picture_picks (note_id)`,
   `CREATE TABLE IF NOT EXISTS agnostic_scope_meta (
     scope_key text PRIMARY KEY,
     seed_level integer NOT NULL DEFAULT 0,

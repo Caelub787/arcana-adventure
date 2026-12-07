@@ -19,6 +19,7 @@
  */
 import React, { useCallback, useRef, useState } from "react";
 import { Undo2, Trash2, Image as ImageIcon, X, Brush, PenTool, PaintBucket, Check, Hand, CornerUpRight, ZoomIn, Move, SlidersHorizontal } from "lucide-react";
+import { Pull } from "../Pull";
 import {
   GUIDE, encodeStrokes, decodeStrokes, strokePath, glyphPaths, tracePlacement, NO_TRACE,
   brushStroke, looksClosed, WIDTHS, TRACE_LIMITS, zoomTrace, moveTrace,
@@ -106,7 +107,10 @@ function Exact({ value, onChange, suffix, width, testId }: {
   value: number; onChange: (n: number) => void; suffix?: string; width: string; testId: string;
 }) {
   const [typing, setTyping] = useState<string | null>(null);
-  const shown = typing ?? String(Math.round(value));
+  // A tenth of a percent matters when a letter is being lined up, so a
+  // number that is not whole is shown as it is rather than rounded away.
+  const whole = Math.abs(value - Math.round(value)) < 0.05;
+  const shown = typing ?? (whole ? String(Math.round(value)) : value.toFixed(1));
   return (
     <span className="inline-flex shrink-0 items-center rounded border border-stone-700 bg-stone-900 px-1">
       <input
@@ -162,6 +166,8 @@ export function GlyphPad({
    */
   const [grab, setGrab] = useState(false);
   const grabFrom = useRef<{ at: AgPoint; trace: AgTrace } | null>(null);
+  /** How far one tap of a nudge arrow moves the picture, in pad fractions. */
+  const [nudge, setNudge] = useState(0.001);
   /**
    * The pen's path so far.
    *
@@ -298,7 +304,16 @@ export function GlyphPad({
       const now = at(e);
       if (!now) return;
       const from = grabFrom.current;
-      onTrace?.(moveTrace(from.trace, now.x - from.at.x, now.y - from.at.y));
+      // Shift is the fine setting: a fifth of the distance, for the last
+      // bit of lining up where one pixel of mouse is too much. Each move
+      // is counted from the one before rather than from where the press
+      // began, so letting go of shift halfway through carries on from
+      // here instead of throwing the picture back across the pad.
+      const slow = e.shiftKey ? 5 : 1;
+      const next = moveTrace(from.trace, (now.x - from.at.x) / slow, (now.y - from.at.y) / slow);
+      from.at = now;
+      from.trace = next;
+      onTrace?.(next);
       return;
     }
     if (tool === "pan" && panFrom.current) {
@@ -428,13 +443,13 @@ export function GlyphPad({
           {(tool === "brush" || tool === "pen") && (
             <label className="flex flex-1 items-center gap-2 text-[11px] text-stone-500 md:flex-none md:text-[10px]" title="How thick the line is">
               Size
-              <input
-                type="range"
+              <Pull
+                label="Brush size"
                 min={Math.round(WIDTHS.min * 1000)} max={Math.round(WIDTHS.max * 1000)} step={1}
                 value={Math.round(width * 1000)}
-                onChange={(e) => setWidth(Number(e.target.value) / 1000)}
-                className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-20 md:flex-none"
-                data-testid="ag-glyph-size"
+                onChange={(n) => setWidth(n / 1000)}
+                className="min-w-0 flex-1 md:w-24 md:flex-none"
+                testId="ag-glyph-size"
               />
               <svg width={14} height={14} className="shrink-0"><circle cx={7} cy={7} r={Math.max(1, (width * size) / 2)} fill="#fbbf24" /></svg>
             </label>
@@ -443,12 +458,13 @@ export function GlyphPad({
           {tool === "brush" && (
             <label className="flex flex-1 items-center gap-2 text-[11px] text-stone-500 md:flex-none md:text-[10px]" title="How much of the shake is taken out of a freehand line. Turn it down to be believed exactly.">
               Smooth
-              <input
-                type="range" min={0} max={100} step={5}
+              <Pull
+                label="How much shake is taken out"
+                min={0} max={100} step={5}
                 value={Math.round(smoothing * 100)}
-                onChange={(e) => setSmoothing(Number(e.target.value) / 100)}
-                className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-20 md:flex-none"
-                data-testid="ag-glyph-smooth"
+                onChange={(n) => setSmoothing(n / 100)}
+                className="min-w-0 flex-1 md:w-24 md:flex-none"
+                testId="ag-glyph-smooth"
               />
             </label>
           )}
@@ -470,16 +486,17 @@ export function GlyphPad({
 
           <label className="flex flex-1 items-center gap-2 text-[11px] text-stone-500 md:flex-none md:text-[10px]" title="Zoom into the pad to draw the fiddly parts. Use Move to slide it about.">
             <ZoomIn className="h-3 w-3" />
-            <input
-              type="range" min={PAD_ZOOM.min * 10} max={PAD_ZOOM.max * 10} step={1}
+            <Pull
+              label="Zoom into the pad"
+              min={PAD_ZOOM.min * 10} max={PAD_ZOOM.max * 10} step={1}
               value={Math.round(zoom * 10)}
-              onChange={(e) => {
-                const z = Number(e.target.value) / 10;
+              onChange={(n) => {
+                const z = n / 10;
                 setZoom(z);
                 if (z <= 1) setEye({ x: 0.5, y: 0.5 });
               }}
-              className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-20 md:flex-none"
-              data-testid="ag-glyph-pad-zoom"
+              className="min-w-0 flex-1 md:w-24 md:flex-none"
+              testId="ag-glyph-pad-zoom"
             />
             {zoom > 1 ? `${zoom.toFixed(1)}x` : "fit"}
           </label>
@@ -647,17 +664,17 @@ export function GlyphPad({
             <>
               <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Zoom the picture in or out, towards the middle of the pad">
                 Zoom
-                <input
-                  type="range"
+                <Pull
+                  label="Zoom the tracing picture"
                   // Doubling per step rather than counting up: a slider
                   // that runs from a tenth to twenty times is unusable
                   // spread evenly, because the first tenth of it covers
                   // everything useful and the rest is a single jump.
                   min={0} max={1000} step={1}
                   value={Math.round(zoomSlider(trace.scale))}
-                  onChange={(e) => onTrace(zoomTrace(trace, zoomFromSlider(Number(e.target.value))))}
-                  className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
-                  data-testid="ag-glyph-trace-zoom"
+                  onChange={(n) => onTrace(zoomTrace(trace, zoomFromSlider(n)))}
+                  className="min-w-0 flex-1 md:w-28 md:flex-none"
+                  testId="ag-glyph-trace-zoom"
                 />
                 <Exact
                   value={trace.scale * 100} suffix="%" width="4rem"
@@ -667,12 +684,13 @@ export function GlyphPad({
               </label>
               <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Move it left or right">
                 Across
-                <input
-                  type="range" min={-TRACE_LIMITS.move * 100} max={TRACE_LIMITS.move * 100} step={1}
-                  value={Math.round(trace.x * 100)}
-                  onChange={(e) => onTrace({ ...trace, x: Number(e.target.value) / 100 })}
-                  className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
-                  data-testid="ag-glyph-trace-x"
+                <Pull
+                  label="Move the picture left or right"
+                  min={-TRACE_LIMITS.move * 100} max={TRACE_LIMITS.move * 100} step={0.1}
+                  value={trace.x * 100}
+                  onChange={(n) => onTrace({ ...trace, x: n / 100 })}
+                  className="min-w-0 flex-1 md:w-28 md:flex-none"
+                  testId="ag-glyph-trace-x"
                 />
                 <Exact
                   value={trace.x * 100} suffix="%" width="4.5rem"
@@ -682,12 +700,13 @@ export function GlyphPad({
               </label>
               <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Move it up or down">
                 Down
-                <input
-                  type="range" min={-TRACE_LIMITS.move * 100} max={TRACE_LIMITS.move * 100} step={1}
-                  value={Math.round(trace.y * 100)}
-                  onChange={(e) => onTrace({ ...trace, y: Number(e.target.value) / 100 })}
-                  className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
-                  data-testid="ag-glyph-trace-y"
+                <Pull
+                  label="Move the picture up or down"
+                  min={-TRACE_LIMITS.move * 100} max={TRACE_LIMITS.move * 100} step={0.1}
+                  value={trace.y * 100}
+                  onChange={(n) => onTrace({ ...trace, y: n / 100 })}
+                  className="min-w-0 flex-1 md:w-28 md:flex-none"
+                  testId="ag-glyph-trace-y"
                 />
                 <Exact
                   value={trace.y * 100} suffix="%" width="4.5rem"
@@ -698,8 +717,38 @@ export function GlyphPad({
             </>
           )}
           {grab && (
-            <span className="text-stone-400" data-testid="ag-glyph-grab-hint">
-              Drag the pad to move the picture. Wheel to zoom towards the pointer.
+            <span className="flex flex-wrap items-center gap-1.5" data-testid="ag-glyph-grab-hint">
+              <span className="text-stone-400">
+                Drag the pad to move it. Hold shift to crawl. Wheel zooms towards the pointer.
+              </span>
+              {/* Dragging gets you close; these get you exact, and they
+                  are the only way to be exact on a phone. */}
+              {([
+                { to: "left", dx: -1, dy: 0, sign: "←" },
+                { to: "right", dx: 1, dy: 0, sign: "→" },
+                { to: "up", dx: 0, dy: -1, sign: "↑" },
+                { to: "down", dx: 0, dy: 1, sign: "↓" },
+              ] as const).map((n) => (
+                <button
+                  key={n.to}
+                  type="button"
+                  onClick={() => onTrace(moveTrace(trace, n.dx * nudge, n.dy * nudge))}
+                  className="h-7 w-7 rounded border border-stone-700 bg-stone-800 text-stone-300 hover:border-amber-600"
+                  title={`Nudge it ${n.to} by ${(nudge * 100).toFixed(1)}% of the pad`}
+                  data-testid={`ag-glyph-nudge-${n.to}`}
+                >
+                  {n.sign}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setNudge((v) => (v === 0.001 ? 0.01 : v === 0.01 ? 0.05 : 0.001))}
+                className="h-7 rounded border border-stone-700 bg-stone-800 px-1.5 text-stone-300 hover:border-amber-600"
+                title="How far one nudge goes. Tap to change it."
+                data-testid="ag-glyph-nudge-step"
+              >
+                {(nudge * 100).toFixed(1)}%
+              </button>
             </span>
           )}
           <button
@@ -724,12 +773,13 @@ export function GlyphPad({
           <span className="flex w-full shrink-0 flex-wrap items-center gap-1.5 md:ml-auto md:w-auto">
             {trace && onTraceOpacity && (
               <label className="flex items-center gap-1.5 text-[11px] text-stone-500 md:text-[10px]" title="How strongly the picture shows through">
-                <input
-                  type="range" min={5} max={100} step={5}
+                <Pull
+                  label="How strongly the picture shows through"
+                  min={5} max={100} step={5}
                   value={Math.round(traceOpacity * 100)}
-                  onChange={(e) => onTraceOpacity(Number(e.target.value) / 100)}
-                  className="h-4 w-24 accent-amber-600 md:h-1 md:w-20"
-                  data-testid="ag-glyph-trace-opacity"
+                  onChange={(n) => onTraceOpacity(n / 100)}
+                  className="w-24 md:w-20"
+                  testId="ag-glyph-trace-opacity"
                 />
                 {Math.round(traceOpacity * 100)}%
               </label>

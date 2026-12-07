@@ -10,6 +10,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { db } from "../db";
 import { agnosticImages } from "@shared/agnostic-schema";
+import { agPicturePicks } from "@shared/schema";
 
 export const AG_IMAGE_PREFIX = "/api/ag-image/";
 const MAX_DIM = 1600;
@@ -59,6 +60,55 @@ export async function pictureSource(id: string): Promise<string | null> {
   const rows = await db.select({ source: agnosticImages.source }).from(agnosticImages)
     .where(eq(agnosticImages.id, id)).limit(1);
   return rows[0]?.source ?? null;
+}
+
+/**
+ * Every library picture the smith has already put on this sheet.
+ *
+ * Knowing only the one that is on there now is not enough. Rule that
+ * out and the search returns the next best; ask again and the next
+ * best is the first one back, so it flips between two for ever. The
+ * trail means each ask moves one further down the list.
+ *
+ * Never throws. A sheet whose history cannot be read is a sheet that
+ * might repeat a picture, which is a long way better than the smith
+ * falling over.
+ */
+export async function picturesTried(noteId: string): Promise<string[]> {
+  try {
+    const rows = await db.select({ source: agPicturePicks.source }).from(agPicturePicks)
+      .where(eq(agPicturePicks.noteId, noteId));
+    return rows.map((r) => r.source).filter(Boolean);
+  } catch (e: any) {
+    console.error("[ag images] couldn't read which pictures were tried:", e?.message || e);
+    return [];
+  }
+}
+
+/** Add one to that trail. */
+export async function rememberPicture(noteId: string, source: string): Promise<void> {
+  if (!noteId || !source) return;
+  try {
+    await db.insert(agPicturePicks).values({ noteId, source });
+  } catch (e: any) {
+    console.error("[ag images] couldn't remember a picture:", e?.message || e);
+  }
+}
+
+/**
+ * Start the trail over.
+ *
+ * For when the library has run out: better to come back round to the
+ * first one again than to tell somebody there are no pictures left
+ * when there are a hundred.
+ */
+export async function forgetPictures(noteId: string): Promise<void> {
+  if (!noteId) return;
+  try {
+    await db.delete(agPicturePicks).where(eq(agPicturePicks.noteId, noteId));
+  } catch (e: any) {
+    console.error("[ag images] couldn't clear which pictures were tried:", e?.message || e);
+  }
 }
 
 /** A data: URL (pasted, or from the image library) stored as a picture. */

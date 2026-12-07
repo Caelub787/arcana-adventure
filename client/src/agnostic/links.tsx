@@ -17,6 +17,7 @@ import { EffectsList } from "./effects";
 import { AgSelector, QtyPicker, agConfirm, type SelItem } from "./float";
 import { TipIcon, useAnchoredPopup } from "./tips";
 import { MenuAt, type MenuItem } from "./menu";
+import { Pull } from "./Pull";
 // A list can show its sheets' pages, and pages contain lists: the editor is loaded when first needed.
 const AgEditor = React.lazy(() => import("./editor/AgEditor").then((m) => ({ default: m.AgEditor })));
 
@@ -658,7 +659,7 @@ export function LinksConfigEditor({ noteId, value, onChange }: { noteId: string;
             <option value="page">Each one's whole page</option>
           </select>
         ))}
-        {row("Icon size", <><input type="range" min={24} max={96} value={cfg.iconSize ?? 40} onChange={(e) => setCfg({ iconSize: Number(e.target.value) })} className="flex-1 accent-amber-500" /><span className="text-[11px] text-stone-400 w-8">{cfg.iconSize ?? 40}px</span></>)}
+        {row("Icon size", <><Pull label="Icon size" min={24} max={96} step={1} value={cfg.iconSize ?? 40} onChange={(n) => setCfg({ iconSize: n })} className="flex-1" /><span className="text-[11px] text-stone-400 w-8">{cfg.iconSize ?? 40}px</span></>)}
       </>}
 
       <div className="text-[10px] uppercase tracking-wide text-amber-400/80 pt-1">Columns (values on each connected sheet)</div>

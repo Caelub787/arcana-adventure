@@ -363,9 +363,15 @@ describe("on a phone", () => {
       />,
     );
     for (const id of ["ag-glyph-trace-zoom", "ag-glyph-trace-x", "ag-glyph-trace-y", "ag-glyph-trace-opacity"]) {
-      // Thick on a phone, thin again where there is a mouse.
-      expect(screen.getByTestId(id).className).toMatch(/h-4/);
-      expect(screen.getByTestId(id).className).toMatch(/md:h-1/);
+      // The whole row takes the press, on a phone and on a desktop
+      // alike. A four pixel line is the reason a press that was a
+      // whisker off picked the panel up instead.
+      const row = screen.getByTestId(`${id}-row`);
+      expect(row.className).toMatch(/h-7/);
+      expect(row.className).toMatch(/touch-none/);
+      // And the control itself fills that row rather than sitting in a
+      // band through the middle of it.
+      expect(screen.getByTestId(id).className).toMatch(/h-full/);
     }
   });
 

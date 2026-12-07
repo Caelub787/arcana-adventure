@@ -18,6 +18,7 @@ import { valueOn, hasValue, qtyOf, inventoryOf, craftHand, toolEffectsOn, type C
 import { ItemTile, ResultBanner, QuickCraftButton, ChoiceRow, announceRoll, colorOf, Needs, type CraftOutcome } from "./common";
 import { partPortrait } from "./render";
 import { Anvil } from "./Anvil";
+import { Pull } from "../Pull";
 
 type ScopeState = ReturnType<typeof useAg>["state"];
 interface Props {
@@ -242,8 +243,8 @@ function MoldDesigner({ points, color, playing, sel, onPoints }: {
         <div className="space-y-1.5 text-xs max-w-[420px] mx-auto">
           <label className="flex items-center gap-2">
             <span className="w-14 shrink-0 text-stone-400">Curve</span>
-            <input type="range" min={-100} max={100} value={curve} disabled={sel === null} onChange={(e) => setCurve(Number(e.target.value))}
-              className="flex-1 accent-sky-500 h-6 disabled:opacity-40" data-testid="mold-curve" />
+            <Pull label="Curve" tone="sky" min={-100} max={100} step={1} value={curve} disabled={sel === null}
+              onChange={setCurve} className="flex-1" testId="mold-curve" />
             <span className="w-16 text-right text-stone-500">{sel === null ? "pick a point" : `line ${line}`}</span>
           </label>
           <div className="flex flex-wrap items-center gap-1.5">

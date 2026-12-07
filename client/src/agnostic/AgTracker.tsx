@@ -26,6 +26,7 @@ import { LookButton } from "./look";
 import { GuideButton } from "./AgGuide";
 import { setTrackerPinnedCharacterNames, setTrackerPinnedUsernames } from "@/components/game/RollNotification";
 import type { AgTokenBar } from "@shared/agnostic/types";
+import { Pull } from "./Pull";
 
 /** A roll as the campaign's roll feed carries it (newest first). */
 export interface RollFeedLike { id?: string; userId?: string; username?: string; characterName?: string; text?: string; label?: string; total?: number | null; ts?: number; timestamp?: number; dieType?: string; historical?: boolean; breakdown?: string }
@@ -445,7 +446,7 @@ export function TrackerDesigner({ onClose }: { onClose: () => void }) {
               </select>
             </label>
             <label className="inline-flex items-center gap-1.5 text-xs">Size
-              <input type="range" min={0.5} max={1.8} step={0.05} value={t.scale} onChange={(e) => save({ ...t, scale: Number(e.target.value) })} className="w-32" />
+              <Pull label="Size" min={0.5} max={1.8} step={0.05} value={t.scale} onChange={(n) => save({ ...t, scale: n })} className="w-32" />
               <span className="w-8 text-stone-400">{Math.round(t.scale * 100)}%</span>
             </label>
             <label className="inline-flex items-center gap-1.5 text-xs" title="Each new roll slides out from its card for a moment, like a dice tray">

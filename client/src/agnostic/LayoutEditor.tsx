@@ -16,6 +16,7 @@ import { LookEditor, type LookKind } from "./look";
 import { mergeLook } from "./lookUtil";
 import { IconGrid } from "./icons";
 import { LinksConfigEditor } from "./links";
+import { Pull } from "./Pull";
 
 const lookKindFor = (display: string, _inline: boolean): LookKind =>
   (["bar", "pips", "dial", "value", "input", "badge", "label"].includes(display) ? display : "value") as LookKind;
@@ -294,7 +295,7 @@ function ItemInspector({ item, noteId, params, onItem, onWidget, onClose }: {
       )}
       {w.kind === "name" && <TextStyle w={w} onWidget={onWidget} />}
       {(w.kind === "portrait" || w.kind === "image") && (
-        <div className={row}><span className={lbl}>Corners</span><input type="range" min={0} max={100} value={w.radius ?? 0} onChange={(e) => onWidget({ radius: Number(e.target.value) } as any)} className="flex-1" /></div>
+        <div className={row}><span className={lbl}>Corners</span><Pull label="Corners" min={0} max={100} step={1} value={w.radius ?? 0} onChange={(n) => onWidget({ radius: n } as any)} className="flex-1" /></div>
       )}
       {w.kind === "image" && (
         <>
@@ -335,7 +336,7 @@ function ItemInspector({ item, noteId, params, onItem, onWidget, onClose }: {
           <select value={w.shape} onChange={(e) => onWidget({ shape: e.target.value } as any)} className="h-7 bg-stone-900 border border-stone-700 rounded text-xs px-1"><option value="rect">Box</option><option value="circle">Circle</option><option value="line">Line</option></select>
           <ColorInput value={w.color} onChange={(color) => onWidget({ color } as any)} title="Fill" />
           <ColorInput value={w.border} onChange={(border) => onWidget({ border } as any)} title="Border" />
-          <input type="range" min={0} max={1} step={0.05} value={w.opacity ?? 1} onChange={(e) => onWidget({ opacity: Number(e.target.value) } as any)} className="w-20" title="Opacity" />
+          <Pull label="Opacity" min={0} max={1} step={0.05} value={w.opacity ?? 1} onChange={(n) => onWidget({ opacity: n } as any)} className="w-20" title="Opacity" />
         </div>
       )}
       {w.kind === "icon" && (

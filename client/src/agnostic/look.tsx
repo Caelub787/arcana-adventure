@@ -9,6 +9,7 @@ import { AgIcon, IconGrid } from "./icons";
 import type { AgLook } from "@shared/agnostic/types";
 import { mergeLook, defaultLabelPos } from "./lookUtil";
 import { TipIcon } from "./tips";
+import { Pull } from "./Pull";
 
 export { mergeLook, defaultLabelPos };
 
@@ -79,7 +80,7 @@ export function LookEditor({ look, onChange, kind, inCanvas = false }: { look: A
     const v = (L[key] as number | undefined);
     return (
       <>
-        <input type="range" min={min} max={max} step={step} value={v ?? def} onChange={(e) => set({ [key]: Number(e.target.value) } as any)} className="flex-1 min-w-[90px] accent-amber-500" data-testid={`ag-look-${String(key)}`} />
+        <Pull label={String(key)} min={min} max={max} step={step} value={v ?? def} onChange={(n) => set({ [key]: n } as any)} className="flex-1 min-w-[90px]" testId={`ag-look-${String(key)}`} />
         <input type="number" min={min} max={max} value={v ?? ""} placeholder={def ? String(def) : "auto"} onChange={(e) => set({ [key]: e.target.value === "" ? undefined : clamp(Number(e.target.value), min, max) } as any)} className="h-7 w-14 bg-stone-900 border border-stone-700 rounded px-1 text-xs" />
         <span className="text-[10px] text-stone-500 w-4">{unit}</span>
       </>
