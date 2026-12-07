@@ -18,7 +18,7 @@ import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import * as Y from "yjs";
 import {
   Bold, Italic, Underline as UnderlineIcon, Strikethrough, Heading1, Heading2, Heading3, List, ListOrdered, ListChecks, Quote,
-  AlignLeft, AlignCenter, AlignRight, Undo2, Redo2, Plus, Hash, Gauge, Dices, EyeOff, Lock, Columns2, Columns3, LayoutGrid, ChevronRight, BookOpen,
+  AlignLeft, AlignCenter, AlignRight, Undo2, Redo2, Plus, Hash, Gauge, Dices, EyeOff, Lock, Languages, Columns2, Columns3, LayoutGrid, ChevronRight, BookOpen,
   Shuffle, Image as ImageIcon, Table as TableIcon, BarChart3, Link2, Puzzle, Minus, Highlighter, Palette, Loader2, FileText, Code, Sparkles, PanelsTopLeft, Backpack,
   Activity, HelpCircle, Hammer, FlaskConical, Zap, Flame, Coins,
 } from "lucide-react";
@@ -28,6 +28,8 @@ import { usePlayView, useForcedPlayView, ForcePlayView } from "../viewMode";
 import { parseDocName } from "@shared/agnostic/types";
 import { CANVAS_ORIGIN } from "../client";
 import { AG_NODES, AgDocContext, FieldConfig, lookKindFor } from "./nodes";
+import { readMap } from "@shared/agnostic/glyphs";
+import { writeIn, howHidden } from "../language/passage";
 import { undoManagerFor, registerUndo, undoLast, redoLast } from "./undo";
 import { LookEditor } from "../look";
 import { FieldDisplay, ActionButton, ChartWidget, LinksTable, ComponentView } from "../widgets";
@@ -262,6 +264,55 @@ function InsertMenu({ editor, noteId, isGM, disabled }: { editor: Editor | null;
     } catch (e: any) { toast({ title: "Couldn't add it", description: e.message, variant: "destructive" }); }
     finally { setBusy(false); setOpen(false); }
   };
+  /**
+   * Write the selected words in a fantasy language.
+   *
+   * The English goes nowhere: what lands in the page is a run of symbol
+   * names, and the names are noise. Whoever can read it back is whoever
+   * the server sends the key to.
+   */
+  const convertTo = (langId: string) => {
+    if (!editor) { setOpen(false); return; }
+    const { from, to } = editor.state.selection;
+    const text = editor.state.doc.textBetween(from, to, " ");
+    if (!text.trim()) {
+      toast({ title: "Nothing selected", description: "Highlight the words to write in that language first." });
+      setOpen(false);
+      return;
+    }
+    const fields = Array.from(state.fields.values()).filter((f) => f.noteId === langId);
+    const glyphKey = readMap(fields.find((f) => f.key === "glyph_key")?.value);
+    if (!Object.keys(glyphKey).length) {
+      toast({
+        title: "Nothing drawn yet",
+        description: "That language has no symbols, so there is nothing to write it in. Draw a few on its sheet first.",
+        variant: "destructive",
+      });
+      setOpen(false);
+      return;
+    }
+    const parts = writeIn(text, glyphKey);
+    const { plain } = howHidden(parts);
+    editor.chain().focus().deleteRange({ from, to })
+      .insertContent({ type: "agPassage", attrs: { lang: langId, parts } }).run();
+    if (plain) {
+      toast({
+        title: `${plain} letter${plain === 1 ? "" : "s"} left in plain English`,
+        description: "That language has no symbol for them yet, so they are written as they are and anyone can read them. Draw the rest of the alphabet before hiding anything that matters.",
+      });
+    }
+    setOpen(false);
+  };
+
+  /** The campaign's languages, minus the ones written in English anyway. */
+  const languages = Array.from(state.notes.values())
+    .filter((n) => n.type === "language" && !n.isTemplate)
+    .filter((n) => {
+      const plain = Array.from(state.fields.values()).find((f) => f.noteId === n.id && f.key === "plain_english");
+      return plain?.value !== true;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
   const items: Array<{ label: string; icon: React.ReactNode; gm?: boolean; run: () => void; hint?: string }> = [
     { label: "Value (in text)", hint: "A live value inside a sentence", icon: <Hash className="h-4 w-4" />, run: () => configure("agField", { ref: "", display: "value", label: "", showLabel: false }, "Value in the text") },
     { label: "Value block", hint: "A value on its own line", icon: <Hash className="h-4 w-4" />, run: () => configure("agFieldBlock", { ref: "", maxRef: "", display: "input", label: "", showLabel: true, color: "" }, "Value") },
@@ -271,6 +322,13 @@ function InsertMenu({ editor, noteId, isGM, disabled }: { editor: Editor | null;
     { label: "Rolls", hint: "Named rolls with dice, bonus and costs, as many as you like", icon: <Dices className="h-4 w-4" />, gm: true, run: () => insert({ type: "agRolls", attrs: { via: "", costs: [] } }) },
     { label: "Hidden section", icon: <EyeOff className="h-4 w-4" />, gm: true, run: () => makeRegion(false), hint: "Its own who-can-see / who-can-edit" },
     { label: "Secret words", icon: <Lock className="h-4 w-4" />, gm: true, run: () => makeRegion(true), hint: "Hidden words inside a sentence" },
+    ...languages.map((n) => ({
+      label: `Write in ${n.name}`,
+      hint: "Turn the highlighted words into that language's symbols. The English is not kept in the page.",
+      icon: <Languages className="h-4 w-4" />,
+      gm: true,
+      run: () => convertTo(n.id),
+    })),
     { label: "Tabs", hint: "Split the page into tabs (Overview, Skills, Inventory…)", icon: <PanelsTopLeft className="h-4 w-4" />, run: () => insert({ type: "agTabs", attrs: { tabsId: uid() }, content: ["Overview", "Details", "Notes"].map((title) => ({ type: "agTab", attrs: { title }, content: [{ type: "paragraph" }] })) }) },
     { label: "Folding section", hint: "A block that folds away, bookkeeping you don't want in the way", icon: <ChevronRight className="h-4 w-4" />, run: () => insert({ type: "agFold", attrs: { foldId: uid(), title: "Section", open: true }, content: [{ type: "paragraph" }] }) },
     { label: "Book pages", hint: "Pages you turn between, two side by side when there's room", icon: <BookOpen className="h-4 w-4" />, run: () => insert({ type: "agPages", attrs: { pagesId: uid(), mode: "book" }, content: [{ type: "agPage", attrs: { title: "" }, content: [{ type: "paragraph" }] }, { type: "agPage", attrs: { title: "" }, content: [{ type: "paragraph" }] }] }) },

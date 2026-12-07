@@ -32,6 +32,8 @@ import { mergeLook } from "../lookUtil";
 import { LanguageKey } from "../language/LanguageKey";
 import { Glyph } from "../language/GlyphPad";
 import { readMap } from "@shared/agnostic/glyphs";
+import { PassageView, directionOf } from "../language/PassageView";
+import type { AgWritten } from "../language/passage";
 import { pagesAcross, pagesShown, turnTo, showLeaves } from "./pageTurn";
 // Circular by design: regions contain editors that contain regions.
 import { AgEditor } from "./AgEditor";
@@ -1382,5 +1384,59 @@ export const AgLanguageKey = Node.create({
   addNodeView: () => ReactNodeViewRenderer(LanguageKeyView, { stopEvent: stopInside, ignoreMutation: () => true }),
 });
 
-export const AG_NODES = [AgTabs, AgTab, AgFold, AgPages, AgPage, AgFate, AgTokens, AgIconNode, AgTipNode, AgCraftStation, AgCraftBench, AgCraftDef, AgCraftExperiment, AgShift, AgSkills, AgField, AgFieldBlock, AgRegion, AgSecret, AgColumns, AgColumn, AgCanvas, AgButton, AgChart, AgLinks, AgRolls, AgEffects, AgNoteLink, AgComponent, AgLanguageKey];
+/**
+ * A passage written in a fantasy language.
+ *
+ * Holds symbol names and nothing else. The English is not in the page
+ * at all, so there is nothing for the developer tools to find, and
+ * whether it can be read comes down to whether the server sent this
+ * viewer the language's key.
+ */
+function PassageNodeView(p: NodeViewProps) {
+  const { state } = useAg();
+  const langId = String(p.node.attrs.lang ?? "");
+  const written = Array.isArray(p.node.attrs.parts) ? (p.node.attrs.parts as AgWritten[]) : [];
+  const note = state.notes.get(langId);
+  const fields = Array.from(state.fields.values()).filter((f) => f.noteId === langId);
+  const shapes = readMap(fields.find((f) => f.key === "glyph_shapes")?.value);
+  const keyField = fields.find((f) => f.key === "glyph_key");
+  // No key field means the server withheld it: this viewer's characters
+  // do not know the language. It arrives on the live channel the moment
+  // one of them does, and this re-renders with no reload.
+  const glyphKey = keyField ? readMap(keyField.value) : null;
+  const direction = directionOf(fields.find((f) => f.key === "direction")?.value);
+
+  if (!note) {
+    return (
+      <NodeViewWrapper as="span">
+        <span contentEditable={false} className="text-xs italic text-stone-500" data-testid="ag-passage-gone">
+          (written in a language this campaign no longer has)
+        </span>
+      </NodeViewWrapper>
+    );
+  }
+  return (
+    <NodeViewWrapper as="span">
+      <span contentEditable={false}>
+        <PassageView
+          written={written}
+          shapes={shapes}
+          glyphKey={glyphKey}
+          direction={direction}
+          languageName={note.name}
+        />
+      </span>
+    </NodeViewWrapper>
+  );
+}
+
+export const AgPassage = Node.create({
+  name: "agPassage", group: "inline", inline: true, atom: true, selectable: true, draggable: true,
+  addAttributes: () => ({ lang: { default: "" }, parts: { default: [] } }),
+  parseHTML: () => [{ tag: "span[data-ag-passage]" }],
+  renderHTML: ({ HTMLAttributes }) => ["span", mergeAttributes(HTMLAttributes, { "data-ag-passage": "" })],
+  addNodeView: () => ReactNodeViewRenderer(PassageNodeView, { stopEvent: stopInside, ignoreMutation: () => true, as: "span" }),
+});
+
+export const AG_NODES = [AgTabs, AgTab, AgFold, AgPages, AgPage, AgFate, AgTokens, AgIconNode, AgTipNode, AgCraftStation, AgCraftBench, AgCraftDef, AgCraftExperiment, AgShift, AgSkills, AgField, AgFieldBlock, AgRegion, AgSecret, AgColumns, AgColumn, AgCanvas, AgButton, AgChart, AgLinks, AgRolls, AgEffects, AgNoteLink, AgComponent, AgLanguageKey, AgPassage];
 
