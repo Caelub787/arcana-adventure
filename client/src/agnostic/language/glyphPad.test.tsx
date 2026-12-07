@@ -153,7 +153,8 @@ describe("the same symbol small, in the key and in a line of text", () => {
  * program wants to copy them in rather than invent them twice.
  */
 describe("a picture to trace", () => {
-  const withTrace = (trace: string, opacity = 0.35, onTrace = vi.fn(), onTraceOpacity = vi.fn()) => {
+  const withTrace = (url: string, opacity = 0.35, onTrace = vi.fn(), onTraceOpacity = vi.fn(), place = {}) => {
+    const trace = url ? { url, scale: 1, x: 0, y: 0, ...place } : null;
     render(
       <GlyphPad
         token="TH" value="" onChange={vi.fn()}
@@ -209,8 +210,80 @@ describe("a picture to trace", () => {
   });
 
   it("and no way to change any of it on a sheet you cannot edit", () => {
-    render(<GlyphPad token="A" value="" onChange={vi.fn()} trace="a.png" onTrace={vi.fn()} readOnly />);
+    render(<GlyphPad token="A" value="" onChange={vi.fn()} trace={{ url: "a.png", scale: 1, x: 0, y: 0 }} onTrace={vi.fn()} readOnly />);
     expect(screen.queryByTestId("ag-glyph-trace-pick")).toBeNull();
+    expect(screen.getByTestId("ag-glyph-trace")).toBeTruthy();
+  });
+});
+
+/**
+ * Lining the tracing picture up.
+ *
+ * A sheet of letters photographed off paper has each one somewhere
+ * different in the frame, so the zoom and the position are per symbol:
+ * one setting for the lot would mean cropping the picture before every
+ * single letter.
+ */
+describe("moving the tracing picture about", () => {
+  const placed = (place: any, onTrace = vi.fn()) => {
+    render(
+      <GlyphPad
+        token="TH" value="" onChange={vi.fn()}
+        trace={{ url: "a.png", scale: 1, x: 0, y: 0, ...place }}
+        onTrace={onTrace} onTraceOpacity={vi.fn()}
+      />,
+    );
+    return onTrace;
+  };
+
+  it("can be zoomed in", () => {
+    const onTrace = placed({});
+    fireEvent.change(screen.getByTestId("ag-glyph-trace-zoom"), { target: { value: "250" } });
+    expect(onTrace.mock.calls[0][0].scale).toBeCloseTo(2.5, 2);
+  });
+
+  it("and back out past its own size", () => {
+    const onTrace = placed({});
+    fireEvent.change(screen.getByTestId("ag-glyph-trace-zoom"), { target: { value: "40" } });
+    expect(onTrace.mock.calls[0][0].scale).toBeCloseTo(0.4, 2);
+  });
+
+  it("can be moved across and down", () => {
+    const onTrace = placed({});
+    fireEvent.change(screen.getByTestId("ag-glyph-trace-x"), { target: { value: "-35" } });
+    expect(onTrace.mock.calls[0][0].x).toBeCloseTo(-0.35, 2);
+    fireEvent.change(screen.getByTestId("ag-glyph-trace-y"), { target: { value: "20" } });
+    expect(onTrace.mock.calls[1][0].y).toBeCloseTo(0.2, 2);
+  });
+
+  it("keeps the picture while being moved", () => {
+    const onTrace = placed({});
+    fireEvent.change(screen.getByTestId("ag-glyph-trace-zoom"), { target: { value: "150" } });
+    expect(onTrace.mock.calls[0][0].url).toBe("a.png");
+  });
+
+  it("shows where it was put", () => {
+    placed({ scale: 2, x: 0.25, y: -0.1 });
+    const img = screen.getByTestId("ag-glyph-trace");
+    // Twice the pad, half the extra hanging off each side, then shifted.
+    expect(Number(img.getAttribute("width"))).toBeCloseTo(260 * 2, 0);
+    expect(Number(img.getAttribute("x"))).toBeCloseTo(-260 / 2 + 0.25 * 260, 0);
+  });
+
+  it("can be put back where it started", () => {
+    const onTrace = placed({ scale: 3, x: 0.4, y: -0.4 });
+    fireEvent.click(screen.getByTestId("ag-glyph-trace-reset"));
+    expect(onTrace.mock.calls[0][0]).toMatchObject({ url: "a.png", scale: 1, x: 0, y: 0 });
+  });
+
+  it("and there is nothing to move when there is no picture", () => {
+    render(<GlyphPad token="A" value="" onChange={vi.fn()} onTrace={vi.fn()} />);
+    expect(screen.queryByTestId("ag-glyph-trace-place")).toBeNull();
+  });
+
+  it("nor on a sheet you cannot edit", () => {
+    render(<GlyphPad token="A" value="" onChange={vi.fn()} trace={{ url: "a.png", scale: 2, x: 0, y: 0 }} onTrace={vi.fn()} readOnly />);
+    expect(screen.queryByTestId("ag-glyph-trace-place")).toBeNull();
     expect(screen.getByTestId("ag-glyph-trace")).toBeTruthy();
   });
 });

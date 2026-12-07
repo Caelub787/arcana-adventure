@@ -31,7 +31,7 @@ import { FateBlock, TokensBlock } from "../AgTable";
 import { mergeLook } from "../lookUtil";
 import { LanguageKey } from "../language/LanguageKey";
 import { Glyph } from "../language/GlyphPad";
-import { readMap } from "@shared/agnostic/glyphs";
+import { readMap, readTraces } from "@shared/agnostic/glyphs";
 import { PassageView, directionOf } from "../language/PassageView";
 import type { AgWritten } from "../language/passage";
 import { tokensOn } from "@shared/agnostic/language";
@@ -1347,7 +1347,7 @@ function LanguageKeyView(p: NodeViewProps) {
   const on = tokensOn(onField?.value);
   const traceField = noteFields.find((f) => f.key === "glyph_trace");
   const opacityField = noteFields.find((f) => f.key === "trace_opacity");
-  const traces = readMap(traceField?.value);
+  const traces = readTraces(traceField?.value);
   const traceOpacity = Math.max(0.05, Math.min(1, (Number(opacityField?.value) || 35) / 100));
   const setField = (id: string | undefined, value: unknown) => {
     if (id) void request({ op: "field.set", id, value: value as any });

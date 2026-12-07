@@ -127,6 +127,79 @@ export function newGlyphId(rand: () => number = Math.random): string {
   return `g${s.slice(0, 10)}`;
 }
 
+/**
+ * A picture to trace, and where it sits behind the pen.
+ *
+ * Placed per symbol rather than per language, because a sheet of
+ * letters photographed off paper has each one somewhere different in
+ * the frame: one setting for the lot would mean cropping the picture
+ * before every single letter.
+ */
+export interface AgTrace {
+  url: string;
+  /** 1 is the whole pad. Bigger zooms in. */
+  scale: number;
+  /** How far across and down, as a fraction of the pad. 0 is centred. */
+  x: number;
+  y: number;
+}
+
+export const NO_TRACE: Omit<AgTrace, "url"> = { scale: 1, x: 0, y: 0 };
+
+const clamped = (n: unknown, low: number, high: number, fallback: number): number => {
+  const v = Number(n);
+  return Number.isFinite(v) ? Math.max(low, Math.min(high, v)) : fallback;
+};
+
+/** Tidy one up, whatever shape it arrived in. */
+export function readTrace(raw: unknown): AgTrace | null {
+  // A bare string is one saved before it could be moved about.
+  if (typeof raw === "string") return raw ? { url: raw, ...NO_TRACE } : null;
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const url = String(o.url ?? "");
+  if (!url) return null;
+  return {
+    url,
+    scale: clamped(o.scale, 0.2, 4, 1),
+    x: clamped(o.x, -1.5, 1.5, 0),
+    y: clamped(o.y, -1.5, 1.5, 0),
+  };
+}
+
+/** Every symbol's tracing picture, read off the field that holds them. */
+export function readTraces(raw: unknown): Record<string, AgTrace> {
+  let o: unknown = raw;
+  if (typeof raw === "string") {
+    if (!raw.trim()) return {};
+    try { o = JSON.parse(raw); } catch { return {}; }
+  }
+  if (!o || typeof o !== "object" || Array.isArray(o)) return {};
+  const out: Record<string, AgTrace> = {};
+  for (const [token, v] of Object.entries(o as Record<string, unknown>)) {
+    const t = readTrace(v);
+    if (t) out[token] = t;
+  }
+  return out;
+}
+
+/**
+ * Where to draw a tracing picture in a pad of this size.
+ *
+ * Scaled about the middle, so zooming in keeps whatever is in the
+ * centre in the centre rather than walking it off the corner.
+ */
+export function tracePlacement(t: AgTrace, w: number, h: number): { x: number; y: number; width: number; height: number } {
+  const width = w * t.scale;
+  const height = h * t.scale;
+  return {
+    x: (w - width) / 2 + t.x * w,
+    y: (h - height) / 2 + t.y * h,
+    width,
+    height,
+  };
+}
+
 /** The symbol this language uses for a token, or nothing if it has none. */
 export function glyphFor(key: AgGlyphKey, token: string): string | null {
   const want = token.toUpperCase();

@@ -19,7 +19,10 @@
  */
 import React, { useCallback, useRef, useState } from "react";
 import { Undo2, Trash2, Image as ImageIcon, X } from "lucide-react";
-import { GUIDE, encodeStrokes, decodeStrokes, glyphPath, type AgStroke } from "@shared/agnostic/glyphs";
+import {
+  GUIDE, encodeStrokes, decodeStrokes, glyphPath, tracePlacement, NO_TRACE,
+  type AgStroke, type AgTrace,
+} from "@shared/agnostic/glyphs";
 
 /** Dots across and down, like the paper. */
 const DOTS = 12;
@@ -32,11 +35,11 @@ export interface GlyphPadProps {
   onChange: (encoded: string) => void;
   /** Called when the pen lifts, so a drawing is never lost by navigating away. */
   onDone?: (encoded: string) => void;
-  /** A picture to trace, drawn behind the pen. */
-  trace?: string;
+  /** A picture to trace, drawn behind the pen, with where it sits. */
+  trace?: AgTrace | null;
   /** How strongly the tracing picture shows, 0 to 1. */
   traceOpacity?: number;
-  onTrace?: (url: string | null) => void;
+  onTrace?: (next: AgTrace | null) => void;
   onTraceOpacity?: (opacity: number) => void;
   size?: number;
   readOnly?: boolean;
@@ -44,7 +47,7 @@ export interface GlyphPadProps {
 
 export function GlyphPad({
   token, value, onChange, onDone,
-  trace = "", traceOpacity = 0.35, onTrace, onTraceOpacity,
+  trace = null, traceOpacity = 0.35, onTrace, onTraceOpacity,
   size = 260, readOnly = false,
 }: GlyphPadProps) {
   const pickTrace = useRef<HTMLInputElement | null>(null);
@@ -195,8 +198,8 @@ export function GlyphPad({
             way of the pointer. */}
         {trace && (
           <image
-            href={trace}
-            x={0} y={0} width={w} height={h}
+            href={trace.url}
+            {...tracePlacement(trace, w, h)}
             preserveAspectRatio="xMidYMid meet"
             opacity={Math.max(0, Math.min(1, traceOpacity))}
             style={{ pointerEvents: "none" }}
@@ -217,6 +220,53 @@ export function GlyphPad({
           />
         )}
       </svg>
+
+      {/* Lining the picture up: how far in, and where. Fractions of the
+          pad rather than pixels, so it behaves the same on a phone. */}
+      {trace && onTrace && !readOnly && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-stone-500" data-testid="ag-glyph-trace-place">
+          <label className="flex items-center gap-1" title="Zoom the picture in or out">
+            Zoom
+            <input
+              type="range" min={20} max={400} step={5}
+              value={Math.round(trace.scale * 100)}
+              onChange={(e) => onTrace({ ...trace, scale: Number(e.target.value) / 100 })}
+              className="h-1 w-24 accent-amber-600"
+              data-testid="ag-glyph-trace-zoom"
+            />
+            {Math.round(trace.scale * 100)}%
+          </label>
+          <label className="flex items-center gap-1" title="Move it left or right">
+            Across
+            <input
+              type="range" min={-100} max={100} step={1}
+              value={Math.round(trace.x * 100)}
+              onChange={(e) => onTrace({ ...trace, x: Number(e.target.value) / 100 })}
+              className="h-1 w-24 accent-amber-600"
+              data-testid="ag-glyph-trace-x"
+            />
+          </label>
+          <label className="flex items-center gap-1" title="Move it up or down">
+            Down
+            <input
+              type="range" min={-100} max={100} step={1}
+              value={Math.round(trace.y * 100)}
+              onChange={(e) => onTrace({ ...trace, y: Number(e.target.value) / 100 })}
+              className="h-1 w-24 accent-amber-600"
+              data-testid="ag-glyph-trace-y"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => onTrace({ ...trace, ...NO_TRACE })}
+            className="rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-stone-400 hover:border-amber-600"
+            title="Put the picture back where it started"
+            data-testid="ag-glyph-trace-reset"
+          >
+            Reset
+          </button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[10px] text-stone-500" data-testid="ag-glyph-strokes">
@@ -266,7 +316,7 @@ export function GlyphPad({
                 if (!f) return;
                 try {
                   const { uploadImage } = await import("../widgets");
-                  onTrace(await uploadImage(f));
+                  onTrace({ url: await uploadImage(f), ...NO_TRACE });
                 } catch { /* the picker says so itself */ }
               }}
               data-testid="ag-glyph-trace-file"

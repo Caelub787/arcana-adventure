@@ -115,3 +115,69 @@ describe("the key", () => {
     expect(readMap('{"a":"TH","b":3}')).toEqual({ a: "TH" });
   });
 });
+
+describe("a picture to trace, and where it sits", () => {
+  it("reads one saved before it could be moved about", async () => {
+    const { readTrace } = await import("./glyphs");
+    expect(readTrace("a.png")).toEqual({ url: "a.png", scale: 1, x: 0, y: 0 });
+  });
+
+  it("keeps where it was put", async () => {
+    const { readTrace } = await import("./glyphs");
+    expect(readTrace({ url: "a.png", scale: 2.5, x: -0.3, y: 0.2 }))
+      .toEqual({ url: "a.png", scale: 2.5, x: -0.3, y: 0.2 });
+  });
+
+  it("will not be zoomed or shoved somewhere it cannot be found again", async () => {
+    const { readTrace } = await import("./glyphs");
+    const t = readTrace({ url: "a.png", scale: 9999, x: -40, y: 40 })!;
+    expect(t.scale).toBeLessThanOrEqual(4);
+    expect(t.x).toBeGreaterThanOrEqual(-1.5);
+    expect(t.y).toBeLessThanOrEqual(1.5);
+  });
+
+  it("is nothing at all without a picture", async () => {
+    const { readTrace } = await import("./glyphs");
+    expect(readTrace("")).toBeNull();
+    expect(readTrace({ scale: 2 })).toBeNull();
+    expect(readTrace(null)).toBeNull();
+  });
+
+  it("reads a whole language's worth, old and new side by side", async () => {
+    const { readTraces } = await import("./glyphs");
+    const got = readTraces(JSON.stringify({ A: "a.png", TH: { url: "th.png", scale: 2, x: 0.1, y: 0 } }));
+    expect(got.A.scale).toBe(1);
+    expect(got.TH.scale).toBe(2);
+  });
+
+  it("survives a field holding junk", async () => {
+    const { readTraces } = await import("./glyphs");
+    expect(readTraces("")).toEqual({});
+    expect(readTraces("{nope")).toEqual({});
+    expect(readTraces("[1]")).toEqual({});
+  });
+});
+
+describe("placing the tracing picture", () => {
+  it("fills the pad when it is not zoomed or moved", async () => {
+    const { tracePlacement } = await import("./glyphs");
+    expect(tracePlacement({ url: "a", scale: 1, x: 0, y: 0 }, 100, 120))
+      .toEqual({ x: 0, y: 0, width: 100, height: 120 });
+  });
+
+  it("zooms about the middle, so what is centred stays centred", async () => {
+    const { tracePlacement } = await import("./glyphs");
+    const p = tracePlacement({ url: "a", scale: 2, x: 0, y: 0 }, 100, 100);
+    expect(p.width).toBe(200);
+    // Half the extra hangs off each side.
+    expect(p.x).toBe(-50);
+    expect(p.y).toBe(-50);
+  });
+
+  it("moves by a fraction of the pad, so it behaves the same at any size", async () => {
+    const { tracePlacement } = await import("./glyphs");
+    const small = tracePlacement({ url: "a", scale: 1, x: 0.25, y: 0 }, 100, 100);
+    const big = tracePlacement({ url: "a", scale: 1, x: 0.25, y: 0 }, 400, 400);
+    expect(small.x / 100).toBeCloseTo(big.x / 400, 6);
+  });
+});

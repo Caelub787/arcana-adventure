@@ -16,7 +16,7 @@
 import React, { useMemo, useState } from "react";
 import { Eye, EyeOff, Plus, Minus } from "lucide-react";
 import { AG_TOKEN_GROUPS, DEFAULT_ON } from "@shared/agnostic/language";
-import { readMap, newGlyphId, glyphFor, type AgShapes, type AgGlyphKey } from "@shared/agnostic/glyphs";
+import { readMap, newGlyphId, glyphFor, type AgShapes, type AgGlyphKey, type AgTrace } from "@shared/agnostic/glyphs";
 import { GlyphPad, Glyph } from "./GlyphPad";
 
 export interface LanguageKeyProps {
@@ -26,10 +26,10 @@ export interface LanguageKeyProps {
   glyphKey: AgGlyphKey;
   /** Which pieces this language has at all. The letters, plus whatever was turned on. */
   on: Set<string>;
-  /** A picture to trace per piece, and how strongly it shows. */
-  traces: Record<string, string>;
+  /** A picture to trace per piece, with where it sits, and how strongly it shows. */
+  traces: Record<string, AgTrace>;
   traceOpacity: number;
-  onTraces: (next: Record<string, string>) => void;
+  onTraces: (next: Record<string, AgTrace>) => void;
   onTraceOpacity: (opacity: number) => void;
   /** Both at once: they are two halves of one edit and must not drift apart. */
   onChange: (next: { shapes: AgShapes; glyphKey: AgGlyphKey }) => void;
@@ -100,11 +100,11 @@ export function LanguageKey({
           value={strokesFor(token)}
           onChange={() => { /* kept until the pen lifts: a half-drawn stroke is not an edit */ }}
           onDone={(encoded) => save(token, encoded)}
-          trace={traces[token] ?? ""}
+          trace={traces[token] ?? null}
           traceOpacity={traceOpacity}
-          onTrace={(url) => {
+          onTrace={(t) => {
             const next = { ...traces };
-            if (url) next[token] = url; else delete next[token];
+            if (t) next[token] = t; else delete next[token];
             onTraces(next);
           }}
           onTraceOpacity={onTraceOpacity}
