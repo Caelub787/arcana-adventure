@@ -18,14 +18,25 @@
  * five strokes and the last one is the one that goes wrong.
  */
 import React, { useCallback, useRef, useState } from "react";
-import { Undo2, Trash2, Image as ImageIcon, X } from "lucide-react";
+import { Undo2, Trash2, Image as ImageIcon, X, Brush, PenTool, PaintBucket, Check } from "lucide-react";
 import {
-  GUIDE, encodeStrokes, decodeStrokes, glyphPath, tracePlacement, NO_TRACE,
-  type AgStroke, type AgTrace,
+  GUIDE, encodeStrokes, decodeStrokes, strokePath, glyphPaths, tracePlacement, NO_TRACE,
+  brushStroke, looksClosed, WIDTHS,
+  type AgStroke, type AgTrace, type AgPoint, type AgNode, type AgTool,
 } from "@shared/agnostic/glyphs";
 
 /** Dots across and down, like the paper. */
 const DOTS = 12;
+
+/** How near the first node a click has to be to close a pen path. */
+const CLOSE = 0.05;
+
+/** The three tools, in the order somebody reaches for them. */
+const TOOLS: { id: AgTool | "fill"; label: string; hint: string }[] = [
+  { id: "brush", label: "Brush", hint: "Draw freehand. The line is smoothed as you go." },
+  { id: "pen", label: "Pen", hint: "Click to place a point, drag to curve it. Click the first point again to close the shape." },
+  { id: "fill", label: "Fill", hint: "Click inside a closed shape to fill it in, or again to empty it." },
+];
 
 export interface GlyphPadProps {
   /** The letter or pair being drawn, shown faint behind the pen. */
@@ -52,12 +63,29 @@ export function GlyphPad({
 }: GlyphPadProps) {
   const pickTrace = useRef<HTMLInputElement | null>(null);
   const [strokes, setStrokes] = useState<AgStroke[]>(() => decodeStrokes(value));
-  const [drawing, setDrawing] = useState<AgStroke | null>(null);
+  /** The brush stroke being dragged: raw points until the pen lifts. */
+  const [drawing, setDrawing] = useState<AgPoint[] | null>(null);
+  const [tool, setTool] = useState<AgTool | "fill">("brush");
+  const [width, setWidth] = useState(0.012);
+  /**
+   * The pen's path so far.
+   *
+   * Nodes placed one at a time. Dragging after placing one pulls its
+   * handles out, the way a pen tool does, so the curve into and out of
+   * a node is set as it is put down rather than afterwards.
+   */
+  const [pen, setPen] = useState<AgNode[] | null>(null);
+  const pulling = useRef(false);
   const box = useRef<SVGSVGElement | null>(null);
   const was = useRef(value);
 
   // The sheet changed underneath us (another symbol picked, or somebody
   // else drawing): take what it says rather than keeping stale strokes.
+  //
+  // Compared against the last value handed IN, not against what was last
+  // drawn out. Measuring it the other way meant that between the pen
+  // lifting and the sheet echoing the new strokes back, the old value
+  // looked like a change and wiped the stroke that had just been made.
   if (value !== was.current) {
     was.current = value;
     const next = decodeStrokes(value);
@@ -67,7 +95,6 @@ export function GlyphPad({
   const put = useCallback((next: AgStroke[], done = false) => {
     setStrokes(next);
     const encoded = encodeStrokes(next);
-    was.current = encoded;
     onChange(encoded);
     if (done) onDone?.(encoded);
   }, [onChange, onDone]);
@@ -80,16 +107,78 @@ export function GlyphPad({
     return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
   };
 
+  /**
+   * Fill in a shape that was outlined.
+   *
+   * Asks the browser which path the point is inside rather than working
+   * it out: it already does this for hit testing, it handles curves and
+   * holes, and a hand rolled version of it would be wrong on exactly
+   * the intricate letters this is for. Topmost first, so clicking
+   * inside a counter fills the counter rather than the letter around it.
+   */
+  const fillAt = (p: AgPoint) => {
+    const el = box.current;
+    if (!el) return;
+    for (let i = strokes.length - 1; i >= 0; i--) {
+      const s = strokes[i];
+      if (!looksClosed(s)) continue;
+      const probe = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      probe.setAttribute("d", strokePath({ ...s, closed: true }, w, h));
+      el.appendChild(probe);
+      let inside = false;
+      // A plain point rather than a DOMPoint: the specification takes
+      // either, and the plain one works everywhere without reaching for
+      // a constructor that is missing in some environments.
+      try { inside = (probe as any).isPointInFill?.({ x: p.x * w, y: p.y * h }) ?? false; } catch { inside = false; }
+      el.removeChild(probe);
+      if (!inside) continue;
+      const next = strokes.slice();
+      next[i] = { ...s, fill: !s.fill, closed: true };
+      put(next, true);
+      return;
+    }
+  };
+
   const down = (e: React.PointerEvent) => {
     if (readOnly) return;
     const p = at(e);
     if (!p) return;
     e.preventDefault();
     try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+
+    if (tool === "fill") { fillAt(p); return; }
+
+    if (tool === "pen") {
+      // Clicking back on the first node closes the shape, which is how
+      // anything that gets filled in has to end.
+      const first = pen?.[0];
+      if (pen && pen.length >= 2 && first && Math.hypot(p.x - first.x, p.y - first.y) <= CLOSE) {
+        put([...strokes, { tool: "pen", width, fill: false, closed: true, nodes: pen }], true);
+        setPen(null);
+        return;
+      }
+      pulling.current = true;
+      setPen([...(pen ?? []), { x: p.x, y: p.y }]);
+      return;
+    }
     setDrawing([p]);
   };
 
   const move = (e: React.PointerEvent) => {
+    // Dragging just after placing a pen node pulls its handles out, the
+    // way a pen tool does: one side towards the drag, the other mirrored.
+    if (tool === "pen" && pulling.current && pen?.length) {
+      const p = at(e);
+      if (!p) return;
+      if (e.buttons === 0) { pulling.current = false; return; }
+      const nodes = pen.slice();
+      const last = { ...nodes[nodes.length - 1] };
+      last.out = { x: p.x, y: p.y };
+      last.in = { x: last.x - (p.x - last.x), y: last.y - (p.y - last.y) };
+      nodes[nodes.length - 1] = last;
+      setPen(nodes);
+      return;
+    }
     if (!drawing) return;
     // The button is not held any more, so the stroke is over, whatever
     // swallowed the release.
@@ -103,16 +192,31 @@ export function GlyphPad({
   };
 
   const finish = (e: React.PointerEvent) => {
-    if (!drawing) return;
     try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* already gone */ }
+    if (tool === "pen") { pulling.current = false; return; }
+    if (!drawing) return;
     const done = drawing;
     setDrawing(null);
-    if (done.length < 2) return; // a tap, not a stroke
-    put([...strokes, done], true);
+    // Thinned and curved on the way in, so what is stored is what is
+    // shown and a wobble does not become a control point.
+    const made = brushStroke(done, width);
+    if (made) put([...strokes, made], true);
   };
 
-  const undo = () => put(strokes.slice(0, -1), true);
-  const clear = () => put([], true);
+  /** Finish an open pen path, leaving it as an outline. */
+  const endPen = () => {
+    if (!pen || pen.length < 2) { setPen(null); return; }
+    put([...strokes, { tool: "pen", width, fill: false, closed: false, nodes: pen }], true);
+    setPen(null);
+  };
+
+  const undo = () => {
+    // The pen's unfinished path first: taking back a node is what undo
+    // means while one is being drawn.
+    if (pen?.length) { setPen(pen.length > 1 ? pen.slice(0, -1) : null); return; }
+    put(strokes.slice(0, -1), true);
+  };
+  const clear = () => { setPen(null); put([], true); };
 
   const w = size;
   const h = Math.round(size * 1.15);
@@ -143,14 +247,67 @@ export function GlyphPad({
       </div>
 
     <div className="flex w-full min-w-0 flex-col gap-1.5 md:max-w-[320px]">
+      {/* The tools, and how thick the line is. */}
+      {!readOnly && (
+        <div className="flex flex-wrap items-center gap-2" data-testid="ag-glyph-tools">
+          <div className="flex overflow-hidden rounded border border-stone-700">
+            {TOOLS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => { if (t.id !== "pen") setPen(null); setTool(t.id); }}
+                title={t.hint}
+                aria-pressed={tool === t.id}
+                data-testid={`ag-glyph-tool-${t.id}`}
+                className={`flex items-center gap-1 px-2 py-1 text-[11px] md:text-[10px] ${
+                  tool === t.id ? "bg-amber-500/15 text-amber-300" : "bg-stone-900 text-stone-400 hover:text-stone-200"
+                }`}
+              >
+                {t.id === "brush" ? <Brush className="h-3.5 w-3.5" /> : t.id === "pen" ? <PenTool className="h-3.5 w-3.5" /> : <PaintBucket className="h-3.5 w-3.5" />}
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {tool !== "fill" && (
+            <label className="flex flex-1 items-center gap-2 text-[11px] text-stone-500 md:flex-none md:text-[10px]" title="How thick the line is">
+              Size
+              <input
+                type="range"
+                min={Math.round(WIDTHS.min * 1000)} max={Math.round(WIDTHS.max * 1000)} step={1}
+                value={Math.round(width * 1000)}
+                onChange={(e) => setWidth(Number(e.target.value) / 1000)}
+                className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-20 md:flex-none"
+                data-testid="ag-glyph-size"
+              />
+              <svg width={14} height={14} className="shrink-0"><circle cx={7} cy={7} r={Math.max(1, (width * size) / 2)} fill="#fbbf24" /></svg>
+            </label>
+          )}
+
+          {pen && pen.length >= 2 && (
+            <button
+              type="button"
+              onClick={endPen}
+              className="inline-flex items-center gap-1 rounded border border-amber-700 bg-stone-800 px-2 py-1 text-[11px] text-amber-300 md:text-[10px]"
+              title="Finish this path and leave it open"
+              data-testid="ag-glyph-pen-finish"
+            >
+              <Check className="h-3 w-3" /> Finish
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[11px] text-stone-500">
-          {trace ? "Tracing a picture" : ""}
+          {tool === "pen" && pen?.length
+            ? "Click the first point to close it, or Finish to leave it open."
+            : trace ? "Tracing a picture" : ""}
         </span>
         {!readOnly && (
           <span className="flex items-center gap-1">
             <button
-              type="button" onClick={undo} disabled={!strokes.length}
+              type="button" onClick={undo} disabled={!strokes.length && !pen?.length}
               className="rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300 hover:border-amber-600 disabled:opacity-40"
               title="Take back the last stroke"
               data-testid="ag-glyph-undo"
@@ -158,7 +315,7 @@ export function GlyphPad({
               <Undo2 className="h-3 w-3" />
             </button>
             <button
-              type="button" onClick={clear} disabled={!strokes.length}
+              type="button" onClick={clear} disabled={!strokes.length && !pen?.length}
               className="rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300 hover:border-red-600 disabled:opacity-40"
               title="Start this symbol again"
               data-testid="ag-glyph-clear"
@@ -211,17 +368,44 @@ export function GlyphPad({
           />
         )}
 
-        <path
-          d={glyphPath(strokes, w, h)}
-          fill="none" stroke="#fbbf24" strokeWidth={2.5}
-          strokeLinecap="round" strokeLinejoin="round"
-        />
-        {drawing && (
+        {glyphPaths(strokes, w, h).map((p, i) => (
           <path
-            d={glyphPath([drawing], w, h)}
-            fill="none" stroke="#fde68a" strokeWidth={2.5}
+            key={i}
+            d={p.d}
+            fill={p.fill ? "#fbbf24" : "none"}
+            stroke="#fbbf24" strokeWidth={p.width}
             strokeLinecap="round" strokeLinejoin="round"
           />
+        ))}
+
+        {/* The brush stroke under the hand right now: raw points, since
+            the smoothing happens when the pen lifts. */}
+        {drawing && drawing.length > 1 && (
+          <path
+            d={`M${drawing.map((p) => `${p.x * w} ${p.y * h}`).join(" L")}`}
+            fill="none" stroke="#fde68a" strokeWidth={Math.max(0.5, width * w)}
+            strokeLinecap="round" strokeLinejoin="round"
+          />
+        )}
+
+        {/* The pen's path so far, with its nodes and handles showing. */}
+        {pen && pen.length > 0 && (
+          <g data-testid="ag-glyph-pen-path">
+            {pen.length > 1 && (
+              <path
+                d={strokePath({ tool: "pen", width, fill: false, closed: false, nodes: pen }, w, h)}
+                fill="none" stroke="#fde68a" strokeWidth={Math.max(0.5, width * w)}
+                strokeLinecap="round" strokeLinejoin="round"
+              />
+            )}
+            {pen.map((n, i) => (
+              <g key={i}>
+                {n.out && <line x1={n.x * w} y1={n.y * h} x2={n.out.x * w} y2={n.out.y * h} stroke="#78716c" strokeWidth={1} />}
+                {n.in && <line x1={n.x * w} y1={n.y * h} x2={n.in.x * w} y2={n.in.y * h} stroke="#78716c" strokeWidth={1} />}
+                <circle cx={n.x * w} cy={n.y * h} r={i === 0 ? 4 : 3} fill={i === 0 ? "#fbbf24" : "#fde68a"} />
+              </g>
+            ))}
+          </g>
         )}
       </svg>
 
@@ -339,11 +523,20 @@ export function Glyph({ strokes, size = 24, color = "currentColor", title }: {
   strokes: string; size?: number; color?: string; title?: string;
 }) {
   const h = Math.round(size * 1.15);
-  const d = glyphPath(decodeStrokes(strokes), size, h);
+  // One path per stroke: each carries its own thickness and whether it
+  // is filled, and neither can be said once for a whole letter.
+  const paths = glyphPaths(decodeStrokes(strokes), size, h);
   return (
     <svg width={size} height={h} viewBox={`0 0 ${size} ${h}`} className="inline-block align-baseline" data-testid="ag-glyph">
       {title ? <title>{title}</title> : null}
-      <path d={d} fill="none" stroke={color} strokeWidth={Math.max(1.2, size / 14)} strokeLinecap="round" strokeLinejoin="round" />
+      {paths.map((p, i) => (
+        <path
+          key={i} d={p.d}
+          fill={p.fill ? color : "none"}
+          stroke={color} strokeWidth={p.width}
+          strokeLinecap="round" strokeLinejoin="round"
+        />
+      ))}
     </svg>
   );
 }

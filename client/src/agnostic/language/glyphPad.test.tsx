@@ -11,9 +11,15 @@ import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { GlyphPad, Glyph } from "./GlyphPad";
-import { encodeStrokes, decodeStrokes, GUIDE } from "@shared/agnostic/glyphs";
+import { encodeStrokes, PLAIN, decodeStrokes, GUIDE } from "@shared/agnostic/glyphs";
 
 afterEach(cleanup);
+
+/** A stroke of the shape the pad stores: a tool, a width, and nodes. */
+const aStroke = (...pts: [number, number][]) => ({
+  ...PLAIN, nodes: pts.map(([x, y]) => ({ x, y })),
+});
+
 
 /** jsdom gives every element a zero box, so the pad cannot place a point. */
 function pad(value = "", onChange = vi.fn(), onDone = vi.fn()) {
@@ -91,7 +97,7 @@ describe("drawing", () => {
   });
 
   it("keeps strokes already there", () => {
-    const first = encodeStrokes([[{ x: 0, y: 0 }, { x: 1, y: 1 }]]);
+    const first = encodeStrokes([aStroke([0, 0], [1, 1])]);
     const { svg, onDone } = pad(first);
     draw(svg, [[10, 20], [50, 60]]);
     expect(decodeStrokes(onDone.mock.calls[0][0])).toHaveLength(2);
@@ -100,10 +106,7 @@ describe("drawing", () => {
 
 describe("taking it back", () => {
   it("drops the last stroke and leaves the rest", () => {
-    const two = encodeStrokes([
-      [{ x: 0, y: 0 }, { x: 1, y: 1 }],
-      [{ x: 1, y: 0 }, { x: 0, y: 1 }],
-    ]);
+    const two = encodeStrokes([aStroke([0, 0], [1, 1]), aStroke([1, 0], [0, 1])]);
     const onDone = vi.fn();
     render(<GlyphPad token="A" value={two} onChange={vi.fn()} onDone={onDone} />);
     fireEvent.click(screen.getByTestId("ag-glyph-undo"));
@@ -116,7 +119,7 @@ describe("taking it back", () => {
   });
 
   it("and clearing starts the symbol again", () => {
-    const one = encodeStrokes([[{ x: 0, y: 0 }, { x: 1, y: 1 }]]);
+    const one = encodeStrokes([aStroke([0, 0], [1, 1])]);
     const onDone = vi.fn();
     render(<GlyphPad token="A" value={one} onChange={vi.fn()} onDone={onDone} />);
     fireEvent.click(screen.getByTestId("ag-glyph-clear"));
@@ -124,10 +127,7 @@ describe("taking it back", () => {
   });
 
   it("says how many strokes are down, since that is what undo removes", () => {
-    const two = encodeStrokes([
-      [{ x: 0, y: 0 }, { x: 1, y: 1 }],
-      [{ x: 1, y: 0 }, { x: 0, y: 1 }],
-    ]);
+    const two = encodeStrokes([aStroke([0, 0], [1, 1]), aStroke([1, 0], [0, 1])]);
     render(<GlyphPad token="A" value={two} onChange={vi.fn()} />);
     expect(screen.getByTestId("ag-glyph-strokes").textContent).toBe("2 strokes");
   });
@@ -135,14 +135,31 @@ describe("taking it back", () => {
 
 describe("the same symbol small, in the key and in a line of text", () => {
   it("draws at whatever size it is given", () => {
-    render(<Glyph strokes={encodeStrokes([[{ x: 0, y: 0 }, { x: 1, y: 1 }]])} size={20} />);
+    render(<Glyph strokes={encodeStrokes([aStroke([0, 0], [1, 1])])} size={20} />);
     const svg = screen.getByTestId("ag-glyph");
     expect(svg.getAttribute("width")).toBe("20");
   });
 
   it("shows nothing for a letter nobody has drawn", () => {
+    // One path per stroke now, so nothing drawn is no paths at all
+    // rather than one empty one.
     render(<Glyph strokes="" size={20} />);
-    expect(screen.getByTestId("ag-glyph").querySelector("path")!.getAttribute("d")).toBe("");
+    expect(screen.getByTestId("ag-glyph").querySelectorAll("path")).toHaveLength(0);
+  });
+
+  it("gives each stroke its own thickness", () => {
+    const thin = { ...PLAIN, width: 0.006, nodes: [{ x: 0, y: 0 }, { x: 1, y: 1 }] };
+    const fat = { ...PLAIN, width: 0.05, nodes: [{ x: 1, y: 0 }, { x: 0, y: 1 }] };
+    render(<Glyph strokes={encodeStrokes([thin, fat])} size={100} />);
+    const widths = Array.from(screen.getByTestId("ag-glyph").querySelectorAll("path"))
+      .map((p) => Number(p.getAttribute("stroke-width")));
+    expect(widths[1]).toBeGreaterThan(widths[0] * 4);
+  });
+
+  it("and fills the ones that are filled", () => {
+    const solid = { ...PLAIN, fill: true, closed: true, nodes: [{ x: 0.2, y: 0.2 }, { x: 0.8, y: 0.2 }, { x: 0.5, y: 0.8 }] };
+    render(<Glyph strokes={encodeStrokes([solid])} size={40} color="#abcdef" />);
+    expect(screen.getByTestId("ag-glyph").querySelector("path")!.getAttribute("fill")).toBe("#abcdef");
   });
 });
 
@@ -341,5 +358,194 @@ describe("on a phone", () => {
   it("and the picture button says what it does rather than being a bare icon", () => {
     render(<GlyphPad token="A" value="" onChange={vi.fn()} onTrace={vi.fn()} />);
     expect(screen.getByTestId("ag-glyph-trace-pick").textContent).toContain("Trace a picture");
+  });
+});
+
+/**
+ * Three tools, because designing a letter is not sketching one.
+ *
+ * The brush is freehand and smoothed on the way in, so a hand that
+ * shakes does not produce a faceted curve. The pen places points and
+ * pulls curves out of them, which is how an intricate shape gets made
+ * at all. The fill bucket colours in what has been outlined.
+ */
+describe("picking a tool", () => {
+  const tools = () => {
+    const onDone = vi.fn();
+    render(<GlyphPad token="A" value="" onChange={vi.fn()} onDone={onDone} size={100} />);
+    const svg = screen.getByTestId("ag-glyph-canvas");
+    (svg as any).setPointerCapture = vi.fn();
+    (svg as any).releasePointerCapture = vi.fn();
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 115, right: 100, bottom: 115, x: 0, y: 0, toJSON: () => ({}) });
+    return { svg, onDone };
+  };
+
+  it("offers all three", () => {
+    tools();
+    for (const id of ["brush", "pen", "fill"]) expect(screen.getByTestId(`ag-glyph-tool-${id}`)).toBeTruthy();
+  });
+
+  it("starts on the brush, which is what most letters are drawn with", () => {
+    tools();
+    expect(screen.getByTestId("ag-glyph-tool-brush").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("and says which one is in hand", () => {
+    tools();
+    fireEvent.click(screen.getByTestId("ag-glyph-tool-pen"));
+    expect(screen.getByTestId("ag-glyph-tool-pen").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("ag-glyph-tool-brush").getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("the brush", () => {
+  const brush = () => {
+    const onDone = vi.fn();
+    render(<GlyphPad token="A" value="" onChange={vi.fn()} onDone={onDone} size={100} />);
+    const svg = screen.getByTestId("ag-glyph-canvas");
+    (svg as any).setPointerCapture = vi.fn();
+    (svg as any).releasePointerCapture = vi.fn();
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 115, right: 100, bottom: 115, x: 0, y: 0, toJSON: () => ({}) });
+    return { svg, onDone };
+  };
+
+  const scribble = (svg: Element, n = 30) => {
+    fireEvent.pointerDown(svg, { clientX: 5, clientY: 50, pointerId: 1, buttons: 1 });
+    for (let i = 1; i <= n; i++) {
+      fireEvent.pointerMove(svg, { clientX: 5 + i * 3, clientY: 50 + Math.sin(i / 3) * 12, pointerId: 1, buttons: 1 });
+    }
+    fireEvent.pointerUp(svg, { clientX: 5 + n * 3, clientY: 50, pointerId: 1 });
+  };
+
+  it("smooths what the hand did instead of storing every twitch", () => {
+    const { svg, onDone } = brush();
+    scribble(svg);
+    const [stroke] = decodeStrokes(onDone.mock.calls[0][0]);
+    // Fewer nodes than points, and curves rather than a facet per point.
+    expect(stroke.nodes.length).toBeLessThan(30);
+    expect(stroke.nodes.some((n) => n.out)).toBe(true);
+  });
+
+  it("remembers how thick it was", () => {
+    const { svg, onDone } = brush();
+    fireEvent.change(screen.getByTestId("ag-glyph-size"), { target: { value: "40" } });
+    scribble(svg);
+    expect(decodeStrokes(onDone.mock.calls[0][0])[0].width).toBeCloseTo(0.04, 3);
+  });
+
+  it("so two strokes can be different thicknesses in one letter", () => {
+    const { svg, onDone } = brush();
+    fireEvent.change(screen.getByTestId("ag-glyph-size"), { target: { value: "8" } });
+    scribble(svg);
+    fireEvent.change(screen.getByTestId("ag-glyph-size"), { target: { value: "50" } });
+    scribble(svg);
+    const made = decodeStrokes(onDone.mock.calls[onDone.mock.calls.length - 1][0]);
+    expect(made).toHaveLength(2);
+    expect(made[1].width).toBeGreaterThan(made[0].width * 3);
+  });
+});
+
+describe("the pen", () => {
+  const pen = () => {
+    const onDone = vi.fn();
+    render(<GlyphPad token="A" value="" onChange={vi.fn()} onDone={onDone} size={100} />);
+    const svg = screen.getByTestId("ag-glyph-canvas");
+    (svg as any).setPointerCapture = vi.fn();
+    (svg as any).releasePointerCapture = vi.fn();
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 115, right: 100, bottom: 115, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.click(screen.getByTestId("ag-glyph-tool-pen"));
+    return { svg, onDone };
+  };
+
+  const place = (svg: Element, x: number, y: number) => {
+    fireEvent.pointerDown(svg, { clientX: x, clientY: y, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(svg, { clientX: x, clientY: y, pointerId: 1 });
+  };
+
+  it("shows the points as they are placed, before anything is saved", () => {
+    const { svg, onDone } = pen();
+    place(svg, 20, 20);
+    place(svg, 80, 40);
+    expect(screen.getByTestId("ag-glyph-pen-path")).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("pulls a curve out of a point when you drag after placing it", () => {
+    const { svg, onDone } = pen();
+    place(svg, 20, 20);
+    fireEvent.pointerDown(svg, { clientX: 80, clientY: 40, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 95, clientY: 10, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(svg, { clientX: 95, clientY: 10, pointerId: 1 });
+    fireEvent.click(screen.getByTestId("ag-glyph-pen-finish"));
+    const [stroke] = decodeStrokes(onDone.mock.calls[0][0]);
+    expect(stroke.tool).toBe("pen");
+    expect(stroke.nodes[1].out).toBeTruthy();
+    // Mirrored, which is what keeps a curve smooth through a point.
+    expect(stroke.nodes[1].in).toBeTruthy();
+  });
+
+  it("closes the shape when the first point is clicked again", () => {
+    const { svg, onDone } = pen();
+    place(svg, 20, 20);
+    place(svg, 80, 20);
+    place(svg, 50, 80);
+    place(svg, 20, 20);
+    const [stroke] = decodeStrokes(onDone.mock.calls[0][0]);
+    expect(stroke.closed).toBe(true);
+    expect(stroke.nodes).toHaveLength(3);
+  });
+
+  it("or can be left open", () => {
+    const { svg, onDone } = pen();
+    place(svg, 20, 20);
+    place(svg, 80, 60);
+    fireEvent.click(screen.getByTestId("ag-glyph-pen-finish"));
+    expect(decodeStrokes(onDone.mock.calls[0][0])[0].closed).toBe(false);
+  });
+
+  it("and undo takes back the last point rather than the whole path", () => {
+    const { svg } = pen();
+    place(svg, 20, 20);
+    place(svg, 80, 20);
+    place(svg, 50, 80);
+    fireEvent.click(screen.getByTestId("ag-glyph-undo"));
+    expect(screen.getByTestId("ag-glyph-pen-path").querySelectorAll("circle")).toHaveLength(2);
+  });
+});
+
+describe("the fill bucket", () => {
+  it("fills a closed shape that is clicked inside", () => {
+    const box = { ...PLAIN, closed: true, nodes: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1 }, { x: 0.9, y: 0.9 }, { x: 0.1, y: 0.9 }] };
+    const onDone = vi.fn();
+    render(<GlyphPad token="A" value={encodeStrokes([box])} onChange={vi.fn()} onDone={onDone} size={100} />);
+    const svg = screen.getByTestId("ag-glyph-canvas");
+    (svg as any).setPointerCapture = vi.fn();
+    (svg as any).releasePointerCapture = vi.fn();
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 115, right: 100, bottom: 115, x: 0, y: 0, toJSON: () => ({}) });
+    // jsdom has no hit testing, so stand in for the browser's own.
+    (Element.prototype as any).isPointInFill = function () { return true; };
+    fireEvent.click(screen.getByTestId("ag-glyph-tool-fill"));
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 50, pointerId: 1, buttons: 1 });
+    expect(decodeStrokes(onDone.mock.calls[0][0])[0].fill).toBe(true);
+  });
+
+  it("and empties it again when clicked twice", () => {
+    const box = { ...PLAIN, closed: true, fill: true, nodes: [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.1 }, { x: 0.5, y: 0.9 }] };
+    const onDone = vi.fn();
+    render(<GlyphPad token="A" value={encodeStrokes([box])} onChange={vi.fn()} onDone={onDone} size={100} />);
+    const svg = screen.getByTestId("ag-glyph-canvas");
+    (svg as any).setPointerCapture = vi.fn();
+    (svg as any).releasePointerCapture = vi.fn();
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 115, right: 100, bottom: 115, x: 0, y: 0, toJSON: () => ({}) });
+    (Element.prototype as any).isPointInFill = function () { return true; };
+    fireEvent.click(screen.getByTestId("ag-glyph-tool-fill"));
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 40, pointerId: 1, buttons: 1 });
+    expect(decodeStrokes(onDone.mock.calls[0][0])[0].fill).toBe(false);
+  });
+
+  it("has no size slider, since there is no line to be thick", () => {
+    render(<GlyphPad token="A" value="" onChange={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("ag-glyph-tool-fill"));
+    expect(screen.queryByTestId("ag-glyph-size")).toBeNull();
   });
 });

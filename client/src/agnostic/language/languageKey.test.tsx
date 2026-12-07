@@ -11,12 +11,18 @@ import React from "react";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { LanguageKey } from "./LanguageKey";
-import { encodeStrokes } from "@shared/agnostic/glyphs";
+import { encodeStrokes, PLAIN } from "@shared/agnostic/glyphs";
 import { AG_TOKEN_GROUPS, DEFAULT_ON } from "@shared/agnostic/language";
 
 afterEach(cleanup);
 
-const someStrokes = encodeStrokes([[{ x: 0, y: 0 }, { x: 1, y: 1 }]]);
+/** A stroke of the shape the pad stores: a tool, a width, and nodes. */
+const aStroke = (...pts: [number, number][]) => ({
+  ...PLAIN, nodes: pts.map(([x, y]) => ({ x, y })),
+});
+
+
+const someStrokes = encodeStrokes([aStroke([0, 0], [1, 1])]);
 
 function key(shapes = {}, glyphKey = {}, on = new Set(DEFAULT_ON), onToggle = vi.fn()) {
   const onChange = vi.fn();

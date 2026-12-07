@@ -17,15 +17,23 @@
  * that is half of what makes a script look like a script.
  */
 
-/** A point in the writing band. 0,0 is top left; 1,1 is bottom right. */
-export interface AgPoint { x: number; y: number }
-/** One continuous line, from pen down to pen up. */
-export type AgStroke = AgPoint[];
+/**
+ * What a stroke is, and how it is stored, lives in ./strokes. Re-exported
+ * here because everything that draws a symbol reaches for this file, and
+ * which of the two it came from is nobody's business.
+ */
+export {
+  encodeStroke, decodeStroke, encodeStrokes, decodeStrokes, strokePath,
+  simplify, smooth, brushStroke, looksClosed, WIDTHS, PLAIN, CLOSE_ENOUGH,
+} from "./strokes";
+export type { AgPoint, AgNode, AgStroke, AgTool } from "./strokes";
+
+import { decodeStrokes as readStrokes, strokePath, type AgStroke } from "./strokes";
 
 /**
  * The lines on the paper, as fractions down the band.
  *
- * Chosen so the x-height — midline to baseline — is a little under half
+ * Chosen so the x-height, midline to baseline, is a little under half
  * the band, which is what ordinary handwriting looks like.
  */
 export const GUIDE = {
@@ -39,59 +47,21 @@ export const GUIDE = {
   descender: 0.96,
 } as const;
 
-/** Fewer than this and it was a tap, not a stroke. */
-const MIN_POINTS = 2;
-/** Places kept per coordinate. Three is finer than any hand drawing it. */
-const PLACES = 3;
-
-const round = (n: number) => Math.round(n * 10 ** PLACES) / 10 ** PLACES;
-const inBand = (n: number) => Math.max(-0.5, Math.min(1.5, n));
-
 /**
- * Strokes as one short string.
+ * Every stroke of a symbol, ready to draw.
  *
- * A language has over a hundred symbols and they all live in one field,
- * so this is kept tight: points separated by spaces, strokes by
- * semicolons. JSON of the same thing is about four times the size for
- * nothing anybody reads.
+ * One path each rather than one path for the lot, because a stroke now
+ * carries its own thickness and whether it is filled, and those cannot
+ * be said once for a whole letter.
  */
-export function encodeStrokes(strokes: AgStroke[]): string {
+export function glyphPaths(strokes: AgStroke[], w: number, h: number): Array<{ d: string; width: number; fill: boolean }> {
   return strokes
-    .filter((s) => s.length >= MIN_POINTS)
-    .map((s) => s.map((p) => `${round(inBand(p.x))},${round(inBand(p.y))}`).join(" "))
-    .join(";");
+    .map((s) => ({ d: strokePath(s, w, h), width: Math.max(0.5, s.width * w), fill: s.fill }))
+    .filter((p) => !!p.d);
 }
 
-export function decodeStrokes(raw: string): AgStroke[] {
-  const text = String(raw ?? "").trim();
-  if (!text) return [];
-  const out: AgStroke[] = [];
-  for (const part of text.split(";")) {
-    const points: AgStroke = [];
-    for (const pair of part.trim().split(/\s+/)) {
-      if (!pair) continue;
-      const [x, y] = pair.split(",").map(Number);
-      if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-      points.push({ x, y });
-    }
-    if (points.length >= MIN_POINTS) out.push(points);
-  }
-  return out;
-}
-
-/**
- * An SVG path for a glyph, at whatever size it is being drawn.
- *
- * Straight segments between the points rather than curves. A hand moving
- * across a screen leaves points close enough together that straight
- * lines between them look like a hand, and a curve fitted through them
- * would smooth out exactly the wobble that makes it look drawn.
- */
-export function glyphPath(strokes: AgStroke[], width: number, height: number): string {
-  return strokes
-    .map((s) => s.map((p, i) => `${i ? "L" : "M"}${round(p.x * width)} ${round(p.y * height)}`).join(" "))
-    .join(" ");
-}
+/** The same, straight from what the sheet stores. */
+export const glyphPathsOf = (raw: string, w: number, h: number) => glyphPaths(readStrokes(raw), w, h);
 
 /** The symbols a language has, as the sheet stores them: id to strokes. */
 export type AgShapes = Record<string, string>;

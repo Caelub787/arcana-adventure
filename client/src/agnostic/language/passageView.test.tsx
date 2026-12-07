@@ -14,11 +14,17 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { PassageView, directionOf, directionLabel } from "./PassageView";
 import { writeIn } from "./passage";
-import { encodeStrokes } from "@shared/agnostic/glyphs";
+import { encodeStrokes, PLAIN } from "@shared/agnostic/glyphs";
 
 afterEach(cleanup);
 
-const line = encodeStrokes([[{ x: 0, y: 0 }, { x: 1, y: 1 }]]);
+/** A stroke of the shape the pad stores: a tool, a width, and nodes. */
+const aStroke = (...pts: [number, number][]) => ({
+  ...PLAIN, nodes: pts.map(([x, y]) => ({ x, y })),
+});
+
+
+const line = encodeStrokes([aStroke([0, 0], [1, 1])]);
 const key = { gtttt: "T", ghhhh: "H", geeee: "E", gthth: "TH" };
 const shapes = { gtttt: line, ghhhh: line, geeee: line, gthth: line };
 const written = writeIn("the", key);

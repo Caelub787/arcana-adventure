@@ -25,56 +25,11 @@ describe("the lines on the paper", () => {
   });
 });
 
-describe("writing strokes down and reading them back", () => {
-  it("comes back the same", () => {
-    const drawn = [stroke([0.1, 0.2], [0.5, 0.9]), stroke([0.2, 0.3], [0.4, 0.4], [0.6, 0.3])];
-    expect(decodeStrokes(encodeStrokes(drawn))).toEqual(drawn);
-  });
-
-  it("throws away a tap, which is not a stroke", () => {
-    expect(encodeStrokes([stroke([0.5, 0.5])])).toBe("");
-  });
-
-  it("keeps it short, since a language is a hundred of these in one field", () => {
-    const long = stroke(...Array.from({ length: 40 }, (_, i) => [i / 40, 0.5] as [number, number]));
-    expect(encodeStrokes([long]).length).toBeLessThan(JSON.stringify([long]).length / 2);
-  });
-
-  it("lets a letter climb above the band and drop below it", () => {
-    // A tail that drops past the bottom line is half of what makes a
-    // script look like a script.
-    const tail = stroke([0.5, 0.3], [0.5, 1.2]);
-    expect(decodeStrokes(encodeStrokes([tail]))[0][1].y).toBeCloseTo(1.2, 3);
-  });
-
-  it("but not somewhere off the page entirely", () => {
-    const wild = stroke([0.5, 0.5], [0.5, 900]);
-    expect(decodeStrokes(encodeStrokes([wild]))[0][1].y).toBeLessThanOrEqual(1.5);
-  });
-
-  it("survives nonsense without taking the sheet down", () => {
-    expect(decodeStrokes("")).toEqual([]);
-    expect(decodeStrokes("not strokes")).toEqual([]);
-    expect(decodeStrokes(";;;")).toEqual([]);
-    expect(decodeStrokes(null as any)).toEqual([]);
-  });
-});
-
-describe("drawing one at a size", () => {
-  it("scales to whatever box it is given", () => {
-    const d = glyphPath([stroke([0, 0], [1, 1])], 40, 60);
-    expect(d).toBe("M0 0 L40 60");
-  });
-
-  it("starts each stroke with a pen down", () => {
-    const d = glyphPath([stroke([0, 0], [1, 0]), stroke([0, 1], [1, 1])], 10, 10);
-    expect(d.match(/M/g)).toHaveLength(2);
-  });
-
-  it("is empty for a letter nobody has drawn", () => {
-    expect(glyphPath([], 40, 60)).toBe("");
-  });
-});
+// The two blocks that were here, on writing strokes down and on drawing
+// one at a size, moved to ./strokes.test.ts when a stroke stopped being a
+// bare list of points and started carrying its tool, its width and its
+// fill. Testing the same rules in two places would mean one of them going
+// stale, and it is always the one nobody is looking at.
 
 describe("the name a symbol is filed under", () => {
   it("gives nothing away", () => {
