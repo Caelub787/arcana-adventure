@@ -206,9 +206,55 @@ export function smooth(points: AgPoint[], tension = 1): AgNode[] {
   return out;
 }
 
-/** What the brush makes from the points a hand left: thinned, then curved. */
-export function brushStroke(points: AgPoint[], width: number, tolerance?: number): AgStroke | null {
-  const thinned = simplify(points, tolerance);
+/**
+ * Average each point with its neighbours, a few times over.
+ *
+ * Simplifying and then curving was not enough on its own. A finger or a
+ * mouse leaves points that jitter by a pixel or two, and simplifying
+ * keeps whichever of them stuck out furthest, so the curve is drawn
+ * through the noise rather than through the line. Averaging first moves
+ * the noise back onto the line before anything decides what matters.
+ *
+ * The ends are held still, or every stroke would pull away from where
+ * it was started and finished.
+ */
+export function damp(points: AgPoint[], passes = 2, strength = 0.5): AgPoint[] {
+  if (points.length < 3 || passes <= 0) return points.slice();
+  let out = points.slice();
+  for (let pass = 0; pass < passes; pass++) {
+    const next = out.slice();
+    for (let i = 1; i < out.length - 1; i++) {
+      const a = out[i - 1], b = out[i], c = out[i + 1];
+      next[i] = {
+        x: b.x + ((a.x + c.x) / 2 - b.x) * strength,
+        y: b.y + ((a.y + c.y) / 2 - b.y) * strength,
+      };
+    }
+    out = next;
+  }
+  return out;
+}
+
+export interface BrushOptions {
+  /** 0 leaves the hand exactly as it was; 1 is as smooth as this goes. */
+  smoothing?: number;
+}
+
+/**
+ * What the brush makes from the points a hand left.
+ *
+ * Averaged, then thinned, then curved. In that order: averaging after
+ * thinning would move the points that were kept because they mattered,
+ * and thinning before averaging would keep the noise and throw away the
+ * line.
+ */
+export function brushStroke(points: AgPoint[], width: number, opts: BrushOptions = {}): AgStroke | null {
+  const strength = Math.max(0, Math.min(1, opts.smoothing ?? 0.6));
+  const passes = Math.round(strength * 6);
+  const evened = damp(points, passes, 0.5);
+  // More smoothing means more of the wobble is noise, so more of it can
+  // go. Less means the hand is to be believed.
+  const thinned = simplify(evened, 0.002 + strength * 0.008);
   if (thinned.length < 2) return null;
   return { tool: "brush", width, fill: false, closed: false, nodes: smooth(thinned) };
 }

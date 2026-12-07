@@ -84,11 +84,21 @@ describe("a picture to trace, and where it sits", () => {
   });
 
   it("will not be zoomed or shoved somewhere it cannot be found again", async () => {
+    const { readTrace, TRACE_LIMITS } = await import("./glyphs");
+    const t = readTrace({ url: "a.png", scale: 9999, x: -400, y: 400 })!;
+    expect(t.scale).toBeLessThanOrEqual(TRACE_LIMITS.scale.max);
+    expect(t.x).toBeGreaterThanOrEqual(-TRACE_LIMITS.move);
+    expect(t.y).toBeLessThanOrEqual(TRACE_LIMITS.move);
+  });
+
+  it("but there is room for one letter off a whole photographed sheet", async () => {
+    // A sheet of thirty letters needs about twenty times to bring one of
+    // them up to size, and then the rest are a long way off the side.
     const { readTrace } = await import("./glyphs");
-    const t = readTrace({ url: "a.png", scale: 9999, x: -40, y: 40 })!;
-    expect(t.scale).toBeLessThanOrEqual(4);
-    expect(t.x).toBeGreaterThanOrEqual(-1.5);
-    expect(t.y).toBeLessThanOrEqual(1.5);
+    const t = readTrace({ url: "a.png", scale: 16, x: -5, y: 3 })!;
+    expect(t.scale).toBe(16);
+    expect(t.x).toBe(-5);
+    expect(t.y).toBe(3);
   });
 
   it("is nothing at all without a picture", async () => {

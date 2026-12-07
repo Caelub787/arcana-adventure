@@ -549,3 +549,184 @@ describe("the fill bucket", () => {
     expect(screen.queryByTestId("ag-glyph-size")).toBeNull();
   });
 });
+
+/**
+ * Getting close enough to draw properly, and the sliders behaving.
+ *
+ * Four things were in the way. Dragging a slider picked the whole sheet
+ * up and threw it across the screen, because a sheet is a window you
+ * move by dragging and a slider is a drag. The tracing picture could
+ * not be zoomed or shoved far enough to line one letter of a
+ * photographed alphabet up. There was no way to get close to the pad
+ * itself. And the pen carried its curve into every following line, with
+ * no way to break it the way alt does in a drawing program.
+ */
+const padAt = (props: any = {}) => {
+  const onDone = vi.fn();
+  render(<GlyphPad token="A" value="" onChange={vi.fn()} onDone={onDone} size={100} {...props} />);
+  const svg = screen.getByTestId("ag-glyph-canvas");
+  (svg as any).setPointerCapture = vi.fn();
+  (svg as any).releasePointerCapture = vi.fn();
+  svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 115, right: 100, bottom: 115, x: 0, y: 0, toJSON: () => ({}) });
+  return { svg, onDone };
+};
+
+describe("sliders that do not run off with the sheet", () => {
+  it("keep a drag to themselves, so the window above does not move", () => {
+    const moved = vi.fn();
+    render(
+      <div onPointerDown={moved}>
+        <GlyphPad token="A" value="" onChange={vi.fn()} size={100} />
+      </div>,
+    );
+    fireEvent.pointerDown(screen.getByTestId("ag-glyph-size"), { bubbles: true });
+    expect(moved).not.toHaveBeenCalled();
+  });
+
+  it("and so does the row the tracing controls are in", () => {
+    const moved = vi.fn();
+    render(
+      <div onPointerDown={moved}>
+        <GlyphPad
+          token="A" value="" onChange={vi.fn()} size={100}
+          trace={{ url: "a.png", scale: 1, x: 0, y: 0 }} onTrace={vi.fn()} onTraceOpacity={vi.fn()}
+        />
+      </div>,
+    );
+    fireEvent.pointerDown(screen.getByTestId("ag-glyph-trace-zoom"), { bubbles: true });
+    expect(moved).not.toHaveBeenCalled();
+  });
+
+  it("and never start the browser dragging a ghost of the page", () => {
+    // The block this sits in is draggable, so pulling a slider was
+    // picking the whole thing up. That is the smearing.
+    padAt();
+    const row = screen.getByTestId("ag-glyph-tools");
+    expect((row as HTMLElement).draggable).toBe(false);
+    const drag = fireEvent.dragStart(screen.getByTestId("ag-glyph-size"), { bubbles: true });
+    expect(drag).toBe(false); // prevented
+  });
+
+  it("including a drag that starts on the pad itself", () => {
+    padAt();
+    expect(fireEvent.dragStart(screen.getByTestId("ag-glyph-canvas"))).toBe(false);
+  });
+});
+
+describe("how far the tracing picture goes", () => {
+  it("zooms far enough for one letter off a whole photographed sheet", () => {
+    padAt({ trace: { url: "a.png", scale: 1, x: 0, y: 0 }, onTrace: vi.fn(), onTraceOpacity: vi.fn() });
+    expect(Number(screen.getByTestId("ag-glyph-trace-zoom").getAttribute("max"))).toBeGreaterThanOrEqual(1000);
+  });
+
+  it("and moves far enough to reach the letter in the corner of it", () => {
+    padAt({ trace: { url: "a.png", scale: 1, x: 0, y: 0 }, onTrace: vi.fn(), onTraceOpacity: vi.fn() });
+    for (const id of ["ag-glyph-trace-x", "ag-glyph-trace-y"]) {
+      expect(Number(screen.getByTestId(id).getAttribute("max"))).toBeGreaterThanOrEqual(400);
+      expect(Number(screen.getByTestId(id).getAttribute("min"))).toBeLessThanOrEqual(-400);
+    }
+  });
+});
+
+describe("zooming into the pad itself", () => {
+  it("is offered", () => {
+    padAt();
+    expect(screen.getByTestId("ag-glyph-pad-zoom")).toBeTruthy();
+  });
+
+  it("shows only the part being worked on", () => {
+    padAt();
+    fireEvent.change(screen.getByTestId("ag-glyph-pad-zoom"), { target: { value: "40" } });
+    const vb = screen.getByTestId("ag-glyph-canvas").getAttribute("viewBox")!.split(" ").map(Number);
+    // A quarter of the pad across, centred.
+    expect(vb[2]).toBeCloseTo(100 / 4, 1);
+  });
+
+  it("puts the pen where the hand is, not where it would have been unzoomed", () => {
+    // The whole point: zoomed in, the middle of the screen is not the
+    // middle of the letter, and a stroke would land somewhere else.
+    const { svg, onDone } = padAt();
+    fireEvent.change(screen.getByTestId("ag-glyph-pad-zoom"), { target: { value: "40" } });
+    fireEvent.pointerDown(svg, { clientX: 0, clientY: 0, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 50, clientY: 50, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(svg, { clientX: 50, clientY: 50, pointerId: 1 });
+    const [stroke] = decodeStrokes(onDone.mock.calls[0][0]);
+    // Top left of a view that starts at 0.375 of the pad, not at 0.
+    expect(stroke.nodes[0].x).toBeCloseTo(0.375, 2);
+  });
+
+  it("and the Move tool slides it about", () => {
+    const { svg } = padAt();
+    fireEvent.change(screen.getByTestId("ag-glyph-pad-zoom"), { target: { value: "40" } });
+    const before = screen.getByTestId("ag-glyph-canvas").getAttribute("viewBox");
+    fireEvent.click(screen.getByTestId("ag-glyph-tool-pan"));
+    fireEvent.pointerDown(svg, { clientX: 80, clientY: 80, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 20, clientY: 20, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(svg, { clientX: 20, clientY: 20, pointerId: 1 });
+    expect(screen.getByTestId("ag-glyph-canvas").getAttribute("viewBox")).not.toBe(before);
+  });
+});
+
+describe("breaking the pen's curve", () => {
+  const place = (svg: Element, x: number, y: number, opts: any = {}) => {
+    fireEvent.pointerDown(svg, { clientX: x, clientY: y, pointerId: 1, buttons: 1, ...opts });
+    fireEvent.pointerUp(svg, { clientX: x, clientY: y, pointerId: 1 });
+  };
+
+  it("is offered once a path is going", () => {
+    const { svg } = padAt();
+    fireEvent.click(screen.getByTestId("ag-glyph-tool-pen"));
+    place(svg, 20, 20);
+    expect(screen.getByTestId("ag-glyph-pen-corner")).toBeTruthy();
+  });
+
+  it("drops the handle leaving the last point, so the next line goes straight", () => {
+    const { svg, onDone } = padAt();
+    fireEvent.click(screen.getByTestId("ag-glyph-tool-pen"));
+    place(svg, 10, 50);
+    // A point with a curve pulled out of it.
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 20, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 70, clientY: 10, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(svg, { clientX: 70, clientY: 10, pointerId: 1 });
+    fireEvent.click(screen.getByTestId("ag-glyph-pen-corner"));
+    place(svg, 90, 60);
+    fireEvent.click(screen.getByTestId("ag-glyph-pen-finish"));
+    const [stroke] = decodeStrokes(onDone.mock.calls[0][0]);
+    expect(stroke.nodes[1].out).toBeUndefined();
+    expect(stroke.nodes[1].in).toBeTruthy();
+  });
+
+  it("alt does the same, for anybody who came from a drawing program", () => {
+    const { svg, onDone } = padAt();
+    fireEvent.click(screen.getByTestId("ag-glyph-tool-pen"));
+    place(svg, 10, 50);
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 20, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 70, clientY: 10, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(svg, { clientX: 70, clientY: 10, pointerId: 1 });
+    place(svg, 90, 60, { altKey: true });
+    fireEvent.click(screen.getByTestId("ag-glyph-pen-finish"));
+    expect(decodeStrokes(onDone.mock.calls[0][0])[0].nodes[1].out).toBeUndefined();
+  });
+
+  it("and it only applies once, not to everything after it", () => {
+    const { svg, onDone } = padAt();
+    fireEvent.click(screen.getByTestId("ag-glyph-tool-pen"));
+    place(svg, 10, 50);
+    fireEvent.click(screen.getByTestId("ag-glyph-pen-corner"));
+    place(svg, 50, 20);
+    expect(screen.getByTestId("ag-glyph-pen-corner").getAttribute("aria-pressed")).toBe("false");
+  });
+});
+
+describe("how smooth the brush is", () => {
+  it("can be turned down for a hand that wants believing", () => {
+    padAt();
+    expect(screen.getByTestId("ag-glyph-smooth")).toBeTruthy();
+  });
+
+  it("and is not offered where there is no line to smooth", () => {
+    padAt();
+    fireEvent.click(screen.getByTestId("ag-glyph-tool-fill"));
+    expect(screen.queryByTestId("ag-glyph-smooth")).toBeNull();
+  });
+});

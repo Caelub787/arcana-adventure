@@ -18,10 +18,10 @@
  * five strokes and the last one is the one that goes wrong.
  */
 import React, { useCallback, useRef, useState } from "react";
-import { Undo2, Trash2, Image as ImageIcon, X, Brush, PenTool, PaintBucket, Check } from "lucide-react";
+import { Undo2, Trash2, Image as ImageIcon, X, Brush, PenTool, PaintBucket, Check, Hand, CornerUpRight, ZoomIn } from "lucide-react";
 import {
   GUIDE, encodeStrokes, decodeStrokes, strokePath, glyphPaths, tracePlacement, NO_TRACE,
-  brushStroke, looksClosed, WIDTHS,
+  brushStroke, looksClosed, WIDTHS, TRACE_LIMITS,
   type AgStroke, type AgTrace, type AgPoint, type AgNode, type AgTool,
 } from "@shared/agnostic/glyphs";
 
@@ -32,11 +32,34 @@ const DOTS = 12;
 const CLOSE = 0.05;
 
 /** The three tools, in the order somebody reaches for them. */
-const TOOLS: { id: AgTool | "fill"; label: string; hint: string }[] = [
+const TOOLS: { id: AgTool | "fill" | "pan"; label: string; hint: string }[] = [
   { id: "brush", label: "Brush", hint: "Draw freehand. The line is smoothed as you go." },
   { id: "pen", label: "Pen", hint: "Click to place a point, drag to curve it. Click the first point again to close the shape." },
   { id: "fill", label: "Fill", hint: "Click inside a closed shape to fill it in, or again to empty it." },
+  { id: "pan", label: "Move", hint: "Drag the pad about while zoomed in." },
 ];
+
+/** How far into the pad you can get, for the fiddly bits of a letter. */
+const PAD_ZOOM = { min: 1, max: 12 } as const;
+
+/**
+ * Keep a drag on a control from dragging the panel it is sitting in.
+ *
+ * Sheets live in windows you move by dragging, and a slider is a drag.
+ * Without this, pulling the zoom slider picks the whole sheet up and
+ * throws it across the screen, which is what it was doing.
+ */
+const onlyHere = {
+  // The sheet's window moves when its contents are dragged, and the
+  // block this sits in is a draggable node in the page, so a slider
+  // being pulled started a native drag of the whole block. That is the
+  // smearing: the browser was carrying a ghost of the page around.
+  draggable: false,
+  onDragStart: (e: React.DragEvent) => { e.preventDefault(); e.stopPropagation(); },
+  onPointerDown: (e: React.PointerEvent) => e.stopPropagation(),
+  onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
+  onTouchStart: (e: React.TouchEvent) => e.stopPropagation(),
+};
 
 export interface GlyphPadProps {
   /** The letter or pair being drawn, shown faint behind the pen. */
@@ -65,8 +88,22 @@ export function GlyphPad({
   const [strokes, setStrokes] = useState<AgStroke[]>(() => decodeStrokes(value));
   /** The brush stroke being dragged: raw points until the pen lifts. */
   const [drawing, setDrawing] = useState<AgPoint[] | null>(null);
-  const [tool, setTool] = useState<AgTool | "fill">("brush");
+  const [tool, setTool] = useState<AgTool | "fill" | "pan">("brush");
   const [width, setWidth] = useState(0.012);
+  const [smoothing, setSmoothing] = useState(0.6);
+  /** How far into the pad, and what is in the middle of the view. */
+  const [zoom, setZoom] = useState(1);
+  const [eye, setEye] = useState<AgPoint>({ x: 0.5, y: 0.5 });
+  const panFrom = useRef<{ at: AgPoint; eye: AgPoint } | null>(null);
+  /**
+   * Break the curve leaving the next point.
+   *
+   * Photoshop does this with alt. There is no alt on a phone, so it is
+   * a button as well, and either makes the same thing happen: the
+   * handle out of the last point goes, so the line to the next one
+   * leaves straight instead of carrying the curve on.
+   */
+  const [corner, setCorner] = useState(false);
   /**
    * The pen's path so far.
    *
@@ -99,12 +136,30 @@ export function GlyphPad({
     if (done) onDone?.(encoded);
   }, [onChange, onDone]);
 
+  /** The part of the pad on screen, as fractions: left, top, width, height. */
+  const view = {
+    w: 1 / zoom,
+    h: 1 / zoom,
+    x: Math.max(0, Math.min(1 - 1 / zoom, eye.x - 1 / (2 * zoom))),
+    y: Math.max(0, Math.min(1 - 1 / zoom, eye.y - 1 / (2 * zoom))),
+  };
+
+  /**
+   * Where on the pad a pointer is.
+   *
+   * Through the view, not straight off the element: zoomed in, the
+   * middle of the screen is not the middle of the letter, and drawing
+   * would land somewhere else entirely.
+   */
   const at = (e: React.PointerEvent): { x: number; y: number } | null => {
     const el = box.current;
     if (!el) return null;
     const r = el.getBoundingClientRect();
     if (!r.width || !r.height) return null;
-    return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+    return {
+      x: view.x + ((e.clientX - r.left) / r.width) * view.w,
+      y: view.y + ((e.clientY - r.top) / r.height) * view.h,
+    };
   };
 
   /**
@@ -144,8 +199,10 @@ export function GlyphPad({
     const p = at(e);
     if (!p) return;
     e.preventDefault();
+    e.stopPropagation();
     try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* not capturable */ }
 
+    if (tool === "pan") { panFrom.current = { at: p, eye }; return; }
     if (tool === "fill") { fillAt(p); return; }
 
     if (tool === "pen") {
@@ -158,13 +215,35 @@ export function GlyphPad({
         return;
       }
       pulling.current = true;
-      setPen([...(pen ?? []), { x: p.x, y: p.y }]);
+      const nodes = [...(pen ?? [])];
+      // Alt, or the Corner button: the handle out of the point before
+      // this one goes, so the line arrives here straight rather than
+      // carrying the last curve on.
+      if ((corner || e.altKey) && nodes.length) {
+        const last = { ...nodes[nodes.length - 1] };
+        delete last.out;
+        nodes[nodes.length - 1] = last;
+      }
+      setPen([...nodes, { x: p.x, y: p.y }]);
+      setCorner(false);
       return;
     }
     setDrawing([p]);
   };
 
   const move = (e: React.PointerEvent) => {
+    if (tool === "pan" && panFrom.current) {
+      if (e.buttons === 0) { panFrom.current = null; return; }
+      const now = at(e);
+      if (!now) return;
+      const from = panFrom.current;
+      // The point under the finger stays under the finger.
+      setEye({
+        x: Math.max(0, Math.min(1, from.eye.x - (now.x - from.at.x))),
+        y: Math.max(0, Math.min(1, from.eye.y - (now.y - from.at.y))),
+      });
+      return;
+    }
     // Dragging just after placing a pen node pulls its handles out, the
     // way a pen tool does: one side towards the drag, the other mirrored.
     if (tool === "pen" && pulling.current && pen?.length) {
@@ -174,7 +253,10 @@ export function GlyphPad({
       const nodes = pen.slice();
       const last = { ...nodes[nodes.length - 1] };
       last.out = { x: p.x, y: p.y };
-      last.in = { x: last.x - (p.x - last.x), y: last.y - (p.y - last.y) };
+      // Alt breaks the pair, the way it does in a drawing program: the
+      // handle behind stays where it was and only the one ahead moves,
+      // so the curve can change direction at this point.
+      if (!e.altKey) last.in = { x: last.x - (p.x - last.x), y: last.y - (p.y - last.y) };
       nodes[nodes.length - 1] = last;
       setPen(nodes);
       return;
@@ -187,19 +269,20 @@ export function GlyphPad({
     if (!p) return;
     const last = drawing[drawing.length - 1];
     // Points closer than this add nothing but size to the stored glyph.
-    if (Math.hypot(p.x - last.x, p.y - last.y) < 0.004) return;
+    if (Math.hypot(p.x - last.x, p.y - last.y) < 0.004 / zoom) return;
     setDrawing([...drawing, p]);
   };
 
   const finish = (e: React.PointerEvent) => {
     try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* already gone */ }
+    if (tool === "pan") { panFrom.current = null; return; }
     if (tool === "pen") { pulling.current = false; return; }
     if (!drawing) return;
     const done = drawing;
     setDrawing(null);
     // Thinned and curved on the way in, so what is stored is what is
     // shown and a wobble does not become a control point.
-    const made = brushStroke(done, width);
+    const made = brushStroke(done, width, { smoothing });
     if (made) put([...strokes, made], true);
   };
 
@@ -249,13 +332,13 @@ export function GlyphPad({
     <div className="flex w-full min-w-0 flex-col gap-1.5 md:max-w-[320px]">
       {/* The tools, and how thick the line is. */}
       {!readOnly && (
-        <div className="flex flex-wrap items-center gap-2" data-testid="ag-glyph-tools">
+        <div className="flex flex-wrap items-center gap-2" data-testid="ag-glyph-tools" {...onlyHere}>
           <div className="flex overflow-hidden rounded border border-stone-700">
             {TOOLS.map((t) => (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => { if (t.id !== "pen") setPen(null); setTool(t.id); }}
+                onClick={() => { if (t.id !== "pen") { setPen(null); setCorner(false); } setTool(t.id); }}
                 title={t.hint}
                 aria-pressed={tool === t.id}
                 data-testid={`ag-glyph-tool-${t.id}`}
@@ -263,13 +346,16 @@ export function GlyphPad({
                   tool === t.id ? "bg-amber-500/15 text-amber-300" : "bg-stone-900 text-stone-400 hover:text-stone-200"
                 }`}
               >
-                {t.id === "brush" ? <Brush className="h-3.5 w-3.5" /> : t.id === "pen" ? <PenTool className="h-3.5 w-3.5" /> : <PaintBucket className="h-3.5 w-3.5" />}
+                {t.id === "brush" ? <Brush className="h-3.5 w-3.5" />
+                  : t.id === "pen" ? <PenTool className="h-3.5 w-3.5" />
+                    : t.id === "fill" ? <PaintBucket className="h-3.5 w-3.5" />
+                      : <Hand className="h-3.5 w-3.5" />}
                 {t.label}
               </button>
             ))}
           </div>
 
-          {tool !== "fill" && (
+          {(tool === "brush" || tool === "pen") && (
             <label className="flex flex-1 items-center gap-2 text-[11px] text-stone-500 md:flex-none md:text-[10px]" title="How thick the line is">
               Size
               <input
@@ -283,6 +369,50 @@ export function GlyphPad({
               <svg width={14} height={14} className="shrink-0"><circle cx={7} cy={7} r={Math.max(1, (width * size) / 2)} fill="#fbbf24" /></svg>
             </label>
           )}
+
+          {tool === "brush" && (
+            <label className="flex flex-1 items-center gap-2 text-[11px] text-stone-500 md:flex-none md:text-[10px]" title="How much of the shake is taken out of a freehand line. Turn it down to be believed exactly.">
+              Smooth
+              <input
+                type="range" min={0} max={100} step={5}
+                value={Math.round(smoothing * 100)}
+                onChange={(e) => setSmoothing(Number(e.target.value) / 100)}
+                className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-20 md:flex-none"
+                data-testid="ag-glyph-smooth"
+              />
+            </label>
+          )}
+
+          {tool === "pen" && pen?.length ? (
+            <button
+              type="button"
+              onClick={() => setCorner((v) => !v)}
+              aria-pressed={corner}
+              title="Break the curve: the next line leaves this point straight instead of carrying the curve on. Holding alt does the same."
+              className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] md:text-[10px] ${
+                corner ? "border-amber-500 bg-amber-500/15 text-amber-300" : "border-stone-700 bg-stone-800 text-stone-300"
+              }`}
+              data-testid="ag-glyph-pen-corner"
+            >
+              <CornerUpRight className="h-3 w-3" /> Corner
+            </button>
+          ) : null}
+
+          <label className="flex flex-1 items-center gap-2 text-[11px] text-stone-500 md:flex-none md:text-[10px]" title="Zoom into the pad to draw the fiddly parts. Use Move to slide it about.">
+            <ZoomIn className="h-3 w-3" />
+            <input
+              type="range" min={PAD_ZOOM.min * 10} max={PAD_ZOOM.max * 10} step={1}
+              value={Math.round(zoom * 10)}
+              onChange={(e) => {
+                const z = Number(e.target.value) / 10;
+                setZoom(z);
+                if (z <= 1) setEye({ x: 0.5, y: 0.5 });
+              }}
+              className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-20 md:flex-none"
+              data-testid="ag-glyph-pad-zoom"
+            />
+            {zoom > 1 ? `${zoom.toFixed(1)}x` : "fit"}
+          </label>
 
           {pen && pen.length >= 2 && (
             <button
@@ -328,13 +458,18 @@ export function GlyphPad({
 
       <svg
         ref={box}
-        viewBox={`0 0 ${w} ${h}`}
+        viewBox={`${view.x * w} ${view.y * h} ${view.w * w} ${view.h * h}`}
         // Width from whatever it is sitting in, not a fixed number of
         // pixels: a 260 pixel pad on a phone pushes everything beside it
         // off the side of the screen, which is where the controls were.
         // The pointer maths reads the real box, so any size works.
         style={{ width: "100%", height: "auto", touchAction: "none" }}
-        className={`block w-full rounded border border-stone-700 bg-stone-950 ${readOnly ? "" : "cursor-crosshair"}`}
+        className={`block w-full rounded border border-stone-700 bg-stone-950 ${
+          readOnly ? "" : tool === "pan" ? "cursor-grab" : "cursor-crosshair"
+        }`}
+        // No draggable attribute here: the SVG typings have no such
+        // property, and refusing the drag outright does the same job.
+        onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={finish}
@@ -412,11 +547,11 @@ export function GlyphPad({
       {/* Lining the picture up: how far in, and where. Fractions of the
           pad rather than pixels, so it behaves the same on a phone. */}
       {trace && onTrace && !readOnly && (
-        <div className="flex w-full flex-col gap-1.5 text-[11px] text-stone-500 md:flex-row md:flex-wrap md:items-center md:gap-x-3 md:gap-y-1 md:text-[10px]" data-testid="ag-glyph-trace-place">
+        <div className="flex w-full flex-col gap-1.5 text-[11px] text-stone-500 md:flex-row md:flex-wrap md:items-center md:gap-x-3 md:gap-y-1 md:text-[10px]" data-testid="ag-glyph-trace-place" {...onlyHere}>
           <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Zoom the picture in or out">
             Zoom
             <input
-              type="range" min={20} max={400} step={5}
+              type="range" min={TRACE_LIMITS.scale.min * 100} max={TRACE_LIMITS.scale.max * 100} step={5}
               value={Math.round(trace.scale * 100)}
               onChange={(e) => onTrace({ ...trace, scale: Number(e.target.value) / 100 })}
               className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
@@ -427,7 +562,7 @@ export function GlyphPad({
           <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Move it left or right">
             Across
             <input
-              type="range" min={-100} max={100} step={1}
+              type="range" min={-TRACE_LIMITS.move * 100} max={TRACE_LIMITS.move * 100} step={2}
               value={Math.round(trace.x * 100)}
               onChange={(e) => onTrace({ ...trace, x: Number(e.target.value) / 100 })}
               className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
@@ -437,7 +572,7 @@ export function GlyphPad({
           <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Move it up or down">
             Down
             <input
-              type="range" min={-100} max={100} step={1}
+              type="range" min={-TRACE_LIMITS.move * 100} max={TRACE_LIMITS.move * 100} step={2}
               value={Math.round(trace.y * 100)}
               onChange={(e) => onTrace({ ...trace, y: Number(e.target.value) / 100 })}
               className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
@@ -456,7 +591,7 @@ export function GlyphPad({
         </div>
       )}
 
-      <div className="flex flex-col items-start gap-1.5 md:flex-row md:flex-wrap md:items-center md:gap-2">
+      <div className="flex flex-col items-start gap-1.5 md:flex-row md:flex-wrap md:items-center md:gap-2" {...onlyHere}>
         <span className="text-[10px] text-stone-500" data-testid="ag-glyph-strokes">
           {strokes.length === 0
             ? "Draw it. Above the top line and below the bottom are both allowed."

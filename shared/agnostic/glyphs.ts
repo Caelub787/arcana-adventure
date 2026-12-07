@@ -116,6 +116,9 @@ export interface AgTrace {
 
 export const NO_TRACE: Omit<AgTrace, "url"> = { scale: 1, x: 0, y: 0 };
 
+/** How far the tracing picture may be zoomed and shoved. */
+export const TRACE_LIMITS = { scale: { min: 0.1, max: 20 }, move: 8 } as const;
+
 const clamped = (n: unknown, low: number, high: number, fallback: number): number => {
   const v = Number(n);
   return Number.isFinite(v) ? Math.max(low, Math.min(high, v)) : fallback;
@@ -131,9 +134,13 @@ export function readTrace(raw: unknown): AgTrace | null {
   if (!url) return null;
   return {
     url,
-    scale: clamped(o.scale, 0.2, 4, 1),
-    x: clamped(o.x, -1.5, 1.5, 0),
-    y: clamped(o.y, -1.5, 1.5, 0),
+    // Room to put one letter of a photographed alphabet across the whole
+    // pad. Four times was nowhere near enough: a sheet of thirty letters
+    // needs about twenty to bring one of them up to size, and then the
+    // other twenty-nine are a long way off the side.
+    scale: clamped(o.scale, 0.1, 20, 1),
+    x: clamped(o.x, -8, 8, 0),
+    y: clamped(o.y, -8, 8, 0),
   };
 }
 

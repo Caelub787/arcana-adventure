@@ -166,3 +166,45 @@ describe("a shape that comes back to where it started", () => {
     expect(looksClosed({ ...PLAIN, closed: true, nodes: pts([0, 0], [1, 1]) })).toBe(true);
   });
 });
+
+describe("how smooth the brush is", () => {
+  /** A line with a pixel or two of jitter on it, which is what a hand does. */
+  const shaky = Array.from({ length: 60 }, (_, i) => ({
+    x: i / 60,
+    y: 0.5 + (i % 2 ? 0.004 : -0.004) + Math.sin(i / 9) * 0.05,
+  }));
+
+  it("averages the jitter out before deciding what matters", async () => {
+    const { damp } = await import("./strokes");
+    const evened = damp(shaky, 2, 0.5);
+    const wobble = (ps: typeof shaky) =>
+      ps.slice(1, -1).reduce((t, p, i) => t + Math.abs(p.y - (ps[i].y + ps[i + 2].y) / 2), 0);
+    expect(wobble(evened)).toBeLessThan(wobble(shaky) / 2);
+  });
+
+  it("holds both ends still, so a stroke starts and finishes where it was drawn", async () => {
+    const { damp } = await import("./strokes");
+    const evened = damp(shaky, 4, 0.5);
+    expect(evened[0]).toEqual(shaky[0]);
+    expect(evened[evened.length - 1]).toEqual(shaky[shaky.length - 1]);
+  });
+
+  it("turns a shaky line into far fewer nodes than a raw one", async () => {
+    const raw = brushStroke(shaky, 0.02, { smoothing: 0 })!;
+    const smoothed = brushStroke(shaky, 0.02, { smoothing: 1 })!;
+    expect(smoothed.nodes.length).toBeLessThan(raw.nodes.length);
+  });
+
+  it("and still goes where the hand went", async () => {
+    const s = brushStroke(shaky, 0.02, { smoothing: 0.6 })!;
+    expect(s.nodes[0].x).toBeCloseTo(shaky[0].x, 2);
+    expect(s.nodes[s.nodes.length - 1].x).toBeCloseTo(shaky[shaky.length - 1].x, 2);
+    // Nowhere near the line is a different stroke, not a smoother one.
+    for (const n of s.nodes) expect(Math.abs(n.y - 0.5)).toBeLessThan(0.12);
+  });
+
+  it("leaves the hand alone when asked to", async () => {
+    const s = brushStroke(shaky, 0.02, { smoothing: 0 })!;
+    expect(s.nodes.length).toBeGreaterThan(brushStroke(shaky, 0.02, { smoothing: 1 })!.nodes.length);
+  });
+});
