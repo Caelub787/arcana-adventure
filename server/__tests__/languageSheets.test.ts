@@ -102,7 +102,6 @@ describe("Common", () => {
     const src = require("fs").readFileSync(
       require("path").join(process.cwd(), "server/agnostic/kits/upgrade.ts"), "utf8",
     );
-    expect(src).toMatch(/CA_KIT_LEVEL = 72/);
     expect(src).toMatch(/if \(level < 72\) await upgrade72\(store\)/);
   });
 });
@@ -146,7 +145,41 @@ describe("a character picking its languages", () => {
   it("and leaves whatever was typed into the old box alone", () => {
     // Reading "Old Veridish" and guessing which sheet it means would be
     // wrong as often as right, and quietly wrong at that.
-    const fn = up.slice(up.indexOf("async function putLanguagesOnCharacters"));
+    const at = up.indexOf("async function putLanguagesOnCharacters");
+    const fn = up.slice(at, up.indexOf("\nasync function", at + 10));
     expect(fn).not.toMatch(/field\.set|putField|"languages"/);
+  });
+});
+
+describe("which pairs a language has", () => {
+  it("is on the sheet, and starts as the twenty six", () => {
+    const f = field("glyph_on");
+    expect(f).toBeTruthy();
+    expect(JSON.parse(String(f!.value))).toHaveLength(26);
+  });
+
+  it("is kept with the key rather than on show", () => {
+    // Which pairs a language uses says something about how it sounds.
+    expect(field("glyph_on")?.acl.view).toBe("owners");
+  });
+
+  it("reaches languages made before the question was asked", () => {
+    const src = require("fs").readFileSync(
+      require("path").join(process.cwd(), "server/agnostic/kits/upgrade.ts"), "utf8",
+    );
+    expect(src).toMatch(/CA_KIT_LEVEL = 73/);
+    expect(src).toMatch(/if \(level < 73\) await upgrade73\(store\)/);
+    const up = src.slice(src.indexOf("async function upgrade73"));
+    expect(up).toMatch(/glyph_on/);
+    // And never twice on the same sheet.
+    expect(up).toMatch(/if \(fields\?\.get\("glyph_on"\)\) continue;/);
+  });
+
+  it("and turning one off never deletes what was drawn for it", () => {
+    const src = require("fs").readFileSync(
+      require("path").join(process.cwd(), "server/agnostic/kits/upgrade.ts"), "utf8",
+    );
+    const up = src.slice(src.indexOf("async function upgrade73"));
+    expect(up).not.toMatch(/glyph_shapes|removeField/);
   });
 });

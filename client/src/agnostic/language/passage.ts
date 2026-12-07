@@ -26,12 +26,19 @@ export const isGlyph = (w: AgWritten): w is { g: string } => typeof (w as any).g
  * every letter, and keeping them would mean the shape of a sentence
  * gives away where its names and its sentence starts are.
  */
-export function writeIn(text: string, key: AgGlyphKey): AgWritten[] {
-  const has = tokensWithGlyphs(key);
-  const pieces: AgPiece[] = cutUp(text, (t) => has.has(t.toUpperCase()));
+export function writeIn(text: string, key: AgGlyphKey, on?: Set<string>): AgWritten[] {
+  const drawn = tokensWithGlyphs(key);
+  // Turned on AND drawn. Turned off means the language does not have
+  // that pair at all, so the word goes down as single letters; drawn but
+  // off is a symbol kept for later rather than one in use.
+  const has = (t: string) => {
+    const up = t.toUpperCase();
+    return drawn.has(up) && (!on || on.has(up));
+  };
+  const pieces: AgPiece[] = cutUp(text, has);
   const out: AgWritten[] = [];
   for (const p of pieces) {
-    const id = p.token ? glyphFor(key, p.token) : null;
+    const id = p.token && has(p.token) ? glyphFor(key, p.token) : null;
     if (id) { out.push({ g: id }); continue; }
     // Not a letter at all (a space, a comma), or a letter with no symbol
     // yet. Either way it goes down as it was written.

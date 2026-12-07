@@ -93,3 +93,26 @@ describe("how much is actually hidden", () => {
     expect(howHidden(writeIn("the", key)).plain).toBe(0);
   });
 });
+
+describe("pairs the language has not turned on", () => {
+  it("are written as single letters even when a symbol was drawn", () => {
+    // Drawn but off is a symbol kept for later, not one in use.
+    const on = new Set(["T", "H", "E"]);
+    const written = writeIn("the", key, on);
+    expect(written).toEqual([{ g: "gtttt" }, { g: "ghhhh" }, { g: "geeee" }]);
+  });
+
+  it("and are used again the moment they are turned on", () => {
+    const on = new Set(["T", "H", "E", "TH"]);
+    expect(writeIn("the", key, on)).toEqual([{ g: "gthth" }, { g: "geeee" }]);
+  });
+
+  it("with everything on when nothing says otherwise", () => {
+    expect(writeIn("the", key)).toEqual([{ g: "gthth" }, { g: "geeee" }]);
+  });
+
+  it("and a language with nothing on writes in plain letters", () => {
+    const written = writeIn("the", key, new Set());
+    expect(written).toEqual([{ t: "the" }]);
+  });
+});

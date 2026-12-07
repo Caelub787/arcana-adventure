@@ -14,8 +14,8 @@
  * without anything already written needing to be redone.
  */
 import React, { useMemo, useState } from "react";
-import { Check, Eye, EyeOff } from "lucide-react";
-import { AG_TOKEN_GROUPS } from "@shared/agnostic/language";
+import { Eye, EyeOff, Plus, Minus } from "lucide-react";
+import { AG_TOKEN_GROUPS, DEFAULT_ON } from "@shared/agnostic/language";
 import { readMap, newGlyphId, glyphFor, type AgShapes, type AgGlyphKey } from "@shared/agnostic/glyphs";
 import { GlyphPad, Glyph } from "./GlyphPad";
 
@@ -24,14 +24,30 @@ export interface LanguageKeyProps {
   shapes: AgShapes;
   /** Symbol id to the letter it stands for. Withheld from those who do not know the language. */
   glyphKey: AgGlyphKey;
+  /** Which pieces this language has at all. The letters, plus whatever was turned on. */
+  on: Set<string>;
   /** Both at once: they are two halves of one edit and must not drift apart. */
   onChange: (next: { shapes: AgShapes; glyphKey: AgGlyphKey }) => void;
+  onToggle: (next: string[]) => void;
   readOnly?: boolean;
 }
 
-export function LanguageKey({ shapes, glyphKey, onChange, readOnly = false }: LanguageKeyProps) {
+export function LanguageKey({ shapes, glyphKey, on, onChange, onToggle, readOnly = false }: LanguageKeyProps) {
   const [token, setToken] = useState<string>("A");
   const [showEmpty, setShowEmpty] = useState(true);
+  /** Show the pairs this language has not got, so they can be turned on. */
+  const [showOff, setShowOff] = useState(false);
+
+  const flip = (t: string) => {
+    const next = new Set(on);
+    if (next.has(t)) next.delete(t); else next.add(t);
+    onToggle(Array.from(next));
+  };
+  const flipGroup = (tokens: string[], want: boolean) => {
+    const next = new Set(on);
+    for (const t of tokens) { if (want) next.add(t); else next.delete(t); }
+    onToggle(Array.from(next));
+  };
 
   const idFor = useMemo(() => (t: string) => glyphFor(glyphKey, t), [glyphKey]);
   const strokesFor = (t: string) => {
@@ -66,7 +82,7 @@ export function LanguageKey({ shapes, glyphKey, onChange, readOnly = false }: La
     onChange({ shapes: { ...shapes, [id]: encoded }, glyphKey: { ...glyphKey, [id]: t } });
   };
 
-  const total = AG_TOKEN_GROUPS.reduce((n, g) => n + g.tokens.length, 0);
+  const total = AG_TOKEN_GROUPS.reduce((n, g) => n + g.tokens.filter((t) => on.has(t)).length, 0);
 
   return (
     <div className="flex flex-col gap-3" contentEditable={false} data-testid="ag-language-key">
@@ -89,9 +105,20 @@ export function LanguageKey({ shapes, glyphKey, onChange, readOnly = false }: La
             to be redone.
           </p>
           <p>
-            Start with the twenty six. Then do TH, SH, CH and ING: those four are
-            most of what makes writing look like a language rather than a code.
+            Only the twenty six are on to start with. No language has every pair
+            in the list, so turn on the ones yours has and leave the rest: a pair
+            that is off is simply written as single letters. TH, SH, CH and ING
+            are the four worth having first.
           </p>
+          <button
+            type="button"
+            onClick={() => setShowOff((v) => !v)}
+            className="mr-1 inline-flex items-center gap-1 rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300 hover:border-amber-600"
+            data-testid="ag-language-show-off"
+          >
+            {showOff ? <Minus className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+            {showOff ? "Hide the ones it hasn't got" : "Add pairs and compounds"}
+          </button>
           <button
             type="button"
             onClick={() => setShowEmpty((v) => !v)}
@@ -106,36 +133,63 @@ export function LanguageKey({ shapes, glyphKey, onChange, readOnly = false }: La
 
       <div className="space-y-2.5">
         {AG_TOKEN_GROUPS.map((g) => {
-          const shown = showEmpty ? g.tokens : g.tokens.filter((t) => drawn.has(t));
+          const here = showOff ? g.tokens : g.tokens.filter((t) => on.has(t));
+          const shown = showEmpty ? here : here.filter((t) => drawn.has(t));
           if (!shown.length) return null;
+          const allOn = g.tokens.every((t) => on.has(t));
           return (
             <div key={g.id} data-testid={`ag-language-group-${g.id}`}>
               <div className="flex items-baseline gap-2">
                 <span className="text-[10px] uppercase tracking-wide text-stone-400">{g.label}</span>
                 <span className="text-[10px] text-stone-600">
-                  {g.tokens.filter((t) => drawn.has(t)).length} of {g.tokens.length}
+                  {g.tokens.filter((t) => drawn.has(t) && on.has(t)).length} of {g.tokens.filter((t) => on.has(t)).length}
                 </span>
+                {showOff && !readOnly && g.id !== "letters" && (
+                  <button
+                    type="button"
+                    onClick={() => flipGroup(g.tokens, !allOn)}
+                    className="text-[10px] text-stone-500 underline decoration-dotted hover:text-amber-400"
+                    data-testid={`ag-language-group-all-${g.id}`}
+                  >
+                    {allOn ? "none of these" : "all of these"}
+                  </button>
+                )}
               </div>
               {g.hint && <p className="mb-1 text-[10px] text-stone-500">{g.hint}</p>}
               <div className="flex flex-wrap gap-1">
                 {shown.map((t) => {
                   const has = drawn.has(t);
-                  const on = t === token;
+                  const using = on.has(t);
+                  const picked = t === token;
+                  // A pair the language has not got cannot be drawn: it
+                  // would be a symbol that never gets used, which looks
+                  // like the drawing not having worked.
+                  const press = () => (using ? setToken(t) : !readOnly && flip(t));
                   return (
                     <button
                       key={t}
                       type="button"
-                      onClick={() => setToken(t)}
-                      title={has ? `${t}: drawn` : `${t}: not drawn yet`}
+                      onClick={press}
+                      onContextMenu={(e) => { if (!readOnly && t.length > 1) { e.preventDefault(); flip(t); } }}
+                      title={
+                        !using ? `${t}: this language hasn't got it. Click to add it.`
+                          : has ? `${t}: drawn${t.length > 1 ? ". Right click to take it out of this language." : ""}`
+                            : `${t}: not drawn yet`
+                      }
                       data-testid={`ag-language-token-${t}`}
+                      data-on={using ? "yes" : "no"}
                       className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded border text-[10px] ${
-                        on ? "border-amber-500 bg-amber-500/10" : has ? "border-stone-600 bg-stone-900" : "border-stone-800 bg-stone-950 text-stone-500"
+                        !using ? "border-dashed border-stone-800 bg-stone-950/40 text-stone-600"
+                          : picked ? "border-amber-500 bg-amber-500/10"
+                            : has ? "border-stone-600 bg-stone-900" : "border-stone-800 bg-stone-950 text-stone-500"
                       }`}
                     >
-                      {has
-                        ? <Glyph strokes={strokesFor(t)} size={22} color="#fbbf24" title={t} />
-                        : <span className="text-stone-600">·</span>}
-                      <span className={on ? "text-amber-300" : ""}>{t}</span>
+                      {!using
+                        ? <Plus className="h-3 w-3 opacity-50" />
+                        : has
+                          ? <Glyph strokes={strokesFor(t)} size={22} color="#fbbf24" title={t} />
+                          : <span className="text-stone-600">·</span>}
+                      <span className={picked && using ? "text-amber-300" : ""}>{t}</span>
                     </button>
                   );
                 })}

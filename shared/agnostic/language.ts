@@ -142,6 +142,37 @@ export const AG_TOKENS: AgTokenFact[] = AG_TOKEN_GROUPS.flatMap((g) =>
 
 export const AG_TOKEN_COUNT = AG_TOKENS.length;
 
+/**
+ * What a brand new language has turned on: the twenty six, and nothing
+ * else.
+ *
+ * A language does not have every pair in this list, and should not be
+ * asked to. Turning them all on by default means a hundred and seven
+ * cells of nothing to scroll past, and a half-drawn one would get used
+ * in a word before anybody meant it to. So they start off and each is
+ * turned on when somebody decides this language has it.
+ */
+export const DEFAULT_ON: string[] = AG_TOKEN_GROUPS.find((g) => g.id === "letters")!.tokens.slice();
+
+/** The tokens a language has turned on, read off its sheet. */
+export function tokensOn(raw: unknown): Set<string> {
+  if (raw === null || raw === undefined || raw === "") return new Set(DEFAULT_ON);
+  let list: unknown = raw;
+  if (typeof raw === "string") {
+    try { list = JSON.parse(raw); } catch { return new Set(DEFAULT_ON); }
+  }
+  if (!Array.isArray(list)) return new Set(DEFAULT_ON);
+  const known = new Set(AG_TOKENS.map((t) => t.token));
+  const on = new Set<string>();
+  for (const t of list) {
+    const up = String(t ?? "").toUpperCase();
+    if (known.has(up)) on.add(up);
+  }
+  // An empty list is somebody turning everything off, which is allowed:
+  // it writes in plain letters. It is not the same as never having said.
+  return on;
+}
+
 /** Is this one of the pieces a language can have a symbol for? */
 export const isAgToken = (s: string): boolean => AG_TOKENS.some((t) => t.token === s.toUpperCase());
 

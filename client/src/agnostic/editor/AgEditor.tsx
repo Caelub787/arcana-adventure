@@ -30,6 +30,7 @@ import { CANVAS_ORIGIN } from "../client";
 import { AG_NODES, AgDocContext, FieldConfig, lookKindFor } from "./nodes";
 import { readMap } from "@shared/agnostic/glyphs";
 import { writeIn, howHidden } from "../language/passage";
+import { tokensOn } from "@shared/agnostic/language";
 import { undoManagerFor, registerUndo, undoLast, redoLast } from "./undo";
 import { LookEditor } from "../look";
 import { FieldDisplay, ActionButton, ChartWidget, LinksTable, ComponentView } from "../widgets";
@@ -291,7 +292,9 @@ function InsertMenu({ editor, noteId, isGM, disabled }: { editor: Editor | null;
       setOpen(false);
       return;
     }
-    const parts = writeIn(text, glyphKey);
+    // Only the pairs this language says it has. One drawn but switched
+    // off is a symbol kept for later, not one in use.
+    const parts = writeIn(text, glyphKey, tokensOn(fields.find((f) => f.key === "glyph_on")?.value));
     const { plain } = howHidden(parts);
     editor.chain().focus().deleteRange({ from, to })
       .insertContent({ type: "agPassage", attrs: { lang: langId, parts } }).run();

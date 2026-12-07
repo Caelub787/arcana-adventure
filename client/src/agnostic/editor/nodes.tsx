@@ -34,6 +34,7 @@ import { Glyph } from "../language/GlyphPad";
 import { readMap } from "@shared/agnostic/glyphs";
 import { PassageView, directionOf } from "../language/PassageView";
 import type { AgWritten } from "../language/passage";
+import { tokensOn } from "@shared/agnostic/language";
 import { pagesAcross, pagesShown, turnTo, showLeaves } from "./pageTurn";
 // Circular by design: regions contain editors that contain regions.
 import { AgEditor } from "./AgEditor";
@@ -1342,6 +1343,8 @@ function LanguageKeyView(p: NodeViewProps) {
   const keyField = noteFields.find((f) => f.key === "glyph_key");
   const shapes = readMap(shapeField?.value);
   const glyphKey = readMap(keyField?.value);
+  const onField = noteFields.find((f) => f.key === "glyph_on");
+  const on = tokensOn(onField?.value);
   // No key field in the state at all means the server withheld it: this
   // viewer does not know the language. They see the shapes and nothing
   // that says which letter is which, which is the whole point.
@@ -1356,7 +1359,12 @@ function LanguageKeyView(p: NodeViewProps) {
   return (
     <NodeViewWrapper>
       {knowsIt ? (
-        <LanguageKey shapes={shapes} glyphKey={glyphKey} onChange={save} readOnly={!mayEdit} />
+        <LanguageKey
+          shapes={shapes} glyphKey={glyphKey} on={on}
+          onChange={save}
+          onToggle={(next) => { if (onField) void request({ op: "field.set", id: onField.id, value: JSON.stringify(next) }); }}
+          readOnly={!mayEdit}
+        />
       ) : (
         <div contentEditable={false} className="rounded border border-stone-800 bg-stone-950/60 p-3 text-xs text-stone-400" data-testid="ag-language-key-hidden">
           <p className="text-stone-300">You cannot read this language.</p>

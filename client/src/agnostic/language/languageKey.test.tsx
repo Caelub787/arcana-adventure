@@ -12,24 +12,25 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { LanguageKey } from "./LanguageKey";
 import { encodeStrokes } from "@shared/agnostic/glyphs";
-import { AG_TOKEN_GROUPS } from "@shared/agnostic/language";
+import { AG_TOKEN_GROUPS, DEFAULT_ON } from "@shared/agnostic/language";
 
 afterEach(cleanup);
 
 const someStrokes = encodeStrokes([[{ x: 0, y: 0 }, { x: 1, y: 1 }]]);
 
-function key(shapes = {}, glyphKey = {}) {
+function key(shapes = {}, glyphKey = {}, on = new Set(DEFAULT_ON), onToggle = vi.fn()) {
   const onChange = vi.fn();
-  render(<LanguageKey shapes={shapes} glyphKey={glyphKey} onChange={onChange} />);
+  render(<LanguageKey shapes={shapes} glyphKey={glyphKey} on={on} onChange={onChange} onToggle={onToggle} />);
   return onChange;
 }
 
 describe("what is on offer", () => {
-  it("is every piece a language can have a symbol for", () => {
+  it("is the twenty six, and nothing else until this language says so", () => {
+    // No language has all hundred and seven, and a wall of cells for
+    // pairs it will never use is not a place to start.
     key();
-    for (const g of AG_TOKEN_GROUPS) {
-      expect(screen.getByTestId(`ag-language-group-${g.id}`)).toBeTruthy();
-    }
+    expect(screen.getByTestId("ag-language-group-letters")).toBeTruthy();
+    expect(screen.queryByTestId("ag-language-group-digraphs")).toBeNull();
   });
 
   it("starts on A, so there is something to draw straight away", () => {
@@ -37,10 +38,66 @@ describe("what is on offer", () => {
     expect(screen.getByTestId("ag-glyph-pad-token").textContent).toBe("A");
   });
 
-  it("and picking a pair draws that pair", () => {
+  it("shows the rest when asked, so they can be added", () => {
     key();
+    fireEvent.click(screen.getByTestId("ag-language-show-off"));
+    expect(screen.getByTestId("ag-language-group-digraphs")).toBeTruthy();
+  });
+
+  it("and picking a pair this language has draws that pair", () => {
+    key({}, {}, new Set([...DEFAULT_ON, "TH"]));
     fireEvent.click(screen.getByTestId("ag-language-token-TH"));
     expect(screen.getByTestId("ag-glyph-pad-token").textContent).toBe("TH");
+  });
+});
+
+describe("turning a pair on", () => {
+  it("is what clicking one it has not got does", () => {
+    // Not "draw it": a symbol for a pair the language does not use
+    // never gets written, which looks like the drawing not working.
+    const onToggle = vi.fn();
+    key({}, {}, new Set(DEFAULT_ON), onToggle);
+    fireEvent.click(screen.getByTestId("ag-language-show-off"));
+    fireEvent.click(screen.getByTestId("ag-language-token-TH"));
+    expect(onToggle).toHaveBeenCalled();
+    expect(onToggle.mock.calls[0][0]).toContain("TH");
+  });
+
+  it("does not open the pad on it, since there is nothing to draw yet", () => {
+    key({}, {}, new Set(DEFAULT_ON), vi.fn());
+    fireEvent.click(screen.getByTestId("ag-language-show-off"));
+    fireEvent.click(screen.getByTestId("ag-language-token-SH"));
+    expect(screen.getByTestId("ag-glyph-pad-token").textContent).toBe("A");
+  });
+
+  it("can be done a whole group at a time", () => {
+    const onToggle = vi.fn();
+    key({}, {}, new Set(DEFAULT_ON), onToggle);
+    fireEvent.click(screen.getByTestId("ag-language-show-off"));
+    fireEvent.click(screen.getByTestId("ag-language-group-all-digraphs"));
+    expect(onToggle.mock.calls[0][0]).toEqual(expect.arrayContaining(["TH", "SH", "CH"]));
+  });
+
+  it("but the alphabet cannot be turned off wholesale", () => {
+    // Everything falls back to single letters, so losing those is
+    // losing the language.
+    key();
+    fireEvent.click(screen.getByTestId("ag-language-show-off"));
+    expect(screen.queryByTestId("ag-language-group-all-letters")).toBeNull();
+  });
+
+  it("and taking one back out keeps its drawing for later", () => {
+    const onChange = key({ gthth: someStrokes }, { gthth: "TH" }, new Set([...DEFAULT_ON, "TH"]), vi.fn());
+    fireEvent.contextMenu(screen.getByTestId("ag-language-token-TH"));
+    // Turning it off is not deleting it: the shape stays on the sheet.
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("marks which ones this language has", () => {
+    key({}, {}, new Set([...DEFAULT_ON, "TH"]));
+    fireEvent.click(screen.getByTestId("ag-language-show-off"));
+    expect(screen.getByTestId("ag-language-token-TH").getAttribute("data-on")).toBe("yes");
+    expect(screen.getByTestId("ag-language-token-SH").getAttribute("data-on")).toBe("no");
   });
 });
 

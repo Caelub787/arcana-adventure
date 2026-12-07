@@ -13,7 +13,7 @@
  * and DER, neither of which is how anybody says them.
  */
 import { describe, it, expect } from "vitest";
-import { cutUp, joinUp, AG_TOKENS, AG_TOKEN_GROUPS, isAgToken } from "./language";
+import { cutUp, joinUp, AG_TOKENS, AG_TOKEN_GROUPS, isAgToken, DEFAULT_ON, tokensOn } from "./language";
 
 const tokens = (s: string, has?: (t: string) => boolean) =>
   cutUp(s, has).map((p) => p.token || p.text);
@@ -147,5 +147,39 @@ describe("capitals", () => {
 
   it("are not a different symbol", () => {
     expect(tokens("THE")).toEqual(tokens("the"));
+  });
+});
+
+describe("which pieces a language has turned on", () => {
+  it("starts as the twenty six and nothing else", () => {
+    // A hundred and seven cells of nothing to scroll past is not a
+    // starting point, and a half-drawn pair would get used in a word
+    // before anybody meant it to.
+    expect(DEFAULT_ON).toHaveLength(26);
+    expect(DEFAULT_ON).toContain("A");
+    expect(DEFAULT_ON).not.toContain("TH");
+    expect(tokensOn(null).size).toBe(26);
+    expect(tokensOn("").has("SH")).toBe(false);
+  });
+
+  it("reads what a sheet has turned on", () => {
+    expect(tokensOn('["A","TH","sh"]')).toEqual(new Set(["A", "TH", "SH"]));
+  });
+
+  it("takes a list it is handed rather than only a string", () => {
+    expect(tokensOn(["A", "TH"])).toEqual(new Set(["A", "TH"]));
+  });
+
+  it("ignores anything that is not a real piece", () => {
+    expect(tokensOn('["A","ZZZ",3,null]')).toEqual(new Set(["A"]));
+  });
+
+  it("lets everything be turned off, which writes in plain letters", () => {
+    // Different from never having been asked, which is the alphabet.
+    expect(tokensOn("[]").size).toBe(0);
+  });
+
+  it("falls back to the alphabet on junk, rather than to nothing", () => {
+    expect(tokensOn("{not json").size).toBe(26);
   });
 });

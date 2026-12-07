@@ -26,6 +26,7 @@ import {
   INIT_ATTR_N_HELP, INIT_ATTR_PICK_HELP, INITIATIVE_ATTR_HELP,
 } from "@shared/agnostic/caSkills";
 import { randomUUID } from "crypto";
+import { DEFAULT_ON } from "@shared/agnostic/language";
 import type { AgAction, AgActionOptions, AgActionStep, AgField, AgFieldOptions, AgFieldType, AgModifier, AgNote, AgRegion, AgSnapshot, AgTrackerCard, AgValue, AgRollScale, AgRollUses } from "@shared/agnostic/types";
 import { defaultScaleStep } from "@shared/agnostic/types";
 import type { ChangeSet, ScopeStore } from "../store";
@@ -1560,6 +1561,8 @@ export const CHARACTER_LANGUAGES_CONFIG = {
 };
 export const CHARACTER_LANGUAGES_HELP = "The languages this character can read. Picked from the campaign's languages rather than typed, so a passage written in one of them opens for this character's player the moment you add it here, with nothing to reload. The old typed-in box is still below if you had anything in it.";
 
+export const LANGUAGE_ON_HELP = "Which pairs and compounds this language actually uses. The twenty six letters are on from the start; everything else is off until you say this language has it, because no language has all of them and a hundred and seven to scroll past is not a place to begin. Turning one on adds it to the key to be drawn, and the writing starts using it. Turning it off puts the words back to single letters without throwing the drawing away, so you can change your mind.";
+
 export const LANGUAGE_SPEAKERS_HELP = "Who can read it. Filled in from the characters that have this language on their own sheet, so it keeps itself right: give a character the language and its player can read every passage in it from that moment, with nothing to reload.";
 
 // --------------------------------------------------------------------------- skills as sheets
@@ -1683,6 +1686,13 @@ function languageTemplate(): AgSnapshot {
   // are kept in step with the characters that have this language.
   s.text("glyph_key", "Key", "");
   s.tip("glyph_key", LANGUAGE_KEY_HELP);
+  // Which pairs this language has at all. The twenty six to start with:
+  // no language has every pair in the list, and a hundred and seven
+  // cells of nothing is not a place to begin.
+  s.text("glyph_on", "Pairs it uses", JSON.stringify(DEFAULT_ON));
+  s.tip("glyph_on", LANGUAGE_ON_HELP);
+  const on = s.fieldNamed("glyph_on");
+  if (on) on.acl = { view: "owners", edit: "gm" };
   const key = s.fieldNamed("glyph_key");
   if (key) key.acl = { view: "owners", edit: "gm" };
   const shapes = s.fieldNamed("glyph_shapes");

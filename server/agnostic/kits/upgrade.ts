@@ -5,6 +5,7 @@
 // anything the GM changed alone wherever it can.
 import * as Y from "yjs";
 import { randomUUID } from "crypto";
+import { DEFAULT_ON } from "@shared/agnostic/language";
 import { noteDocName, regionDocName, defaultCampaignSettings, TABLE_TOKEN_SLOTS, type AgNote } from "@shared/agnostic/types";
 import type { ScopeStore, ChangeSet } from "../store";
 import * as repo from "../repo";
@@ -37,7 +38,7 @@ import {
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
   itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
-  languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE, languagesNodes,
+  languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE, languagesNodes, LANGUAGE_ON_HELP,
   skillTemplateSnapshot, skillSheetValues, SKILL_TEMPLATES_FOLDER, SKILL_SHEETS_FOLDER, SHEET_SUMMARY_HELP,
   INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
   RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
@@ -64,7 +65,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 72;
+export const CA_KIT_LEVEL = 73;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -161,6 +162,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 70) await upgrade70(store);
   if (level < 71) await upgrade71(store);
   if (level < 72) await upgrade72(store);
+  if (level < 73) await upgrade73(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3660,4 +3662,35 @@ async function putLanguagesOnCharacters(store: ScopeStore) {
     });
   }
   if (added) console.log(`[agnostic] CA kit: put Languages on ${added} sheet(s)`);
+}
+
+/**
+ * Which pairs each language uses, for sheets made before the question
+ * was asked.
+ *
+ * The twenty six to start with, the same as a new one. A language made
+ * yesterday that had drawn TH keeps the drawing either way; it simply
+ * stops being used in a word until somebody turns it on, which is the
+ * point of the setting.
+ */
+async function upgrade73(store: ScopeStore) {
+  await store.run(async (cs) => {
+    const langs = Array.from(store.notes.values()).filter((n) => n.type === "language");
+    let added = 0;
+    for (const n of langs) {
+      const fields = store.fieldsByNote.get(n.id);
+      if (fields?.get("glyph_on")) continue;
+      const key = fields?.get("glyph_key");
+      if (!key) continue;
+      await store.putField({
+        id: randomUUID(), noteId: n.id, key: "glyph_on", label: "Pairs it uses",
+        type: "text", value: JSON.stringify(DEFAULT_ON), formula: null,
+        options: { tooltip: LANGUAGE_ON_HELP },
+        acl: { view: "owners", edit: "gm" },
+        sortOrder: (key.sortOrder ?? 0) + 1, templateFieldId: null,
+      }, cs);
+      added++;
+    }
+    if (added) console.log(`[agnostic] CA kit: ${added} language(s) got their list of pairs`);
+  });
 }
