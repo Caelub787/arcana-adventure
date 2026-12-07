@@ -509,12 +509,21 @@ async function runPictures(
   // quarter looked at answers most searches with nothing at all, and a
   // sheet with no picture goes out looking finished.
   //
-  // `complete` rather than the count alone, because the count needs Drive
-  // to answer and a walk that fails would otherwise read as "nothing left
-  // to do" and let a part-looked-at library through.
+  // How many are left is the real answer, and it is worked out from the
+  // library and the captions already written down rather than from
+  // anything this process remembers. `complete` is only in memory, so
+  // every redeploy set it back to false and the smith then told the GM
+  // their library was not looked at yet while the line directly above
+  // the conversation said 8,476 pictures, all looked at. It held the
+  // sheets back and started a pass that had nothing to do.
+  //
+  // The flag is still the answer when the count cannot be had: a walk
+  // that fails returns nothing rather than zero, and reading that as
+  // "nothing left to do" would let a part-looked-at library through.
   const state = imageIndex.indexState();
   const left = await imageIndex.notLookedAt();
-  if (!state.complete || (left ?? 0) > 0) {
+  const unfinished = imageIndex.moreToLookAt(left, state.complete);
+  if (unfinished) {
     const who = await whoLooks(client);
     if ("why" in who) {
       failed.push(pics.size ? `${who.why} These are the best of what has been looked at so far.` : who.why);
@@ -1205,9 +1214,10 @@ async function runBoth(
 
   const notes: string[] = [];
   if (pending.size && client) {
+    const leftToDo = await imageIndex.notLookedAt();
     await park(store, pending);
     notes.push(
-      `Your picture library isn't all looked at yet, so I've started on the rest on your computer. ` +
+      `Your picture library isn't all looked at yet${leftToDo ? ` (${leftToDo.toLocaleString()} to go)` : ""}, so I've started on the rest on your computer. ` +
       `${pending.size} sheet${pending.size === 1 ? "" : "s"} ${pending.size === 1 ? "is" : "are"} finishing and will ` +
       `appear for you to approve${held.length ? `, and go on their sheets,` : ""} once ${pending.size === 1 ? "its" : "their"} ` +
       `picture${pending.size === 1 ? " is" : "s are"} on. Nothing for you to press.`,

@@ -471,6 +471,13 @@ themselves when it finishes. You are told so. Say it once, plainly, as
 something already in hand: there is nothing for the GM to press and nothing
 to ask them again about.
 
+Do not say that on your own. Only say it when you are actually told the
+library still needs looking at, in this turn, in so many words. Guessing
+it from a quiet turn, or carrying it over from an earlier one, tells the
+GM their library is half done while the line above the conversation says
+it is finished, and makes a change that did happen look like one that
+did not.
+
 ## Putting a sheet onto another sheet
 
 A character sheet holds other sheets in lists: Inventory holds items,

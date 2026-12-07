@@ -66,11 +66,14 @@ describe("giving ground until something matches", () => {
 describe("waiting for the library rather than guessing from part of it", () => {
   const read = () => require("fs").readFileSync(new URL("../itemSmithChat.ts", import.meta.url), "utf8");
 
-  it("holds until a pass has actually finished", () => {
+  it("holds until there is nothing left to look at", () => {
     // Not "are there any captions": a quarter-looked-at library answers
-    // most searches with nothing, and the count needs Drive to answer, so
-    // a failed walk must not read as "nothing left to do".
-    expect(read()).toMatch(/!state\.complete \|\| \(left \?\? 0\) > 0/);
+    // most searches with nothing. It asks how many are left, which is
+    // worked out from the library and the captions on disk, so it
+    // survives a redeploy; the in-memory flag is only the answer when
+    // the library could not be counted, because a failed walk must not
+    // read as "nothing left to do".
+    expect(read()).toMatch(/imageIndex\.moreToLookAt\(left, state\.complete\)/);
   });
 
   it("and says out loud which sheets ended up with no picture", () => {

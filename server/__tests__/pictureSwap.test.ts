@@ -19,7 +19,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { bestEffort, bestOf, type Pic } from "../imageIndex";
+import { bestEffort, bestOf, moreToLookAt, type Pic } from "../imageIndex";
 
 const pic = (fileId: string, caption: string): Pic => ({ fileId, name: fileId, folder: "art", caption });
 
@@ -184,5 +184,40 @@ describe("asking about the copy on somebody's character", () => {
     // player holding one.
     expect(chat).toMatch(/const root = \(note\.copyOf \? store\.notes\.get\(note\.copyOf\) : null\) \?\? note/);
     expect(chat).toMatch(/const family = \[root, \.\.\.copiesOfDraft\(store, root\.id\)\]/);
+  });
+});
+
+describe("whether the library still needs looking at", () => {
+  it("believes the count, not a flag that a redeploy wipes", () => {
+    // The flag lives in this process's memory. Every deploy set it back
+    // to false, so the smith held sheets back and announced that the
+    // library was not looked at yet, directly under a line reading
+    // "8,476 pictures, all looked at". Both were reading different
+    // things; only one of them was true.
+    expect(moreToLookAt(0, false)).toBe(false);
+    expect(moreToLookAt(0, true)).toBe(false);
+  });
+
+  it("and says yes while there really are some left", () => {
+    expect(moreToLookAt(1, true)).toBe(true);
+    expect(moreToLookAt(4000, false)).toBe(true);
+  });
+
+  it("falls back to the flag when the library cannot be counted", () => {
+    // A walk that fails gives nothing back rather than zero. Reading
+    // that as "all done" would let a half looked at library through and
+    // put grey boxes in somebody's bag.
+    expect(moreToLookAt(null, false)).toBe(true);
+    expect(moreToLookAt(null, true)).toBe(false);
+  });
+
+  it("is what the smith actually asks", () => {
+    const chat = readFileSync(join(process.cwd(), "server/itemSmithChat.ts"), "utf8");
+    expect(chat).toMatch(/imageIndex\.moreToLookAt\(left, state\.complete\)/);
+  });
+
+  it("and when it does hold sheets back it says how many are left", () => {
+    const chat = readFileSync(join(process.cwd(), "server/itemSmithChat.ts"), "utf8");
+    expect(chat).toMatch(/leftToDo \? ` \(\$\{leftToDo\.toLocaleString\(\)\} to go\)`/);
   });
 });

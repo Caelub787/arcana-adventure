@@ -958,6 +958,24 @@ export async function notLookedAt(): Promise<number | null> {
   }
 }
 
+/**
+ * Is there library left to look at?
+ *
+ * `left` comes from the library and the captions already written down.
+ * `complete` is a flag in this process's memory, which every redeploy
+ * sets back to false however much has been looked at, so it is only
+ * the answer when the count could not be had at all — a walk that
+ * fails gives nothing rather than zero, and reading nothing as "all
+ * done" would let a half looked at library through.
+ *
+ * Getting this the wrong way round is what had the smith telling the
+ * GM their library was not looked at yet, on the line directly below
+ * one saying 8,476 pictures, all looked at.
+ */
+export function moreToLookAt(left: number | null, complete: boolean): boolean {
+  return left === null ? !complete : left > 0;
+}
+
 /** The count is stale the moment a pass adds to it. For tests, too. */
 export function forgetCount(): void { counted = null; counting = null; lastWalkEmpty = false; }
 
