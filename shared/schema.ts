@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, timestamp, boolean, jsonb, real, doublePrecision, json, index, uniqueIndex, primaryKey, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, bigint, timestamp, boolean, jsonb, real, doublePrecision, json, index, uniqueIndex, primaryKey, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import type { V3SpellComposition } from "./v3spells";
@@ -3444,3 +3444,62 @@ export const insertSwampyHouseCardSchema = createInsertSchema(swampyHouseCards).
 });
 export type InsertSwampyHouseCard = z.infer<typeof insertSwampyHouseCardSchema>;
 export type SwampyHouseCard = typeof swampyHouseCards.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Tables that are created by hand at boot (see server/app.ts), declared here
+// so they survive a deploy.
+//
+// This is not decoration. The build runs `drizzle-kit push --force`, which
+// makes the database match this file and DROPS anything that is not in it.
+// These four were created by raw SQL and never declared, so every single
+// deploy wiped them: the picture captions went back to nothing and a scan
+// that had run for hours started again from zero, the smith's spend for the
+// month reset, and the owner's choice of brain and their paused scan were
+// forgotten. It looked like a bug in the scan and it was a bug in the build.
+//
+// Each one matches the CREATE TABLE in server/app.ts exactly. Change one and
+// change the other, or push will quietly alter the table on the next deploy.
+// ---------------------------------------------------------------------------
+
+/** What every picture in the image library shows. See server/imageIndex.ts. */
+export const agImageIndex = pgTable("ag_image_index", {
+  fileId: text("file_id").primaryKey(),
+  name: text("name").notNull().default(""),
+  folder: text("folder").notNull().default(""),
+  caption: text("caption").notNull().default(""),
+  indexedAt: timestamp("indexed_at").notNull().defaultNow(),
+});
+
+/** What the item smith has spent, per call. See server/itemSmithBudget.ts. */
+export const itemSmithSpend = pgTable("item_smith_spend", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  month: text("month").notNull(),
+  model: text("model").notNull(),
+  inputTokens: integer("input_tokens").notNull().default(0),
+  outputTokens: integer("output_tokens").notNull().default(0),
+  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
+  cacheReadTokens: integer("cache_read_tokens").notNull().default(0),
+  microUsd: bigint("micro_usd", { mode: "number" }).notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+}, (t) => ({ monthIdx: index("item_smith_spend_month_idx").on(t.month) }));
+
+/** The smith's owner: which brain, and whether the picture scan is paused. */
+export const itemSmithPrefs = pgTable("item_smith_prefs", {
+  ownerEmail: text("owner_email").primaryKey(),
+  prefer: text("prefer").notNull().default("pc"),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  scanPaused: boolean("scan_paused").notNull().default(false),
+});
+
+/** Extra blocks somebody added to a sheet by hand. */
+export const customFields = pgTable("custom_fields", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  ownerType: text("owner_type").notNull(),
+  ownerId: varchar("owner_id").notNull(),
+  header: text("header").notNull(),
+  body: text("body").default(""),
+  gmOnly: boolean("gm_only").notNull().default(false),
+  gmNotes: text("gm_notes").default(""),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});
