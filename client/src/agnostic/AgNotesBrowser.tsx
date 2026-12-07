@@ -45,7 +45,10 @@ type Tab = "characters" | "species" | "abilities" | "items" | "beasts" | "notes"
 const TAB_TYPES: Record<string, string[]> = {
   // A wound is something a character has. It sat under Items because Items
   // is where anything unclaimed lands, which is a default, not a decision.
-  characters: ["character", "npc", "skill", "wound"],
+  // Languages sit with the characters because that is where they are
+  // used: a character picks the ones it can read, and the key is only
+  // ever interesting beside the sheet that knows it.
+  characters: ["character", "npc", "skill", "wound", "language"],
   // A species and the traits it hands out are one job, so they share a tab:
   // building a race means writing traits and giving them to it, and having
   // to cross the browser to do half of it made no sense.

@@ -68,7 +68,12 @@ describe("the blank template", () => {
 describe("where they live", () => {
   it("has a folder of its own", () => {
     expect(LANGUAGES_FOLDER).toBe("Languages");
-    expect(LANGUAGE_SHEETS_FOLDER.startsWith(LANGUAGES_FOLDER + "/")).toBe(true);
+  });
+
+  it("and the sheets go straight in it", () => {
+    // Not "Languages/Languages", which reads like a mistake even though
+    // the skills folder happens to be shaped that way.
+    expect(LANGUAGE_SHEETS_FOLDER).toBe(LANGUAGES_FOLDER);
   });
 });
 

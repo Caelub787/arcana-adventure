@@ -106,3 +106,15 @@ describe("which tab a kind of sheet lives in", () => {
     expect(agTabOfType("something_added_next_year")).toBe("items");
   });
 });
+
+describe("where a language sheet lives", () => {
+  it("is the Characters tab", () => {
+    // Beside the sheets that use them: a character picks the languages
+    // it can read, and a key is only interesting next to one.
+    expect(agTabOfType("language")).toBe("characters");
+  });
+
+  it("rather than falling through to Items, which is where anything unclaimed lands", () => {
+    expect(agTabOfType("language")).not.toBe("items");
+  });
+});

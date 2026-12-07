@@ -1532,8 +1532,7 @@ export const SHEET_SUMMARY_HELP = "One line saying what this is. It shows at the
 // --------------------------------------------------------------------------- languages as sheets
 /** Where languages live: the blank to build from, and the languages themselves. */
 export const LANGUAGES_FOLDER = "Languages";
-export const LANGUAGE_TEMPLATES_FOLDER = "Languages/Language Templates";
-export const LANGUAGE_SHEETS_FOLDER = "Languages/Languages";
+export const LANGUAGE_SHEETS_FOLDER = "Languages";
 
 /** The one every campaign starts with: plain English, no symbols to draw. */
 export const COMMON_LANGUAGE = "Common";
