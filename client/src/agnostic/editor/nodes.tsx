@@ -29,6 +29,9 @@ import { ShiftBlock } from "../Shapeshift";
 import { SkillsBlock } from "../skills";
 import { FateBlock, TokensBlock } from "../AgTable";
 import { mergeLook } from "../lookUtil";
+import { LanguageKey } from "../language/LanguageKey";
+import { Glyph } from "../language/GlyphPad";
+import { readMap } from "@shared/agnostic/glyphs";
 import { pagesAcross, pagesShown, turnTo, showLeaves } from "./pageTurn";
 // Circular by design: regions contain editors that contain regions.
 import { AgEditor } from "./AgEditor";
@@ -1315,5 +1318,69 @@ export const AgPage = Node.create({
   addNodeView: () => ReactNodeViewRenderer(PageView),
 });
 
-export const AG_NODES = [AgTabs, AgTab, AgFold, AgPages, AgPage, AgFate, AgTokens, AgIconNode, AgTipNode, AgCraftStation, AgCraftBench, AgCraftDef, AgCraftExperiment, AgShift, AgSkills, AgField, AgFieldBlock, AgRegion, AgSecret, AgColumns, AgColumn, AgCanvas, AgButton, AgChart, AgLinks, AgRolls, AgEffects, AgNoteLink, AgComponent];
+/**
+ * The key on a language sheet: every piece of English, and the symbol
+ * drawn for it.
+ *
+ * Its own block rather than two text fields, because the two halves have
+ * to be written together or they drift: a shape with no letter against
+ * it is a symbol nobody can read, and a letter with no shape is a gap
+ * that writes in plain English without saying why.
+ *
+ * It reads and writes the fields named in its attributes, so a GM who
+ * rearranges the sheet cannot accidentally separate them.
+ */
+function LanguageKeyView(p: NodeViewProps) {
+  const ctx = useDocCtx();
+  const { state, request, viewer } = useAg();
+  if (!ctx) return <NodeViewWrapper />;
+  const fields = state.fields;
+  const noteFields = Array.from(fields.values()).filter((f) => f.noteId === ctx.noteId);
+  const shapeField = noteFields.find((f) => f.key === "glyph_shapes");
+  const keyField = noteFields.find((f) => f.key === "glyph_key");
+  const shapes = readMap(shapeField?.value);
+  const glyphKey = readMap(keyField?.value);
+  // No key field in the state at all means the server withheld it: this
+  // viewer does not know the language. They see the shapes and nothing
+  // that says which letter is which, which is the whole point.
+  const knowsIt = !!keyField;
+  const mayEdit = p.editor.isEditable && viewer.isGM;
+
+  const save = (next: { shapes: typeof shapes; glyphKey: typeof glyphKey }) => {
+    if (shapeField) void request({ op: "field.set", id: shapeField.id, value: JSON.stringify(next.shapes) });
+    if (keyField) void request({ op: "field.set", id: keyField.id, value: JSON.stringify(next.glyphKey) });
+  };
+
+  return (
+    <NodeViewWrapper>
+      {knowsIt ? (
+        <LanguageKey shapes={shapes} glyphKey={glyphKey} onChange={save} readOnly={!mayEdit} />
+      ) : (
+        <div contentEditable={false} className="rounded border border-stone-800 bg-stone-950/60 p-3 text-xs text-stone-400" data-testid="ag-language-key-hidden">
+          <p className="text-stone-300">You cannot read this language.</p>
+          <p className="mt-1">
+            The symbols are here, but which letter each one stands for is not,
+            and it is not in this page for anybody to find. Give your character
+            this language and the key appears, with nothing to reload.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {Object.values(shapes).slice(0, 24).map((strokes, i) => (
+              <Glyph key={i} strokes={strokes} size={22} color="#a8a29e" />
+            ))}
+          </div>
+        </div>
+      )}
+    </NodeViewWrapper>
+  );
+}
+
+export const AgLanguageKey = Node.create({
+  name: "agLanguageKey", group: "block", atom: true, selectable: true, draggable: true,
+  addAttributes: () => ({ ref: { default: "glyph_shapes" } }),
+  parseHTML: () => [{ tag: "div[data-ag-language-key]" }],
+  renderHTML: ({ HTMLAttributes }) => ["div", mergeAttributes(HTMLAttributes, { "data-ag-language-key": "" })],
+  addNodeView: () => ReactNodeViewRenderer(LanguageKeyView, { stopEvent: stopInside, ignoreMutation: () => true }),
+});
+
+export const AG_NODES = [AgTabs, AgTab, AgFold, AgPages, AgPage, AgFate, AgTokens, AgIconNode, AgTipNode, AgCraftStation, AgCraftBench, AgCraftDef, AgCraftExperiment, AgShift, AgSkills, AgField, AgFieldBlock, AgRegion, AgSecret, AgColumns, AgColumn, AgCanvas, AgButton, AgChart, AgLinks, AgRolls, AgEffects, AgNoteLink, AgComponent, AgLanguageKey];
 
