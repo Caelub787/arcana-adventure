@@ -458,6 +458,8 @@ export class Sheet {
   calc(key: string, label: string, formula: string, resultType: "number" | "text" = "number", options: AgFieldOptions = {}) { return this.add(key, label, "formula", null, formula, { ...options, resultType }); }
   /** A colour per value, for a badge that says which state something is in. */
   choiceColors(key: string, colors: Record<string, string>) { const f = this.fields.find((x) => x.key === key); if (f) f.options = { ...f.options, choiceColors: colors }; return this; }
+  /** One of the fields added so far, to adjust something the helpers do not cover. */
+  fieldNamed(key: string) { return this.fields.find((x) => x.key === key); }
   /** A tooltip (the ? beside the value wherever it's shown). */
   tip(key: string, text: string) { const f = this.fields.find((x) => x.key === key); if (f) f.options = { ...f.options, tooltip: text }; return this; }
   dice(key: string, label: string, expr: string) { return this.add(key, label, "dice", null, expr); }
@@ -1518,6 +1520,22 @@ export function speciesTemplateSnapshot(): AgSnapshot { return speciesTemplate()
 
 export const SHEET_SUMMARY_HELP = "One line saying what this is. It shows at the top of the sheet and wherever the sheet is listed \u2014 the description goes here rather than in the page below it.";
 
+// --------------------------------------------------------------------------- languages as sheets
+/** Where languages live: the blank to build from, and the languages themselves. */
+export const LANGUAGES_FOLDER = "Languages";
+export const LANGUAGE_TEMPLATES_FOLDER = "Languages/Language Templates";
+export const LANGUAGE_SHEETS_FOLDER = "Languages/Languages";
+
+/** The one every campaign starts with: plain English, no symbols to draw. */
+export const COMMON_LANGUAGE = "Common";
+
+export const LANGUAGE_SUMMARY_HELP = "One line on who speaks it and where it comes from. Shown wherever the language is listed, including in the box where a character picks the ones it knows.";
+export const LANGUAGE_PLAIN_HELP = "On for a language that is simply written in English, like Common. Nothing is converted and there is nothing to draw: it is here so a character can say it knows it. Off for anything with its own writing.";
+export const LANGUAGE_DIRECTION_HELP = "Which way the writing runs when a passage is converted. Left to right like English, right to left like Arabic, or in columns from the top like traditional Japanese. Change it and every passage already written in this language re-lays itself out, because the symbols are stored in the order they were written rather than in the order they are shown.";
+export const LANGUAGE_SHAPES_HELP = "The symbols themselves, as the strokes they were drawn with. Everyone can see these: they are on the page in front of them either way. What they cannot see is which letter each one stands for, which is the key below.";
+export const LANGUAGE_KEY_HELP = "Which letter or pair each symbol stands for. This is the secret half: anybody who has it can read every passage written in this language, one symbol at a time. It is kept from players whose characters do not know the language, by the server rather than by the page, so opening the developer tools does not get around it.";
+export const LANGUAGE_SPEAKERS_HELP = "Who can read it. Filled in from the characters that have this language on their own sheet, so it keeps itself right: give a character the language and its player can read every passage in it from that moment, with nothing to reload.";
+
 // --------------------------------------------------------------------------- skills as sheets
 /** Where skills live: the blank to build from, and the skills themselves. */
 export const SKILLS_FOLDER = "Skills";
@@ -1609,6 +1627,61 @@ export function weaponTypeTemplate(): AgSnapshot {
 }
 export function weaponTypeTemplateSnapshot(): AgSnapshot { return weaponTypeTemplate(); }
 
+/**
+ * A written language: the key, and how it is laid out.
+ *
+ * Two halves on purpose. The shapes are public, because they are drawn on
+ * the page where everyone can see them anyway. The key — which letter
+ * each shape stands for — is kept to the people whose characters know the
+ * language, and kept by the server rather than by the page, so a player
+ * with the developer tools open learns nothing.
+ *
+ * Both are one field of text holding JSON rather than a field per symbol.
+ * There are over a hundred symbols and each is a handful of strokes; a
+ * field each would be a hundred rows of nothing on every sheet, and the
+ * drawing pad reads and writes the lot in one go regardless.
+ */
+function languageTemplate(): AgSnapshot {
+  const s = new Sheet();
+  s.text("summary", "Summary", "");
+  s.tip("summary", LANGUAGE_SUMMARY_HELP);
+  s.bool("plain_english", "Written in English", false);
+  s.tip("plain_english", LANGUAGE_PLAIN_HELP);
+  s.choice("direction", "Writing runs", ["Left to right", "Right to left", "Top to bottom"], "Left to right");
+  s.tip("direction", LANGUAGE_DIRECTION_HELP);
+  // Everyone sees the shapes; they are on the page in front of them.
+  s.text("glyph_shapes", "Symbols", "");
+  s.tip("glyph_shapes", LANGUAGE_SHAPES_HELP);
+  // And nobody sees the key but the GM and whoever knows the language.
+  // "owners" here means the sheet's owners and its users, and the users
+  // are kept in step with the characters that have this language.
+  s.text("glyph_key", "Key", "");
+  s.tip("glyph_key", LANGUAGE_KEY_HELP);
+  const key = s.fieldNamed("glyph_key");
+  if (key) key.acl = { view: "owners", edit: "gm" };
+  const shapes = s.fieldNamed("glyph_shapes");
+  if (shapes) shapes.acl = { view: "everyone", edit: "gm" };
+
+  const page = [
+    block("summary", { display: "value", showLabel: false, look: { bold: true } }),
+    hr(),
+    h(3, icon("Languages", GILT, 16), " How it is written ", tip(LANGUAGE_DIRECTION_HELP)),
+    p(muted("RUNS "), val("direction", { display: "input" }), "    ", muted("PLAIN ENGLISH "), val("plain_english", { display: "input" })),
+    p(muted("Open the key below to draw the symbols. Anything you have not drawn yet is written in plain letters, so a half-finished language still writes.")),
+    hr(),
+    h(3, icon("PenTool", GILT, 16), " The key ", tip(LANGUAGE_KEY_HELP)),
+    { type: "agLanguageKey", attrs: { ref: "glyph_shapes" } } as any,
+    hr(),
+    h(3, icon("Users", GILT, 16), " Who can read it ", tip(LANGUAGE_SPEAKERS_HELP)),
+    links("speakers", [], { layout: "icons", iconSize: 36, add: null, remove: "none", emptyText: "Nobody yet: a character picks the languages it knows on its own sheet." }),
+  ];
+  return s.snapshot(
+    { type: "language", name: "CA Language", description: "A written language: the symbols it is written in, and which letters and pairs they stand for. Blank on purpose: draw your own." },
+    page,
+  );
+}
+export function languageTemplateSnapshot(): AgSnapshot { return languageTemplate(); }
+
 
 // --------------------------------------------------------------------------- applying the kit
 async function createFrom(store: ScopeStore, template: AgNote, name: string, values: Record<string, AgValue>, cs: ChangeSet): Promise<AgNote> {
@@ -1669,6 +1742,7 @@ export function kitTemplates(): Array<[key: string, snapshot: AgSnapshot]> {
     ["trait", traitTemplate()],
     ["species", speciesTemplate()],
     ["weaponType", weaponTypeTemplate()],
+    ["language", languageTemplate()],
     ["ability", abilityTemplate()],
     ["aspect", aspectTemplate()],
     ["attackAspect", attackAspectTemplate()],

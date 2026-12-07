@@ -103,6 +103,12 @@ export const AG_BUILTIN_TYPES: AgNoteTypeDef[] = [
   // what it is for, which attribute it hangs off, and whether a new character
   // starts with it. Edit it here and every character that has it follows.
   { id: "skill", label: "Skill", plural: "Skills", icon: "Zap", library: true },
+  // A written language. Mostly a key: each piece of written English paired
+  // with a symbol somebody drew. A character picks the ones it can read
+  // rather than typing their names, and a passage written in one is stored
+  // as symbols, so the English is not sitting in the page for anybody who
+  // opens the developer tools. See shared/agnostic/language.ts.
+  { id: "language", label: "Language", plural: "Languages", icon: "Languages", library: true },
   { id: "location", label: "Location", plural: "Locations", icon: "MapPin", library: false },
   { id: "note", label: "Note", plural: "Notes", icon: "StickyNote", library: false },
   // Crafting (see crafting.ts): what can be made, and work in progress.

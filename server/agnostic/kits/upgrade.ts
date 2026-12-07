@@ -37,6 +37,7 @@ import {
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
   itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
+  languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE,
   skillTemplateSnapshot, skillSheetValues, SKILL_TEMPLATES_FOLDER, SKILL_SHEETS_FOLDER, SHEET_SUMMARY_HELP,
   INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
   RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
@@ -63,7 +64,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 71;
+export const CA_KIT_LEVEL = 72;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -159,6 +160,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 69) await upgrade69(store);
   if (level < 70) await upgrade70(store);
   if (level < 71) await upgrade71(store);
+  if (level < 72) await upgrade72(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3594,4 +3596,39 @@ async function upgrade71(store: ScopeStore) {
     });
   }
   if (fixed) console.log(`[agnostic] CA kit: ${fixed} item line(s) got their labels back`);
+}
+
+/**
+ * Languages as sheets, and Common to start with.
+ *
+ * A campaign that existed before this had a Languages box on every
+ * character with words typed into it. Those words stay exactly where
+ * they are: this adds the blank template and Common beside them, and
+ * the character sheet starts offering the list. Nothing anybody typed
+ * is read, rewritten or thrown away, because a guess at which made-up
+ * language "Old Veridish" means would be wrong as often as not.
+ */
+async function upgrade72(store: ScopeStore) {
+  await store.run(async (cs) => {
+    const notes = Array.from(store.notes.values());
+    if (!notes.some((n) => n.isTemplate && n.type === "language")) {
+      await snap.createFromSnapshot(store, languageTemplateSnapshot(), {}, cs);
+      console.log("[agnostic] CA kit: added the blank Language template");
+    }
+    const template = Array.from(store.notes.values()).find((n) => n.isTemplate && n.type === "language");
+    if (!template) return;
+    const haveCommon = Array.from(store.notes.values())
+      .some((n) => !n.isTemplate && n.type === "language" && n.name.trim().toLowerCase() === COMMON_LANGUAGE.toLowerCase());
+    if (haveCommon) return;
+    const made = await snap.createFromSnapshot(
+      store, await snap.takeSnapshot(store, template.id),
+      { name: COMMON_LANGUAGE, folder: LANGUAGE_SHEETS_FOLDER, ownerIds: [] }, cs, { fromTemplateId: template.id },
+    );
+    const fields = store.fieldsByNote.get(made.id);
+    const plain = fields?.get("plain_english");
+    if (plain) await store.putField({ ...plain, value: true }, cs);
+    const summary = fields?.get("summary");
+    if (summary) await store.putField({ ...summary, value: "The tongue nearly everyone shares. Written in plain English, so there is nothing to convert and nothing to draw." }, cs);
+    console.log("[agnostic] CA kit: added Common");
+  });
 }
