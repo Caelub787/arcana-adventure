@@ -6,16 +6,19 @@
  * for a tail. Without them every letter is drawn at a slightly different
  * height and the finished script looks like a ransom note.
  *
- * The letter it stands for sits behind the drawing, faint. Beside it
- * would mean looking away from the pen; behind it means the size can be
- * judged against something while inventing a shape that is nothing like
- * it.
+ * The letter it stands for sits beside the drawing, not behind it: to
+ * the left on a wide screen, above on a narrow one. Behind means it is
+ * in the way of the thing being drawn, and a shape that is nothing like
+ * an A does not want an A sitting under it.
+ *
+ * A picture can go behind instead, at whatever opacity suits, for
+ * tracing an alphabet drawn somewhere else.
  *
  * Every stroke can be taken back, one at a time. A letter is four or
  * five strokes and the last one is the one that goes wrong.
  */
 import React, { useCallback, useRef, useState } from "react";
-import { Undo2, Trash2 } from "lucide-react";
+import { Undo2, Trash2, Image as ImageIcon, X } from "lucide-react";
 import { GUIDE, encodeStrokes, decodeStrokes, glyphPath, type AgStroke } from "@shared/agnostic/glyphs";
 
 /** Dots across and down, like the paper. */
@@ -29,11 +32,22 @@ export interface GlyphPadProps {
   onChange: (encoded: string) => void;
   /** Called when the pen lifts, so a drawing is never lost by navigating away. */
   onDone?: (encoded: string) => void;
+  /** A picture to trace, drawn behind the pen. */
+  trace?: string;
+  /** How strongly the tracing picture shows, 0 to 1. */
+  traceOpacity?: number;
+  onTrace?: (url: string | null) => void;
+  onTraceOpacity?: (opacity: number) => void;
   size?: number;
   readOnly?: boolean;
 }
 
-export function GlyphPad({ token, value, onChange, onDone, size = 260, readOnly = false }: GlyphPadProps) {
+export function GlyphPad({
+  token, value, onChange, onDone,
+  trace = "", traceOpacity = 0.35, onTrace, onTraceOpacity,
+  size = 260, readOnly = false,
+}: GlyphPadProps) {
+  const pickTrace = useRef<HTMLInputElement | null>(null);
   const [strokes, setStrokes] = useState<AgStroke[]>(() => decodeStrokes(value));
   const [drawing, setDrawing] = useState<AgStroke | null>(null);
   const box = useRef<SVGSVGElement | null>(null);
@@ -109,10 +123,26 @@ export function GlyphPad({ token, value, onChange, onDone, size = 260, readOnly 
   );
 
   return (
-    <div className="inline-flex flex-col gap-1.5" data-testid="ag-glyph-pad">
+    <div className="inline-flex flex-col gap-2 md:flex-row md:items-start" data-testid="ag-glyph-pad">
+      {/* The letter being drawn: above on a narrow screen, to the left on
+          a wide one. Out of the way of the pen either way. */}
+      <div
+        className="flex shrink-0 flex-row items-baseline gap-2 md:w-20 md:flex-col md:items-center md:gap-0.5"
+        data-testid="ag-glyph-pad-label"
+      >
+        <span className="text-[10px] uppercase tracking-wide text-stone-500">Drawing</span>
+        <span
+          className="font-semibold leading-none text-amber-300 text-xl md:text-4xl"
+          data-testid="ag-glyph-pad-token"
+        >
+          {token}
+        </span>
+      </div>
+
+    <div className="inline-flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[11px] uppercase tracking-wide text-stone-400">
-          Drawing <span className="font-semibold text-amber-300" data-testid="ag-glyph-pad-token">{token}</span>
+        <span className="text-[11px] text-stone-500">
+          {trace ? "Tracing a picture" : ""}
         </span>
         {!readOnly && (
           <span className="flex items-center gap-1">
@@ -160,18 +190,19 @@ export function GlyphPad({ token, value, onChange, onDone, size = 260, readOnly 
         {line(GUIDE.baseline)}
         {line(GUIDE.descender, true)}
 
-        {/* The letter it stands for, behind the pen rather than beside it,
-            so the size can be judged without looking away. */}
-        <text
-          x={w / 2} y={GUIDE.baseline * h}
-          textAnchor="middle"
-          fontSize={(GUIDE.baseline - GUIDE.ascender) * h}
-          fill="#78716c" opacity={0.18}
-          style={{ pointerEvents: "none", userSelect: "none" }}
-          data-testid="ag-glyph-ghost"
-        >
-          {token}
-        </text>
+        {/* A picture to trace, for an alphabet drawn somewhere else.
+            Behind the lines so the lines still read, and never in the
+            way of the pointer. */}
+        {trace && (
+          <image
+            href={trace}
+            x={0} y={0} width={w} height={h}
+            preserveAspectRatio="xMidYMid meet"
+            opacity={Math.max(0, Math.min(1, traceOpacity))}
+            style={{ pointerEvents: "none" }}
+            data-testid="ag-glyph-trace"
+          />
+        )}
 
         <path
           d={glyphPath(strokes, w, h)}
@@ -187,11 +218,63 @@ export function GlyphPad({ token, value, onChange, onDone, size = 260, readOnly 
         )}
       </svg>
 
-      <span className="text-[10px] text-stone-500" data-testid="ag-glyph-strokes">
-        {strokes.length === 0
-          ? "Draw it. Above the top line and below the bottom are both allowed."
-          : `${strokes.length} stroke${strokes.length === 1 ? "" : "s"}`}
-      </span>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[10px] text-stone-500" data-testid="ag-glyph-strokes">
+          {strokes.length === 0
+            ? "Draw it. Above the top line and below the bottom are both allowed."
+            : `${strokes.length} stroke${strokes.length === 1 ? "" : "s"}`}
+        </span>
+        {!readOnly && onTrace && (
+          <span className="ml-auto flex items-center gap-1.5">
+            {trace && onTraceOpacity && (
+              <label className="flex items-center gap-1 text-[10px] text-stone-500" title="How strongly the picture shows through">
+                <input
+                  type="range" min={5} max={100} step={5}
+                  value={Math.round(traceOpacity * 100)}
+                  onChange={(e) => onTraceOpacity(Number(e.target.value) / 100)}
+                  className="h-1 w-20 accent-amber-600"
+                  data-testid="ag-glyph-trace-opacity"
+                />
+                {Math.round(traceOpacity * 100)}%
+              </label>
+            )}
+            <button
+              type="button"
+              onClick={() => pickTrace.current?.click()}
+              className="rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300 hover:border-amber-600"
+              title="Put a picture behind this letter to trace"
+              data-testid="ag-glyph-trace-pick"
+            >
+              <ImageIcon className="h-3 w-3" />
+            </button>
+            {trace && (
+              <button
+                type="button"
+                onClick={() => onTrace(null)}
+                className="rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300 hover:border-red-600"
+                title="Take the tracing picture away"
+                data-testid="ag-glyph-trace-clear"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+            <input
+              ref={pickTrace} type="file" accept="image/*" className="hidden"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (!f) return;
+                try {
+                  const { uploadImage } = await import("../widgets");
+                  onTrace(await uploadImage(f));
+                } catch { /* the picker says so itself */ }
+              }}
+              data-testid="ag-glyph-trace-file"
+            />
+          </span>
+        )}
+      </div>
+    </div>
     </div>
   );
 }

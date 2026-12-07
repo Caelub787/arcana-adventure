@@ -1345,6 +1345,13 @@ function LanguageKeyView(p: NodeViewProps) {
   const glyphKey = readMap(keyField?.value);
   const onField = noteFields.find((f) => f.key === "glyph_on");
   const on = tokensOn(onField?.value);
+  const traceField = noteFields.find((f) => f.key === "glyph_trace");
+  const opacityField = noteFields.find((f) => f.key === "trace_opacity");
+  const traces = readMap(traceField?.value);
+  const traceOpacity = Math.max(0.05, Math.min(1, (Number(opacityField?.value) || 35) / 100));
+  const setField = (id: string | undefined, value: unknown) => {
+    if (id) void request({ op: "field.set", id, value: value as any });
+  };
   // No key field in the state at all means the server withheld it: this
   // viewer does not know the language. They see the shapes and nothing
   // that says which letter is which, which is the whole point.
@@ -1362,7 +1369,11 @@ function LanguageKeyView(p: NodeViewProps) {
         <LanguageKey
           shapes={shapes} glyphKey={glyphKey} on={on}
           onChange={save}
-          onToggle={(next) => { if (onField) void request({ op: "field.set", id: onField.id, value: JSON.stringify(next) }); }}
+          onToggle={(next) => setField(onField?.id, JSON.stringify(next))}
+          traces={traces}
+          traceOpacity={traceOpacity}
+          onTraces={(next) => setField(traceField?.id, JSON.stringify(next))}
+          onTraceOpacity={(o) => setField(opacityField?.id, Math.round(o * 100))}
           readOnly={!mayEdit}
         />
       ) : (

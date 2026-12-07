@@ -1563,6 +1563,8 @@ export const CHARACTER_LANGUAGES_HELP = "The languages this character can read. 
 
 export const LANGUAGE_ON_HELP = "Which pairs and compounds this language actually uses. The twenty six letters are on from the start; everything else is off until you say this language has it, because no language has all of them and a hundred and seven to scroll past is not a place to begin. Turning one on adds it to the key to be drawn, and the writing starts using it. Turning it off puts the words back to single letters without throwing the drawing away, so you can change your mind.";
 
+export const LANGUAGE_TRACE_HELP = "A picture behind each symbol to trace, for an alphabet drawn on paper or in another program. Put one on the symbol you are drawing, set how strongly it shows, and draw over it. The picture is only ever a guide: what gets written is the strokes you draw, so taking it away afterwards changes nothing.";
+
 export const LANGUAGE_SPEAKERS_HELP = "Who can read it. Filled in from the characters that have this language on their own sheet, so it keeps itself right: give a character the language and its player can read every passage in it from that moment, with nothing to reload.";
 
 // --------------------------------------------------------------------------- skills as sheets
@@ -1693,6 +1695,14 @@ function languageTemplate(): AgSnapshot {
   s.tip("glyph_on", LANGUAGE_ON_HELP);
   const on = s.fieldNamed("glyph_on");
   if (on) on.acl = { view: "owners", edit: "gm" };
+  // Pictures to trace, for an alphabet drawn somewhere else. Kept with
+  // the key: a picture filed under a letter is that letter's shape.
+  s.text("glyph_trace", "Tracing pictures", "");
+  s.tip("glyph_trace", LANGUAGE_TRACE_HELP);
+  s.num("trace_opacity", "Tracing strength", 35, { min: 5, max: 100 });
+  s.tip("trace_opacity", "How strongly a tracing picture shows through while you draw over it. Nothing to do with how the finished symbol looks.");
+  const tr = s.fieldNamed("glyph_trace");
+  if (tr) tr.acl = { view: "owners", edit: "gm" };
   const key = s.fieldNamed("glyph_key");
   if (key) key.acl = { view: "owners", edit: "gm" };
   const shapes = s.fieldNamed("glyph_shapes");

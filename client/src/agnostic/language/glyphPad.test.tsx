@@ -37,12 +37,19 @@ describe("the paper", () => {
     expect(screen.getByTestId("ag-glyph-pad-token").textContent).toBe("TH");
   });
 
-  it("puts it behind the pen rather than beside it", () => {
+  it("puts it beside the pen rather than behind it", () => {
+    // Behind means it is in the way of the thing being drawn, and a
+    // shape that is nothing like an A does not want an A under it.
     pad();
-    const ghost = screen.getByTestId("ag-glyph-ghost");
-    expect(ghost.textContent).toBe("TH");
-    // Faint, or it is a letter to trace rather than something to judge against.
-    expect(Number(ghost.getAttribute("opacity"))).toBeLessThan(0.3);
+    expect(screen.queryByTestId("ag-glyph-ghost")).toBeNull();
+    const label = screen.getByTestId("ag-glyph-pad-label");
+    expect(label.textContent).toContain("TH");
+  });
+
+  it("above on a narrow screen and to the left on a wide one", () => {
+    pad();
+    expect(screen.getByTestId("ag-glyph-pad").className).toMatch(/flex-col.*md:flex-row/);
+    expect(screen.getByTestId("ag-glyph-pad-label").className).toMatch(/md:flex-col/);
   });
 
   it("has dots to aim at", () => {
@@ -136,5 +143,74 @@ describe("the same symbol small, in the key and in a line of text", () => {
   it("shows nothing for a letter nobody has drawn", () => {
     render(<Glyph strokes="" size={20} />);
     expect(screen.getByTestId("ag-glyph").querySelector("path")!.getAttribute("d")).toBe("");
+  });
+});
+
+/**
+ * Tracing an alphabet drawn somewhere else.
+ *
+ * Somebody who has already made their letters on paper or in another
+ * program wants to copy them in rather than invent them twice.
+ */
+describe("a picture to trace", () => {
+  const withTrace = (trace: string, opacity = 0.35, onTrace = vi.fn(), onTraceOpacity = vi.fn()) => {
+    render(
+      <GlyphPad
+        token="TH" value="" onChange={vi.fn()}
+        trace={trace} traceOpacity={opacity}
+        onTrace={onTrace} onTraceOpacity={onTraceOpacity}
+      />,
+    );
+    return { onTrace, onTraceOpacity };
+  };
+
+  it("shows behind the pen when there is one", () => {
+    withTrace("https://example.test/a.png");
+    const img = screen.getByTestId("ag-glyph-trace");
+    expect(img.getAttribute("href")).toBe("https://example.test/a.png");
+  });
+
+  it("is nowhere to be seen when there is not", () => {
+    withTrace("");
+    expect(screen.queryByTestId("ag-glyph-trace")).toBeNull();
+  });
+
+  it("shows as strongly as asked", () => {
+    withTrace("a.png", 0.6);
+    expect(Number(screen.getByTestId("ag-glyph-trace").getAttribute("opacity"))).toBeCloseTo(0.6, 2);
+  });
+
+  it("and can be turned down to almost nothing without disappearing", () => {
+    withTrace("a.png", 0.05);
+    expect(Number(screen.getByTestId("ag-glyph-trace").getAttribute("opacity"))).toBeCloseTo(0.05, 2);
+  });
+
+  it("never swallows the pointer, or there is nothing to draw on", () => {
+    withTrace("a.png");
+    expect((screen.getByTestId("ag-glyph-trace") as any).style.pointerEvents).toBe("none");
+  });
+
+  it("can be adjusted while drawing", () => {
+    const { onTraceOpacity } = withTrace("a.png");
+    fireEvent.change(screen.getByTestId("ag-glyph-trace-opacity"), { target: { value: "70" } });
+    expect(onTraceOpacity).toHaveBeenCalledWith(0.7);
+  });
+
+  it("and taken away again", () => {
+    const { onTrace } = withTrace("a.png");
+    fireEvent.click(screen.getByTestId("ag-glyph-trace-clear"));
+    expect(onTrace).toHaveBeenCalledWith(null);
+  });
+
+  it("with nothing to take away when there is none", () => {
+    withTrace("");
+    expect(screen.queryByTestId("ag-glyph-trace-clear")).toBeNull();
+    expect(screen.getByTestId("ag-glyph-trace-pick")).toBeTruthy();
+  });
+
+  it("and no way to change any of it on a sheet you cannot edit", () => {
+    render(<GlyphPad token="A" value="" onChange={vi.fn()} trace="a.png" onTrace={vi.fn()} readOnly />);
+    expect(screen.queryByTestId("ag-glyph-trace-pick")).toBeNull();
+    expect(screen.getByTestId("ag-glyph-trace")).toBeTruthy();
   });
 });

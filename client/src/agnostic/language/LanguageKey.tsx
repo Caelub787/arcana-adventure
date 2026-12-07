@@ -26,13 +26,21 @@ export interface LanguageKeyProps {
   glyphKey: AgGlyphKey;
   /** Which pieces this language has at all. The letters, plus whatever was turned on. */
   on: Set<string>;
+  /** A picture to trace per piece, and how strongly it shows. */
+  traces: Record<string, string>;
+  traceOpacity: number;
+  onTraces: (next: Record<string, string>) => void;
+  onTraceOpacity: (opacity: number) => void;
   /** Both at once: they are two halves of one edit and must not drift apart. */
   onChange: (next: { shapes: AgShapes; glyphKey: AgGlyphKey }) => void;
   onToggle: (next: string[]) => void;
   readOnly?: boolean;
 }
 
-export function LanguageKey({ shapes, glyphKey, on, onChange, onToggle, readOnly = false }: LanguageKeyProps) {
+export function LanguageKey({
+  shapes, glyphKey, on, traces, traceOpacity,
+  onChange, onToggle, onTraces, onTraceOpacity, readOnly = false,
+}: LanguageKeyProps) {
   const [token, setToken] = useState<string>("A");
   const [showEmpty, setShowEmpty] = useState(true);
   /** Show the pairs this language has not got, so they can be turned on. */
@@ -92,6 +100,14 @@ export function LanguageKey({ shapes, glyphKey, on, onChange, onToggle, readOnly
           value={strokesFor(token)}
           onChange={() => { /* kept until the pen lifts: a half-drawn stroke is not an edit */ }}
           onDone={(encoded) => save(token, encoded)}
+          trace={traces[token] ?? ""}
+          traceOpacity={traceOpacity}
+          onTrace={(url) => {
+            const next = { ...traces };
+            if (url) next[token] = url; else delete next[token];
+            onTraces(next);
+          }}
+          onTraceOpacity={onTraceOpacity}
           readOnly={readOnly}
         />
         <div className="text-[11px] text-stone-400 max-w-[22rem] space-y-1.5">

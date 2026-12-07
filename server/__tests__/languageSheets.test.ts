@@ -167,9 +167,9 @@ describe("which pairs a language has", () => {
     const src = require("fs").readFileSync(
       require("path").join(process.cwd(), "server/agnostic/kits/upgrade.ts"), "utf8",
     );
-    expect(src).toMatch(/CA_KIT_LEVEL = 73/);
     expect(src).toMatch(/if \(level < 73\) await upgrade73\(store\)/);
-    const up = src.slice(src.indexOf("async function upgrade73"));
+    const at = src.indexOf("async function upgrade73");
+    const up = src.slice(at, src.indexOf("\nasync function", at + 10));
     expect(up).toMatch(/glyph_on/);
     // And never twice on the same sheet.
     expect(up).toMatch(/if \(fields\?\.get\("glyph_on"\)\) continue;/);
@@ -179,7 +179,35 @@ describe("which pairs a language has", () => {
     const src = require("fs").readFileSync(
       require("path").join(process.cwd(), "server/agnostic/kits/upgrade.ts"), "utf8",
     );
-    const up = src.slice(src.indexOf("async function upgrade73"));
+    const at = src.indexOf("async function upgrade73");
+    const up = src.slice(at, src.indexOf("\nasync function", at + 10));
     expect(up).not.toMatch(/glyph_shapes|removeField/);
+  });
+});
+
+describe("tracing a letter drawn somewhere else", () => {
+  it("has somewhere to keep the picture", () => {
+    expect(field("glyph_trace")).toBeTruthy();
+  });
+
+  it("kept with the key, since a picture filed under a letter is that letter", () => {
+    expect(field("glyph_trace")?.acl.view).toBe("owners");
+  });
+
+  it("and how strongly it shows, which is not a secret", () => {
+    const o = field("trace_opacity");
+    expect(o?.type).toBe("number");
+    expect(o?.value).toBe(35);
+  });
+
+  it("reaches languages made before there was one", () => {
+    const src = require("fs").readFileSync(
+      require("path").join(process.cwd(), "server/agnostic/kits/upgrade.ts"), "utf8",
+    );
+    expect(src).toMatch(/if \(level < 74\) await upgrade74\(store\)/);
+    const at = src.indexOf("async function upgrade74");
+    const up = src.slice(at);
+    expect(up).toMatch(/glyph_trace/);
+    expect(up).toMatch(/if \(!fields\?\.get\("glyph_trace"\)\)/);
   });
 });

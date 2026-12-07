@@ -38,7 +38,7 @@ import {
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
   itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
-  languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE, languagesNodes, LANGUAGE_ON_HELP,
+  languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE, languagesNodes, LANGUAGE_ON_HELP, LANGUAGE_TRACE_HELP,
   skillTemplateSnapshot, skillSheetValues, SKILL_TEMPLATES_FOLDER, SKILL_SHEETS_FOLDER, SHEET_SUMMARY_HELP,
   INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
   RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
@@ -65,7 +65,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 73;
+export const CA_KIT_LEVEL = 74;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -163,6 +163,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 71) await upgrade71(store);
   if (level < 72) await upgrade72(store);
   if (level < 73) await upgrade73(store);
+  if (level < 74) await upgrade74(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3692,5 +3693,33 @@ async function upgrade73(store: ScopeStore) {
       added++;
     }
     if (added) console.log(`[agnostic] CA kit: ${added} language(s) got their list of pairs`);
+  });
+}
+
+/** Somewhere to keep a tracing picture, for languages made before there was one. */
+async function upgrade74(store: ScopeStore) {
+  await store.run(async (cs) => {
+    let added = 0;
+    for (const n of Array.from(store.notes.values()).filter((x) => x.type === "language")) {
+      const fields = store.fieldsByNote.get(n.id);
+      const after = fields?.get("glyph_on");
+      if (!after) continue;
+      if (!fields?.get("glyph_trace")) {
+        await store.putField({
+          id: randomUUID(), noteId: n.id, key: "glyph_trace", label: "Tracing pictures",
+          type: "text", value: "", formula: null, options: { tooltip: LANGUAGE_TRACE_HELP },
+          acl: { view: "owners", edit: "gm" }, sortOrder: (after.sortOrder ?? 0) + 1, templateFieldId: null,
+        }, cs);
+        added++;
+      }
+      if (!fields?.get("trace_opacity")) {
+        await store.putField({
+          id: randomUUID(), noteId: n.id, key: "trace_opacity", label: "Tracing strength",
+          type: "number", value: 35, formula: null, options: { min: 5, max: 100 },
+          acl: { view: "inherit", edit: "inherit" }, sortOrder: (after.sortOrder ?? 0) + 2, templateFieldId: null,
+        }, cs);
+      }
+    }
+    if (added) console.log(`[agnostic] CA kit: ${added} language(s) can take tracing pictures`);
   });
 }

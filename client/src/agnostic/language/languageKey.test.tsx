@@ -20,7 +20,14 @@ const someStrokes = encodeStrokes([[{ x: 0, y: 0 }, { x: 1, y: 1 }]]);
 
 function key(shapes = {}, glyphKey = {}, on = new Set(DEFAULT_ON), onToggle = vi.fn()) {
   const onChange = vi.fn();
-  render(<LanguageKey shapes={shapes} glyphKey={glyphKey} on={on} onChange={onChange} onToggle={onToggle} />);
+  render(
+    <LanguageKey
+      shapes={shapes} glyphKey={glyphKey} on={on}
+      traces={{}} traceOpacity={0.35}
+      onChange={onChange} onToggle={onToggle}
+      onTraces={vi.fn()} onTraceOpacity={vi.fn()}
+    />,
+  );
   return onChange;
 }
 
