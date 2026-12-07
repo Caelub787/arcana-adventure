@@ -103,6 +103,28 @@ export const AG_TOKEN_GROUPS: AgTokenGroup[] = [
     tokens: ["TION", "SION", "MENT", "ABLE", "IBLE", "NESS", "LESS", "ING", "ION", "OUS", "FUL", "ED", "ES", "LY", "LE"],
   },
   {
+    id: "words",
+    label: "Whole words",
+    hint: "One symbol for a whole word. This is what makes a script look old: the words that turn up in every sentence stop being spelled out and become a mark of their own, the way & stands for and. Single letter words are left out, since A and I already have symbols as letters.",
+    tokens: [
+      // "in" and "or" are left out on purpose: both already have a symbol
+      // as a sound, and that symbol is used when they stand alone too.
+      // Two entries for one piece of writing would be a key that
+      // contradicts itself.
+      "AND", "THE", "OF", "TO", "IS", "IT", "BUT", "FOR", "WITH",
+      "THAT", "THIS", "NOT", "ALL", "ONE", "SO", "AS", "AT", "ON", "BY", "FROM",
+      "NO", "YES", "IF", "THEN", "WHEN", "WHERE", "WHO", "WHAT", "WHY", "HOW",
+      "BE", "HAVE", "DO", "GO", "SAY", "MY", "YOUR", "HIS", "HER", "THEY", "WE",
+      "HE", "SHE", "YOU", "ME", "US", "THEM", "HERE", "THERE", "NOW", "UP", "DOWN", "OUT",
+    ],
+  },
+  {
+    id: "punctuation",
+    label: "Punctuation",
+    hint: "Marks rather than sounds. Worth a symbol or two: a script that borrows our full stop and our question mark reads as English in a costume. Anything you leave off is written as itself.",
+    tokens: [".", ",", "!", "?", ";", ":", "'", "\"", "-", "(", ")", "..."],
+  },
+  {
     id: "beginnings",
     label: "Common beginnings",
     hint: "Only matched at the start of a word, for the same reason.",
@@ -122,6 +144,10 @@ const MIN_STEM = 2;
 const ONLY_AT_START = new Set(["beginnings"]);
 /** Groups whose symbols only count at the end of one. */
 const ONLY_AT_END = new Set(["endings", "blends_end"]);
+/** The group that stands for a whole word rather than a sound inside one. */
+const WHOLE_WORD = "words";
+/** The group that is marks rather than letters. */
+const MARKS = "punctuation";
 
 export interface AgTokenFact {
   token: string;
@@ -139,6 +165,9 @@ export const AG_TOKENS: AgTokenFact[] = AG_TOKEN_GROUPS.flatMap((g) =>
     atEnd: !ONLY_AT_START.has(g.id),
   })),
 );
+
+/** Marks, which are matched where a letter is not. */
+const PUNCTUATION: AgTokenFact[] = AG_TOKENS.filter((t) => t.group === MARKS);
 
 export const AG_TOKEN_COUNT = AG_TOKENS.length;
 
@@ -215,9 +244,20 @@ export function cutUp(text: string, has: (token: string) => boolean = () => true
   // same every time rather than depending on how the groups are ordered.
   const byLength = AG_TOKENS.slice().sort((a, b) => b.token.length - a.token.length || a.token.localeCompare(b.token));
 
+  // Marks, longest first, so "..." beats ".".
+  const marks = PUNCTUATION.slice().sort((a, b) => b.token.length - a.token.length);
+
   let i = 0;
   while (i < src.length) {
     if (!LETTER.test(src[i])) {
+      // A mark can have a symbol of its own. A script that borrows our
+      // full stop reads as English in a costume.
+      const mark = marks.find((m) => src.startsWith(m.token, i) && has(m.token));
+      if (mark) {
+        out.push({ token: mark.token, text: src.slice(i, i + mark.token.length), caps: false });
+        i += mark.token.length;
+        continue;
+      }
       out.push({ token: "", text: src[i], caps: false });
       i++;
       continue;
@@ -229,8 +269,25 @@ export function cutUp(text: string, has: (token: string) => boolean = () => true
     let wordTo = i;
     while (wordTo < src.length && LETTER.test(src[wordTo])) wordTo++;
 
+    // A whole word first, before it is cut into sounds. "and" having a
+    // symbol of its own is the point of that group, and it must beat the
+    // A, the N and the D that would otherwise swallow it.
+    if (i === wordFrom) {
+      const word = src.slice(wordFrom, wordTo).toUpperCase();
+      const whole = byLength.find((t) => t.group === WHOLE_WORD && t.token === word && has(t.token));
+      if (whole) {
+        const raw = src.slice(wordFrom, wordTo);
+        out.push({ token: whole.token, text: raw, caps: raw[0] === raw[0].toUpperCase() });
+        i = wordTo;
+        continue;
+      }
+    }
+
     let took: AgTokenFact | null = null;
     for (const t of byLength) {
+      // Words and marks are handled above; they must not be reached for
+      // in the middle of a word, or "sand" ends with the word "and".
+      if (t.group === WHOLE_WORD || t.group === MARKS) continue;
       const end = i + t.token.length;
       if (end > wordTo) continue;
       if (!t.atStart && i === wordFrom && end !== wordTo) continue;

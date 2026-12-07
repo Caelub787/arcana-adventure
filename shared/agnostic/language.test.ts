@@ -102,11 +102,20 @@ describe("beginnings and endings, which only count where they belong", () => {
     expect(tokens("in")).toEqual(["I", "N"]);
     expect(tokens("re")).toEqual(["R", "E"]);
   });
+
+  it("which still holds once whole words are in play", () => {
+    // "in" has no symbol of its own, so it is still spelled out rather
+    // than taking the prefix IN with a single letter hanging off it.
+    expect(tokens("in", () => true)).toEqual(["I", "N"]);
+  });
 });
 
 describe("everything that is not a letter", () => {
   it("comes through exactly as it was", () => {
-    expect(tokens("hi, you!")).toEqual(["H", "I", ",", " ", "Y", "OU", "!"]);
+    // Nothing enabled beyond the sounds, so "you" is spelled out and the
+    // comma and the bang are written as themselves.
+    const sounds = (t: string) => !/^[A-Z]{2,}$/.test(t) || !["YOU", "THE", "AND"].includes(t);
+    expect(tokens("hi, you!", sounds)).toEqual(["H", "I", ",", " ", "Y", "OU", "!"]);
   });
 
   it("keeps numbers alone", () => {
@@ -140,8 +149,11 @@ describe("a key that is only half drawn", () => {
 
 describe("capitals", () => {
   it("are remembered, so the English comes back the way it was written", () => {
+    // "The" is a whole word with a symbol of its own here, so it is one
+    // piece rather than TH and E, and the capital is still remembered.
     const pieces = cutUp("The Thing");
-    expect(pieces[0]).toMatchObject({ token: "TH", text: "Th", caps: true });
+    expect(pieces[0]).toMatchObject({ token: "THE", text: "The", caps: true });
+    expect(pieces[2]).toMatchObject({ token: "TH", text: "Th", caps: true });
     expect(joinUp(pieces)).toBe("The Thing");
   });
 
@@ -181,5 +193,76 @@ describe("which pieces a language has turned on", () => {
 
   it("falls back to the alphabet on junk, rather than to nothing", () => {
     expect(tokensOn("{not json").size).toBe(26);
+  });
+});
+
+describe("whole words with a symbol of their own", () => {
+  const all = () => true;
+
+  it("takes the word rather than spelling it", () => {
+    // The point of the group: "and" having a mark of its own is what
+    // makes a script look old, the way & does.
+    expect(tokens("and", all)).toEqual(["AND"]);
+    expect(tokens("the", all)).toEqual(["THE"]);
+  });
+
+  it("only when it is the whole word", () => {
+    // Otherwise "sand" ends with the word "and" and "them" is "the" and m.
+    expect(tokens("sand", all)).not.toContain("AND");
+    expect(tokens("theme", all)).not.toContain("THE");
+  });
+
+  it("beats the letters and pairs that would swallow it", () => {
+    expect(tokens("of", all)).toEqual(["OF"]);
+  });
+
+  it("and is spelled out when the language has no symbol for it", () => {
+    const noWords = (t: string) => t !== "AND";
+    // ND is an end-of-word blend and needs a stem to hang off, so a three
+    // letter word falls all the way back to single letters.
+    expect(tokens("and", noWords)).toEqual(["A", "N", "D"]);
+  });
+
+  it("does not care about capitals", () => {
+    expect(tokens("And", all)).toEqual(tokens("and", all));
+  });
+
+  it("leaves single letter words to the alphabet", () => {
+    // A and I already have symbols as letters; two symbols for one thing
+    // would be a key that contradicts itself.
+    const words = AG_TOKEN_GROUPS.find((g) => g.id === "words")!.tokens;
+    expect(words.every((w) => w.length > 1)).toBe(true);
+  });
+});
+
+describe("punctuation with a symbol of its own", () => {
+  const all = () => true;
+
+  it("takes a mark the language has one for", () => {
+    expect(tokens("hi.", all)).toEqual(["H", "I", "."]);
+  });
+
+  it("takes the longest mark first", () => {
+    expect(tokens("wait...", all)).toContain("...");
+  });
+
+  it("writes a mark it has no symbol for as itself", () => {
+    const noStop = (t: string) => t !== ".";
+    const pieces = cutUp("hi.", noStop);
+    expect(pieces[pieces.length - 1]).toMatchObject({ token: "", text: "." });
+  });
+
+  it("and a space is always a space", () => {
+    // Nothing is gained by a symbol for the gap between words.
+    expect(tokens("a b", all)).toEqual(["A", " ", "B"]);
+  });
+});
+
+describe("what a new language starts with", () => {
+  it("has neither words nor punctuation turned on", () => {
+    // Both are choices about how a script looks, not things every
+    // language has.
+    expect(DEFAULT_ON).not.toContain("AND");
+    expect(DEFAULT_ON).not.toContain(".");
   });
 });
