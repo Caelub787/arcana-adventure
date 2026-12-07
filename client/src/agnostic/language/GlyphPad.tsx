@@ -126,7 +126,7 @@ export function GlyphPad({
   );
 
   return (
-    <div className="inline-flex flex-col gap-2 md:flex-row md:items-start" data-testid="ag-glyph-pad">
+    <div className="flex w-full min-w-0 flex-col gap-2 md:flex-row md:items-start" data-testid="ag-glyph-pad">
       {/* The letter being drawn: above on a narrow screen, to the left on
           a wide one. Out of the way of the pen either way. */}
       <div
@@ -142,7 +142,7 @@ export function GlyphPad({
         </span>
       </div>
 
-    <div className="inline-flex flex-col gap-1.5">
+    <div className="flex w-full min-w-0 flex-col gap-1.5 md:max-w-[320px]">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-[11px] text-stone-500">
           {trace ? "Tracing a picture" : ""}
@@ -171,9 +171,13 @@ export function GlyphPad({
 
       <svg
         ref={box}
-        width={w} height={h}
         viewBox={`0 0 ${w} ${h}`}
-        className={`rounded border border-stone-700 bg-stone-950 ${readOnly ? "" : "cursor-crosshair touch-none"}`}
+        // Width from whatever it is sitting in, not a fixed number of
+        // pixels: a 260 pixel pad on a phone pushes everything beside it
+        // off the side of the screen, which is where the controls were.
+        // The pointer maths reads the real box, so any size works.
+        style={{ width: "100%", height: "auto", touchAction: "none" }}
+        className={`block w-full rounded border border-stone-700 bg-stone-950 ${readOnly ? "" : "cursor-crosshair"}`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={finish}
@@ -224,35 +228,35 @@ export function GlyphPad({
       {/* Lining the picture up: how far in, and where. Fractions of the
           pad rather than pixels, so it behaves the same on a phone. */}
       {trace && onTrace && !readOnly && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-stone-500" data-testid="ag-glyph-trace-place">
-          <label className="flex items-center gap-1" title="Zoom the picture in or out">
+        <div className="flex w-full flex-col gap-1.5 text-[11px] text-stone-500 md:flex-row md:flex-wrap md:items-center md:gap-x-3 md:gap-y-1 md:text-[10px]" data-testid="ag-glyph-trace-place">
+          <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Zoom the picture in or out">
             Zoom
             <input
               type="range" min={20} max={400} step={5}
               value={Math.round(trace.scale * 100)}
               onChange={(e) => onTrace({ ...trace, scale: Number(e.target.value) / 100 })}
-              className="h-1 w-24 accent-amber-600"
+              className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
               data-testid="ag-glyph-trace-zoom"
             />
             {Math.round(trace.scale * 100)}%
           </label>
-          <label className="flex items-center gap-1" title="Move it left or right">
+          <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Move it left or right">
             Across
             <input
               type="range" min={-100} max={100} step={1}
               value={Math.round(trace.x * 100)}
               onChange={(e) => onTrace({ ...trace, x: Number(e.target.value) / 100 })}
-              className="h-1 w-24 accent-amber-600"
+              className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
               data-testid="ag-glyph-trace-x"
             />
           </label>
-          <label className="flex items-center gap-1" title="Move it up or down">
+          <label className="flex w-full items-center gap-2 md:w-auto md:gap-1" title="Move it up or down">
             Down
             <input
               type="range" min={-100} max={100} step={1}
               value={Math.round(trace.y * 100)}
               onChange={(e) => onTrace({ ...trace, y: Number(e.target.value) / 100 })}
-              className="h-1 w-24 accent-amber-600"
+              className="h-4 min-w-0 flex-1 accent-amber-600 md:h-1 md:w-24 md:flex-none"
               data-testid="ag-glyph-trace-y"
             />
           </label>
@@ -268,21 +272,21 @@ export function GlyphPad({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-col items-start gap-1.5 md:flex-row md:flex-wrap md:items-center md:gap-2">
         <span className="text-[10px] text-stone-500" data-testid="ag-glyph-strokes">
           {strokes.length === 0
             ? "Draw it. Above the top line and below the bottom are both allowed."
             : `${strokes.length} stroke${strokes.length === 1 ? "" : "s"}`}
         </span>
         {!readOnly && onTrace && (
-          <span className="ml-auto flex items-center gap-1.5">
+          <span className="flex w-full shrink-0 flex-wrap items-center gap-1.5 md:ml-auto md:w-auto">
             {trace && onTraceOpacity && (
-              <label className="flex items-center gap-1 text-[10px] text-stone-500" title="How strongly the picture shows through">
+              <label className="flex items-center gap-1.5 text-[11px] text-stone-500 md:text-[10px]" title="How strongly the picture shows through">
                 <input
                   type="range" min={5} max={100} step={5}
                   value={Math.round(traceOpacity * 100)}
                   onChange={(e) => onTraceOpacity(Number(e.target.value) / 100)}
-                  className="h-1 w-20 accent-amber-600"
+                  className="h-4 w-24 accent-amber-600 md:h-1 md:w-20"
                   data-testid="ag-glyph-trace-opacity"
                 />
                 {Math.round(traceOpacity * 100)}%
@@ -291,11 +295,12 @@ export function GlyphPad({
             <button
               type="button"
               onClick={() => pickTrace.current?.click()}
-              className="rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300 hover:border-amber-600"
+              className="inline-flex items-center rounded border border-stone-700 bg-stone-800 px-2 py-1 text-[11px] text-stone-300 hover:border-amber-600 md:px-1.5 md:py-0.5 md:text-[10px]"
               title="Put a picture behind this letter to trace"
               data-testid="ag-glyph-trace-pick"
             >
-              <ImageIcon className="h-3 w-3" />
+              <ImageIcon className="h-4 w-4 md:h-3 md:w-3" />
+              <span className="ml-1 md:hidden">{trace ? "Change" : "Trace a picture"}</span>
             </button>
             {trace && (
               <button

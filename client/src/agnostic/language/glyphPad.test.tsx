@@ -287,3 +287,59 @@ describe("moving the tracing picture about", () => {
     expect(screen.getByTestId("ag-glyph-trace")).toBeTruthy();
   });
 });
+
+/**
+ * Drawing on a phone.
+ *
+ * Everything in this app has to work on a phone, and this did not.
+ * Three separate reasons, each enough on its own: the pad was a fixed
+ * 260 pixels wide so it shoved the controls beside it off the edge of
+ * the screen, the sliders were a four pixel rail nobody can hit with a
+ * thumb, and the picture button was an icon with no label squeezed
+ * against the right edge.
+ */
+describe("on a phone", () => {
+  it("the pad is as wide as whatever it is in, not a fixed number of pixels", () => {
+    pad();
+    const svg = screen.getByTestId("ag-glyph-canvas");
+    expect(svg.getAttribute("width")).toBeNull();
+    expect((svg as any).style.width).toBe("100%");
+    expect(svg.getAttribute("viewBox")).toBeTruthy();
+  });
+
+  it("so nothing beside it gets pushed off the screen", () => {
+    pad();
+    expect(screen.getByTestId("ag-glyph-pad").className).toContain("w-full");
+  });
+
+  it("and the touch goes to the pen rather than to scrolling the page", () => {
+    // Without this a finger drags the sheet about and never draws.
+    pad();
+    expect((screen.getByTestId("ag-glyph-canvas") as any).style.touchAction).toBe("none");
+  });
+
+  it("which still holds on a sheet you cannot edit, so the page does not jump", () => {
+    render(<GlyphPad token="A" value="" onChange={vi.fn()} readOnly />);
+    expect((screen.getByTestId("ag-glyph-canvas") as any).style.touchAction).toBe("none");
+  });
+
+  it("the sliders are thick enough to hit with a thumb", () => {
+    render(
+      <GlyphPad
+        token="A" value="" onChange={vi.fn()}
+        trace={{ url: "a.png", scale: 1, x: 0, y: 0 }}
+        onTrace={vi.fn()} onTraceOpacity={vi.fn()}
+      />,
+    );
+    for (const id of ["ag-glyph-trace-zoom", "ag-glyph-trace-x", "ag-glyph-trace-y", "ag-glyph-trace-opacity"]) {
+      // Thick on a phone, thin again where there is a mouse.
+      expect(screen.getByTestId(id).className).toMatch(/h-4/);
+      expect(screen.getByTestId(id).className).toMatch(/md:h-1/);
+    }
+  });
+
+  it("and the picture button says what it does rather than being a bare icon", () => {
+    render(<GlyphPad token="A" value="" onChange={vi.fn()} onTrace={vi.fn()} />);
+    expect(screen.getByTestId("ag-glyph-trace-pick").textContent).toContain("Trace a picture");
+  });
+});

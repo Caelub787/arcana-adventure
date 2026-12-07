@@ -1365,6 +1365,15 @@ function LanguageKeyView(p: NodeViewProps) {
 
   return (
     <NodeViewWrapper>
+      {knowsIt && !mayEdit && viewer.isGM && (
+        // Player view is remembered per device, so a GM can be building
+        // on a desktop and locked out on a phone without anything
+        // saying so. Drawing simply does nothing, which reads as the
+        // pad being broken on mobile.
+        <div contentEditable={false} className="mb-2 rounded border border-stone-800 bg-stone-900/60 px-2 py-1 text-[11px] text-stone-400" data-testid="ag-language-locked-view">
+          The page is locked on this device, so there is nothing to draw with. Switch to GM view to draw.
+        </div>
+      )}
       {knowsIt ? (
         <LanguageKey
           shapes={shapes} glyphKey={glyphKey} on={on}
