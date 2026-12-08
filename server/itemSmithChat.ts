@@ -32,6 +32,7 @@ import {
   pendingFolderFor, approvedFolderFor, workingFolderFor, isPending, isWorking, isDraft, isSmithMade,
 } from "./itemSmith";
 import { APP_KNOWLEDGE, campaignKnowledge, smithableTypes } from "./itemSmithKnowledge";
+import { homeFolderFor } from "@shared/agnostic/homeFolders";
 import * as ledger from "./itemSmithBudget";
 import * as pc from "./itemSmithPc";
 import * as imageIndex from "./imageIndex";
@@ -1504,6 +1505,18 @@ export async function discard(store: ScopeStore, ids: string[], act: Acting): Pr
   return { gone, missed };
 }
 
+/**
+ * Where a sheet goes once it is approved.
+ *
+ * By the template it was made from for an item, because one type
+ * covers a sword, a potion and a length of rope; by its kind for
+ * everything else.
+ */
+export function homeFolder(store: ScopeStore, note: AgNote): string {
+  const template = note.templateId ? store.notes.get(note.templateId) : null;
+  return homeFolderFor(note.type, template?.name ?? null);
+}
+
 export async function approve(store: ScopeStore, ids: string[]): Promise<{ approved: string[]; missed: string[] }> {
   const approved: string[] = [];
   const missed: string[] = [];
@@ -1511,12 +1524,16 @@ export async function approve(store: ScopeStore, ids: string[]): Promise<{ appro
     const note = store.notes.get(id);
     if (!note || !isPending(note)) { missed.push(id); continue; }
     try {
-      // Out of Waiting and into Approved, and no further. Where a thing
-      // belongs in the campaign is a decision, and making it quietly on
-      // somebody's behalf is how a sheet ends up somewhere nobody meant to
-      // put it. Approving says "this is good"; moving it says "this is
-      // where it goes". Drag it wherever you like from here.
-      await store.run(async (cs) => { await store.putNote({ ...note, folder: approvedFolderFor(note.type) }, cs); });
+      // Out of the smith's folders and in with its own kind: a sword
+      // joins Weapons, a potion joins Consumables, an ability joins
+      // Abilities. It used to stop at "Item Smith/Approved/Items" on
+      // the grounds that where a thing belongs is the GM's decision.
+      // That is true of which shelf, and it is not worth leaving a
+      // hundred sheets in a pile to be right about: filing by what the
+      // thing is was never the contentious part, and it is one drag to
+      // move it. A folder is only a path written on the sheet, so this
+      // lands in the folder of that name the GM already made.
+      await store.run(async (cs) => { await store.putNote({ ...note, folder: homeFolder(store, note) }, cs); });
       approved.push(id);
     } catch (e: any) {
       console.error("Item smith: couldn't approve a sheet:", e?.message || e);

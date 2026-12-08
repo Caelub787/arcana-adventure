@@ -398,26 +398,34 @@ describe("the budget", () => {
 });
 
 describe("approving", () => {
-  it("moves it out of Waiting and into Approved, and no further", async () => {
-    // It deliberately does NOT get filed into the campaign proper. Where a
-    // thing belongs is a decision, and making it quietly on somebody's
-    // behalf is how a sheet ends up somewhere nobody meant to put it.
+  it("files it with its own kind instead of leaving it in a pile", async () => {
+    // It used to stop at "Item Smith/Approved/Items" and stay there for
+    // good, so a campaign that had been using the smith for a month had
+    // every sword, potion and length of rope it ever approved in one
+    // folder. A sword joins Weapons.
     const s = store();
     s.notes.set("p1", { id: "p1", name: "Sword", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items", templateId: "t1" });
     const out = await approve(s, ["p1"]);
     expect(out.approved).toEqual(["p1"]);
-    expect(s.notes.get("p1").folder).toBe("Item Smith/Approved/Items");
+    expect(s.notes.get("p1").folder).toBe("Weapons");
     expect(pendingOf(s)).toEqual([]);
   });
 
-  it("leaves it in the smith's folder, not the template's", async () => {
-    // The template lives in Gear/Weapons. Approving must not put the sheet
-    // there: the GM moves it when they decide that is where it goes.
+  it("by what the thing is, not where its template happens to live", async () => {
+    // The template sits in Gear/Weapons, which is where the GM keeps
+    // their templates. A sword made from it is not a template.
     const s = store();
     s.notes.set("p1", { id: "p1", name: "Sword", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items", templateId: "t1" });
     await approve(s, ["p1"]);
     expect(s.notes.get("p1").folder).not.toBe("Gear/Weapons");
-    expect(isSmithMade(s.notes.get("p1"))).toBe(true);
+    expect(isSmithMade(s.notes.get("p1"))).toBe(false);
+  });
+
+  it("and an item whose template has gone still lands somewhere", async () => {
+    const s = store();
+    s.notes.set("p2", { id: "p2", name: "Thing", type: "item", isTemplate: false, folder: "Item Smith/Waiting/Items", templateId: null });
+    await approve(s, ["p2"]);
+    expect(s.notes.get("p2").folder).toBe("Items");
   });
 
   it("stops it showing up as waiting a second time", async () => {

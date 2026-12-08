@@ -536,6 +536,10 @@ So: one message in, everything done, one list to approve at the end.
   answer; handing it over approves it on the way. "It is still in review,
   did you want it on Andrew too?" is a turn wasted on something the GM
   already said.
+- **Approving files it.** A sheet the GM approves leaves your folders and
+  joins its own kind: a sword goes to Weapons, a potion to Consumables, an
+  ability to Abilities. You do not have to say so every time, and you must
+  never tell the GM to go and file it themselves.
 - **Use the exact name given.** If the GM names an item, that is its name,
   letter for letter. Invent names only when asked to.
 - **Do not pad.** No sheets nobody asked for.

@@ -97,10 +97,29 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
     if (f?.options.isColor) { const v = effOf(f); return typeof v === "string" && /^#[0-9a-f]{3,8}$/i.test(v) ? v : undefined; }
     return f?.options.choiceColors?.[String(effOf(f) ?? "")];
   };
+  /**
+   * What is being worn or wielded goes to the top.
+   *
+   * An inventory is mostly things nobody is holding. The three that
+   * are, are the three the sheet is actually about, and hunting for a
+   * sword among forty herbs to see whether it is on is not reading a
+   * character sheet. Only where the list has an Equip column at all,
+   * and not when the sort is already set to it, or the arrow for
+   * ascending and descending would stop doing anything.
+   */
+  const hasEquip = columns.some((c) => c.ref === EQUIPPED && c.display === "toggle");
+  const equipFirst = hasEquip && sort !== EQUIPPED;
+  const isEquipped = (id: string) => !!effOf(fieldOf(id, EQUIPPED));
   const rows = ids
     .filter((id) => !q.trim() || (state.notes.get(id)?.name ?? "").toLowerCase().includes(q.trim().toLowerCase()))
     .filter((id) => !chip || (connCol(config.filterBy!) ? follow(state, id, config.filterBy!).some((x) => state.notes.get(x)?.name === chip) : textOf(id, config.filterBy!) === chip))
-    .sort((a, b) => { const x = sortVal(a), y = sortVal(b); const r = x < y ? -1 : x > y ? 1 : 0; return desc ? -r : r; });
+    .sort((a, b) => {
+      if (equipFirst) {
+        const on = (isEquipped(b) ? 1 : 0) - (isEquipped(a) ? 1 : 0);
+        if (on) return on;
+      }
+      const x = sortVal(a), y = sortVal(b); const r = x < y ? -1 : x > y ? 1 : 0; return desc ? -r : r;
+    });
   const sample = ids.length ? ids[0] : undefined;
 
   const canAddAsGM = viewer.isGM;
@@ -585,6 +604,9 @@ function RowName({ note }: { note: AgNote }) {
       onTouchEnd={cancel} onTouchMove={cancel}>{note.name || "Untitled"}</span>
   );
 }
+
+/** The value that says a thing is being worn or wielded. */
+const EQUIPPED = "equipped";
 
 /** A yes/no value as a button: "Equip" / "Equipped". */
 function ToggleCell({ field, label }: { field: AgField; label: string }) {

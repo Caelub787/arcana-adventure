@@ -11,7 +11,9 @@ import type { ScopeStore, ChangeSet } from "../store";
 import * as repo from "../repo";
 import * as docs from "../docs";
 import * as snap from "../snapshot";
-import { normalizeFolder } from "@shared/agnostic/folders";
+import { normalizeFolder, inFolder } from "@shared/agnostic/folders";
+import { SMITH_APPROVED } from "@shared/agnostic/smithFolders";
+import { homeFolderFor } from "@shared/agnostic/homeFolders";
 import { refreshSpeciesChoices } from "../species";
 import { applyWeaponType, refreshWeaponTypeChoices } from "../weaponTypes";
 import { syncCopyOwners } from "../copies";
@@ -65,7 +67,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 74;
+export const CA_KIT_LEVEL = 75;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -164,6 +166,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 72) await upgrade72(store);
   if (level < 73) await upgrade73(store);
   if (level < 74) await upgrade74(store);
+  if (level < 75) await upgrade75(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3721,5 +3724,33 @@ async function upgrade74(store: ScopeStore) {
       }
     }
     if (added) console.log(`[agnostic] CA kit: ${added} language(s) can take tracing pictures`);
+  });
+}
+
+/**
+ * Everything the smith already made, filed with its own kind.
+ *
+ * Approving used to leave a sheet in "Item Smith/Approved/Items", so a
+ * campaign that has been using the smith for a while has every sword,
+ * potion and length of rope it ever approved sitting in one pile.
+ * Approval files them now; this is the backlog.
+ *
+ * Only ever touches sheets still sitting in the smith's Approved
+ * folder. Anything the GM has already moved somewhere is left exactly
+ * where they put it.
+ */
+async function upgrade75(store: ScopeStore) {
+  await store.run(async (cs) => {
+    let filed = 0;
+    for (const n of Array.from(store.notes.values())) {
+      if (n.isTemplate) continue;
+      if (!inFolder(n.folder ?? "", SMITH_APPROVED)) continue;
+      const template = n.templateId ? store.notes.get(n.templateId) : null;
+      const home = homeFolderFor(n.type, template?.name ?? null);
+      if (!home || n.folder === home) continue;
+      await store.putNote({ ...n, folder: home }, cs);
+      filed++;
+    }
+    if (filed) console.log(`[agnostic] CA kit: filed ${filed} approved sheet(s) with their own kind`);
   });
 }
