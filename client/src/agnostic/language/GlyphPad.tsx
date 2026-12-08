@@ -17,8 +17,8 @@
  * Every stroke can be taken back, one at a time. A letter is four or
  * five strokes and the last one is the one that goes wrong.
  */
-import React, { useCallback, useRef, useState } from "react";
-import { Undo2, Trash2, Image as ImageIcon, X, Brush, PenTool, PaintBucket, Check, Hand, CornerUpRight, ZoomIn, Move, SlidersHorizontal } from "lucide-react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Undo2, Redo2, Trash2, Image as ImageIcon, X, Brush, PenTool, PaintBucket, Check, Hand, CornerUpRight, ZoomIn, Move, SlidersHorizontal } from "lucide-react";
 import { Pull } from "../Pull";
 import {
   GUIDE, encodeStrokes, decodeStrokes, strokePath, glyphPaths, tracePlacement, NO_TRACE,
@@ -31,6 +31,17 @@ const DOTS = 12;
 
 /** How near the first node a click has to be to close a pen path. */
 const CLOSE = 0.05;
+
+/**
+ * How near a node or a handle counts as pressing it.
+ *
+ * Divided by the zoom wherever it is used, so it stays the same size
+ * under the finger however far into the pad you are.
+ */
+const NEAR = 0.04;
+
+/** How far back undo goes. */
+const HISTORY = 60;
 
 /** The three tools, in the order somebody reaches for them. */
 const TOOLS: { id: AgTool | "fill" | "pan"; label: string; hint: string }[] = [
@@ -144,7 +155,23 @@ export function GlyphPad({
   /** How far into the pad, and what is in the middle of the view. */
   const [zoom, setZoom] = useState(1);
   const [eye, setEye] = useState<AgPoint>({ x: 0.5, y: 0.5 });
-  const panFrom = useRef<{ at: AgPoint; eye: AgPoint } | null>(null);
+  /**
+   * Moving the view about, counted in screen pixels.
+   *
+   * It used to measure the drag in pad coordinates, which move with the
+   * view: sliding the pad moved the thing the drag was being measured
+   * against, so the second event cancelled the first and the view sat
+   * there shaking. Zooming in was therefore useless, because there was
+   * no way to reach anything but the middle.
+   */
+  const panFrom = useRef<{ sx: number; sy: number; eye: AgPoint } | null>(null);
+  /** Fingers on the pad, for the two-finger move and pinch. */
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<
+    { gap: number; mid: AgPoint; zoom: number; view: { x: number; y: number; w: number; h: number } } | null
+  >(null);
+  /** Held space means drag to move about, whatever tool is picked. */
+  const spacing = useRef(false);
   /**
    * Break the curve leaving the next point.
    *
@@ -176,9 +203,29 @@ export function GlyphPad({
    * a node is set as it is put down rather than afterwards.
    */
   const [pen, setPen] = useState<AgNode[] | null>(null);
-  const pulling = useRef(false);
+  /**
+   * The node or handle under the hand.
+   *
+   * Placing a node leaves its outgoing handle held, which is how a pen
+   * tool works: press, and drag to say how the line leaves. Pressing a
+   * node already down does the same thing to that one, so a line that
+   * came out straight can be curved afterwards instead of being stuck
+   * that way. Shift moves the node itself.
+   */
+  const holding = useRef<{ kind: "out" | "in" | "node"; i: number; from?: AgPoint; node?: AgNode } | null>(null);
   const box = useRef<SVGSVGElement | null>(null);
   const was = useRef(value);
+  /**
+   * Undo, and the thing that was missing: redo.
+   *
+   * Closing a pen path turns the whole thing into one stroke, so undo
+   * after that takes the whole shape. Without a way forward again that
+   * is not an undo, it is a bin.
+   */
+  const [past, setPast] = useState<AgStroke[][]>([]);
+  const [future, setFuture] = useState<AgStroke[][]>([]);
+  /** Pen nodes taken back, so they can be put again. */
+  const [penFuture, setPenFuture] = useState<AgNode[]>([]);
 
   // The sheet changed underneath us (another symbol picked, or somebody
   // else drawing): take what it says rather than keeping stale strokes.
@@ -190,7 +237,13 @@ export function GlyphPad({
   if (value !== was.current) {
     was.current = value;
     const next = decodeStrokes(value);
-    if (encodeStrokes(next) !== encodeStrokes(strokes)) setStrokes(next);
+    if (encodeStrokes(next) !== encodeStrokes(strokes)) {
+      setStrokes(next);
+      // Somebody else's drawing, or a different symbol. Stepping back
+      // into our own history from here would write their work away.
+      setPast([]);
+      setFuture([]);
+    }
   }
 
   const put = useCallback((next: AgStroke[], done = false) => {
@@ -200,6 +253,13 @@ export function GlyphPad({
     if (done) onDone?.(encoded);
   }, [onChange, onDone]);
 
+  /** A change worth being able to step back out of. */
+  const commit = (next: AgStroke[]) => {
+    setPast((p) => [...p, strokes].slice(-HISTORY));
+    setFuture([]);
+    put(next, true);
+  };
+
   /** The part of the pad on screen, as fractions: left, top, width, height. */
   const view = {
     w: 1 / zoom,
@@ -207,6 +267,81 @@ export function GlyphPad({
     x: Math.max(0, Math.min(1 - 1 / zoom, eye.x - 1 / (2 * zoom))),
     y: Math.max(0, Math.min(1 - 1 / zoom, eye.y - 1 / (2 * zoom))),
   };
+
+  /** Where the box is on the screen right now. */
+  const rect = () => box.current?.getBoundingClientRect() ?? null;
+
+  /** Keep the middle of the view somewhere the view can actually be. */
+  const holdIn = (p: AgPoint, z: number): AgPoint => {
+    const half = 1 / (2 * z);
+    const low = Math.min(0.5, half);
+    const high = Math.max(0.5, 1 - half);
+    return { x: Math.max(low, Math.min(high, p.x)), y: Math.max(low, Math.min(high, p.y)) };
+  };
+
+  /**
+   * Zoom with one point of the pad pinned under the pointer.
+   *
+   * Zooming into the middle regardless of where you are looking is why
+   * the zoom was no use: every step threw away the bit being worked on.
+   */
+  const zoomAt = (z: number, pad: AgPoint, where: AgPoint) => {
+    const next = Math.max(PAD_ZOOM.min, Math.min(PAD_ZOOM.max, z));
+    setZoom(next);
+    setEye(holdIn({ x: pad.x - where.x / next + 1 / (2 * next), y: pad.y - where.y / next + 1 / (2 * next) }, next));
+  };
+
+  /**
+   * What the wheel and the keyboard need, kept fresh.
+   *
+   * Both are listened for the old way rather than through React, so
+   * that the page can actually be stopped from scrolling: React adds
+   * its wheel listener in the mode where asking it to stop does
+   * nothing, which is why the pad zoom did nothing and the sheet
+   * scrolled away underneath instead.
+   */
+  const live = useRef({ view, zoom, grab, trace, onTrace, readOnly });
+  useEffect(() => { live.current = { view, zoom, grab, trace, onTrace, readOnly }; });
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const wheeled = (e: WheelEvent) => {
+      const now = live.current;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const where = { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+      const pad = { x: now.view.x + where.x * now.view.w, y: now.view.y + where.y * now.view.h };
+      const step = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      // While the picture is being lined up the wheel belongs to the
+      // picture. The rest of the time it belongs to the pad.
+      if (now.grab && now.trace && now.onTrace) {
+        now.onTrace(zoomTrace(now.trace, now.trace.scale * step, pad));
+        return;
+      }
+      zoomAt(now.zoom * step, pad, where);
+    };
+    el.addEventListener("wheel", wheeled, { passive: false });
+    return () => el.removeEventListener("wheel", wheeled);
+  }, []);
+
+  // Space to move about without putting the pen down, the way every
+  // drawing program does it.
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => { if (e.code === "Space") spacing.current = true; };
+    const up = (e: KeyboardEvent) => { if (e.code === "Space") spacing.current = false; };
+    const gone = () => { spacing.current = false; };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", gone);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", gone);
+    };
+  }, []);
 
   /**
    * Where on the pad a pointer is.
@@ -253,9 +388,31 @@ export function GlyphPad({
       if (!inside) continue;
       const next = strokes.slice();
       next[i] = { ...s, fill: !s.fill, closed: true };
-      put(next, true);
+      commit(next);
       return;
     }
+  };
+
+  /** Everything in the middle of being done, dropped. */
+  const letGo = () => {
+    grabFrom.current = null;
+    panFrom.current = null;
+    holding.current = null;
+    setDrawing(null);
+  };
+
+  /** Start a two-finger move and pinch from the fingers that are down. */
+  const startPinch = () => {
+    const two = Array.from(fingers.current.values());
+    if (two.length < 2) return;
+    const r = rect();
+    if (!r) return;
+    pinch.current = {
+      gap: Math.max(1, Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y)),
+      mid: { x: (two[0].x + two[1].x) / 2, y: (two[0].y + two[1].y) / 2 },
+      zoom,
+      view: { ...view },
+    };
   };
 
   const down = (e: React.PointerEvent) => {
@@ -266,32 +423,74 @@ export function GlyphPad({
     e.stopPropagation();
     try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* not capturable */ }
 
-    // Grabbing the picture comes before every tool: it is a different
-    // thing being moved, and it is only on while it is being lined up.
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // A second finger means moving about, never a second line. Whatever
+    // the first finger had started is dropped rather than left as a
+    // stray mark across the letter.
+    if (fingers.current.size >= 2) { letGo(); startPinch(); return; }
+
+    // Moving about beats every tool: the middle button, a held space,
+    // or the Move tool itself. Without one of these, zooming in puts
+    // the middle of the pad on screen and leaves you there.
+    if (e.button === 1 || spacing.current || tool === "pan") {
+      panFrom.current = { sx: e.clientX, sy: e.clientY, eye };
+      return;
+    }
+
+    // Grabbing the picture comes before the drawing tools: it is a
+    // different thing being moved, and it is only on while it is
+    // being lined up.
     if (grab && trace && onTrace) { grabFrom.current = { at: p, trace }; return; }
-    if (tool === "pan") { panFrom.current = { at: p, eye }; return; }
     if (tool === "fill") { fillAt(p); return; }
 
     if (tool === "pen") {
-      // Clicking back on the first node closes the shape, which is how
-      // anything that gets filled in has to end.
-      const first = pen?.[0];
-      if (pen && pen.length >= 2 && first && Math.hypot(p.x - first.x, p.y - first.y) <= CLOSE) {
-        put([...strokes, { tool: "pen", width, fill: false, closed: true, nodes: pen }], true);
+      const near = NEAR / zoom;
+      const nodes = pen ?? [];
+
+      // A handle already pulled out: move that one alone.
+      for (let i = nodes.length - 1; i >= 0; i--) {
+        for (const kind of ["out", "in"] as const) {
+          const h = nodes[i][kind];
+          if (h && Math.hypot(p.x - h.x, p.y - h.y) <= near) { holding.current = { kind, i }; return; }
+        }
+      }
+
+      // Back on the first node closes the shape, which is how anything
+      // that gets filled in has to end.
+      const first = nodes[0];
+      if (nodes.length >= 2 && first && !e.shiftKey && Math.hypot(p.x - first.x, p.y - first.y) <= CLOSE) {
+        commit([...strokes, { tool: "pen", width, fill: false, closed: true, nodes }]);
         setPen(null);
+        setPenFuture([]);
         return;
       }
-      pulling.current = true;
-      const nodes = [...(pen ?? [])];
+
+      // A node already down. Dragging it pulls its curve out, which is
+      // the whole point: a line that came out straight can be bent
+      // afterwards rather than being stuck that way for good. Shift
+      // moves the node itself.
+      for (let i = nodes.length - 1; i >= 0; i--) {
+        if (Math.hypot(p.x - nodes[i].x, p.y - nodes[i].y) <= near) {
+          holding.current = e.shiftKey
+            ? { kind: "node", i, from: p, node: nodes[i] }
+            : { kind: "out", i };
+          return;
+        }
+      }
+
+      const next = nodes.slice();
       // Alt, or the Corner button: the handle out of the point before
       // this one goes, so the line arrives here straight rather than
       // carrying the last curve on.
-      if ((corner || e.altKey) && nodes.length) {
-        const last = { ...nodes[nodes.length - 1] };
+      if ((corner || e.altKey) && next.length) {
+        const last = { ...next[next.length - 1] };
         delete last.out;
-        nodes[nodes.length - 1] = last;
+        next[next.length - 1] = last;
       }
-      setPen([...nodes, { x: p.x, y: p.y }]);
+      next.push({ x: p.x, y: p.y });
+      holding.current = { kind: "out", i: next.length - 1 };
+      setPen(next);
+      setPenFuture([]);
       setCorner(false);
       return;
     }
@@ -299,6 +498,38 @@ export function GlyphPad({
   };
 
   const move = (e: React.PointerEvent) => {
+    if (readOnly) return;
+    if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Two fingers: slide the view about and pinch it bigger, together.
+    if (pinch.current && fingers.current.size >= 2) {
+      const two = Array.from(fingers.current.values());
+      const r = rect();
+      if (!r || !r.width || !r.height) return;
+      const was = pinch.current;
+      const gap = Math.max(1, Math.hypot(two[0].x - two[1].x, two[0].y - two[1].y));
+      const mid = { x: (two[0].x + two[1].x) / 2, y: (two[0].y + two[1].y) / 2 };
+      const started = { x: (was.mid.x - r.left) / r.width, y: (was.mid.y - r.top) / r.height };
+      const pad = { x: was.view.x + started.x * was.view.w, y: was.view.y + started.y * was.view.h };
+      zoomAt(was.zoom * (gap / was.gap), pad, { x: (mid.x - r.left) / r.width, y: (mid.y - r.top) / r.height });
+      return;
+    }
+
+    if (panFrom.current) {
+      if (e.buttons === 0) { panFrom.current = null; return; }
+      const r = rect();
+      if (!r || !r.width || !r.height) return;
+      const from = panFrom.current;
+      // Measured in pixels on the screen, which do not move when the
+      // view does. Measuring it in pad coordinates meant each move
+      // undid the one before and the pad simply shook.
+      setEye(holdIn({
+        x: from.eye.x - ((e.clientX - from.sx) / r.width) * view.w,
+        y: from.eye.y - ((e.clientY - from.sy) / r.height) * view.h,
+      }, zoom));
+      return;
+    }
+
     if (grabFrom.current) {
       if (e.buttons === 0) { grabFrom.current = null; return; }
       const now = at(e);
@@ -316,32 +547,38 @@ export function GlyphPad({
       onTrace?.(next);
       return;
     }
-    if (tool === "pan" && panFrom.current) {
-      if (e.buttons === 0) { panFrom.current = null; return; }
-      const now = at(e);
-      if (!now) return;
-      const from = panFrom.current;
-      // The point under the finger stays under the finger.
-      setEye({
-        x: Math.max(0, Math.min(1, from.eye.x - (now.x - from.at.x))),
-        y: Math.max(0, Math.min(1, from.eye.y - (now.y - from.at.y))),
-      });
-      return;
-    }
-    // Dragging just after placing a pen node pulls its handles out, the
-    // way a pen tool does: one side towards the drag, the other mirrored.
-    if (tool === "pen" && pulling.current && pen?.length) {
+    // Dragging a pen node, or one of its handles. Placing a node leaves
+    // its outgoing handle held, so a new point behaves the same as one
+    // that has been sitting there for a while.
+    if (tool === "pen" && holding.current && pen?.length) {
       const p = at(e);
       if (!p) return;
-      if (e.buttons === 0) { pulling.current = false; return; }
+      if (e.buttons === 0) { holding.current = null; return; }
+      const held = holding.current;
       const nodes = pen.slice();
-      const last = { ...nodes[nodes.length - 1] };
-      last.out = { x: p.x, y: p.y };
-      // Alt breaks the pair, the way it does in a drawing program: the
-      // handle behind stays where it was and only the one ahead moves,
-      // so the curve can change direction at this point.
-      if (!e.altKey) last.in = { x: last.x - (p.x - last.x), y: last.y - (p.y - last.y) };
-      nodes[nodes.length - 1] = last;
+      const i = Math.min(held.i, nodes.length - 1);
+      const node = { ...nodes[i] };
+
+      if (held.kind === "node" && held.from && held.node) {
+        // Shifting the point itself: its handles go with it, or the
+        // curve either side snaps about as it moves.
+        const dx = p.x - held.from.x;
+        const dy = p.y - held.from.y;
+        const was = held.node;
+        node.x = was.x + dx;
+        node.y = was.y + dy;
+        if (was.out) node.out = { x: was.out.x + dx, y: was.out.y + dy };
+        if (was.in) node.in = { x: was.in.x + dx, y: was.in.y + dy };
+      } else {
+        const side: "out" | "in" = held.kind === "out" ? "out" : "in";
+        const other: "out" | "in" = side === "out" ? "in" : "out";
+        node[side] = { x: p.x, y: p.y };
+        // Alt breaks the pair, the way it does in a drawing program: the
+        // handle behind stays where it was and only the one being pulled
+        // moves, so the curve can change direction at this point.
+        if (!e.altKey) node[other] = { x: node.x - (p.x - node.x), y: node.y - (p.y - node.y) };
+      }
+      nodes[i] = node;
       setPen(nodes);
       return;
     }
@@ -359,32 +596,73 @@ export function GlyphPad({
 
   const finish = (e: React.PointerEvent) => {
     try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* already gone */ }
+    fingers.current.delete(e.pointerId);
+    if (fingers.current.size < 2) pinch.current = null;
+    if (panFrom.current) { panFrom.current = null; return; }
     if (grabFrom.current) { grabFrom.current = null; return; }
-    if (tool === "pan") { panFrom.current = null; return; }
-    if (tool === "pen") { pulling.current = false; return; }
+    if (tool === "pen") { holding.current = null; return; }
     if (!drawing) return;
     const done = drawing;
     setDrawing(null);
     // Thinned and curved on the way in, so what is stored is what is
     // shown and a wobble does not become a control point.
     const made = brushStroke(done, width, { smoothing });
-    if (made) put([...strokes, made], true);
+    if (made) commit([...strokes, made]);
   };
 
   /** Finish an open pen path, leaving it as an outline. */
   const endPen = () => {
     if (!pen || pen.length < 2) { setPen(null); return; }
-    put([...strokes, { tool: "pen", width, fill: false, closed: false, nodes: pen }], true);
+    commit([...strokes, { tool: "pen", width, fill: false, closed: false, nodes: pen }]);
     setPen(null);
+    setPenFuture([]);
   };
+
+  const canUndo = !!pen?.length || past.length > 0 || strokes.length > 0;
+  const canRedo = penFuture.length > 0 || future.length > 0;
 
   const undo = () => {
     // The pen's unfinished path first: taking back a node is what undo
     // means while one is being drawn.
-    if (pen?.length) { setPen(pen.length > 1 ? pen.slice(0, -1) : null); return; }
-    put(strokes.slice(0, -1), true);
+    if (pen?.length) {
+      setPenFuture([pen[pen.length - 1], ...penFuture].slice(0, HISTORY));
+      setPen(pen.length > 1 ? pen.slice(0, -1) : null);
+      return;
+    }
+    // Nothing of ours to step back through, but there are strokes: a
+    // symbol opened from the sheet. Taking the last one off is still
+    // what undo means, and now it can be put back.
+    if (!past.length) {
+      if (!strokes.length) return;
+      setFuture([strokes, ...future].slice(0, HISTORY));
+      put(strokes.slice(0, -1), true);
+      return;
+    }
+    setPast(past.slice(0, -1));
+    setFuture([strokes, ...future].slice(0, HISTORY));
+    put(past[past.length - 1], true);
   };
-  const clear = () => { setPen(null); put([], true); };
+
+  /**
+   * Forward again.
+   *
+   * The missing half. Closing a pen path makes the whole outline one
+   * stroke, so one undo takes all of it, and with no way forward that
+   * is four minutes of work gone with no way back.
+   */
+  const redo = () => {
+    if (penFuture.length && tool === "pen") {
+      setPen([...(pen ?? []), penFuture[0]]);
+      setPenFuture(penFuture.slice(1));
+      return;
+    }
+    if (!future.length) return;
+    setFuture(future.slice(1));
+    setPast([...past, strokes].slice(-HISTORY));
+    put(future[0], true);
+  };
+
+  const clear = () => { setPen(null); setPenFuture([]); commit([]); };
 
   const w = size;
   const h = Math.round(size * 1.15);
@@ -516,20 +794,30 @@ export function GlyphPad({
       )}
 
       <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[11px] text-stone-500">
+        <span className="text-[11px] text-stone-500" data-testid="ag-glyph-hint">
           {tool === "pen" && pen?.length
-            ? "Click the first point to close it, or Finish to leave it open."
-            : trace ? "Tracing a picture" : ""}
+            ? "Drag a point to bend the line into it. Shift drags the point itself, alt breaks the curve. First point closes it, or Finish."
+            : zoom > 1
+              ? "Scroll to zoom. Two fingers, the middle button or a held space move you about."
+              : trace ? "Tracing a picture" : "Scroll to zoom in."}
         </span>
         {!readOnly && (
           <span className="flex items-center gap-1">
             <button
-              type="button" onClick={undo} disabled={!strokes.length && !pen?.length}
+              type="button" onClick={undo} disabled={!canUndo}
               className="rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300 hover:border-amber-600 disabled:opacity-40"
               title="Take back the last stroke"
               data-testid="ag-glyph-undo"
             >
               <Undo2 className="h-3 w-3" />
+            </button>
+            <button
+              type="button" onClick={redo} disabled={!canRedo}
+              className="rounded border border-stone-700 bg-stone-800 px-1.5 py-0.5 text-[10px] text-stone-300 hover:border-amber-600 disabled:opacity-40"
+              title="Put back what undo took"
+              data-testid="ag-glyph-redo"
+            >
+              <Redo2 className="h-3 w-3" />
             </button>
             <button
               type="button" onClick={clear} disabled={!strokes.length && !pen?.length}
@@ -557,15 +845,6 @@ export function GlyphPad({
         // No draggable attribute here: the SVG typings have no such
         // property, and refusing the drag outright does the same job.
         onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
-        onWheel={(e) => {
-          // Only while the picture is being grabbed, or this steals the
-          // page scroll from somebody reading the sheet.
-          if (!grab || !trace || !onTrace) return;
-          e.preventDefault();
-          e.stopPropagation();
-          const p = at(e as unknown as React.PointerEvent);
-          onTrace(zoomTrace(trace, trace.scale * (e.deltaY < 0 ? 1.12 : 1 / 1.12), p ?? { x: 0.5, y: 0.5 }));
-        }}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={finish}
@@ -633,7 +912,11 @@ export function GlyphPad({
               <g key={i}>
                 {n.out && <line x1={n.x * w} y1={n.y * h} x2={n.out.x * w} y2={n.out.y * h} stroke="#78716c" strokeWidth={1} />}
                 {n.in && <line x1={n.x * w} y1={n.y * h} x2={n.in.x * w} y2={n.in.y * h} stroke="#78716c" strokeWidth={1} />}
-                <circle cx={n.x * w} cy={n.y * h} r={i === 0 ? 4 : 3} fill={i === 0 ? "#fbbf24" : "#fde68a"} />
+                {/* Something to actually take hold of. A handle drawn as
+                    a bare line has nothing at the end of it to press. */}
+                {n.out && <circle cx={n.out.x * w} cy={n.out.y * h} r={3} fill="#a8a29e" data-testid={`ag-glyph-pen-out-${i}`} />}
+                {n.in && <circle cx={n.in.x * w} cy={n.in.y * h} r={3} fill="#a8a29e" data-testid={`ag-glyph-pen-in-${i}`} />}
+                <circle cx={n.x * w} cy={n.y * h} r={i === 0 ? 4 : 3} fill={i === 0 ? "#fbbf24" : "#fde68a"} data-testid={`ag-glyph-pen-node-${i}`} />
               </g>
             ))}
           </g>

@@ -860,3 +860,161 @@ describe("zooming from the slider", () => {
     expect(under(after).y).toBeCloseTo(under(was).y, 5);
   });
 });
+
+describe("the pen tool, once a point is already down", () => {
+  /** Put the pen tool on and place two points. */
+  function penned() {
+    const bits = pad();
+    fireEvent.click(screen.getByText("Pen"));
+    // Place, then release without dragging: a plain click, which is
+    // what everybody does.
+    fireEvent.pointerDown(bits.svg, { clientX: 20, clientY: 20, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(bits.svg, { clientX: 20, clientY: 20, pointerId: 1 });
+    fireEvent.pointerDown(bits.svg, { clientX: 80, clientY: 80, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(bits.svg, { clientX: 80, clientY: 80, pointerId: 1 });
+    return bits;
+  }
+
+  it("lets you go back and bend a line that came out straight", () => {
+    // The complaint, exactly: click a point down and the edge into it
+    // is straight for ever, because the only moment you could pull a
+    // handle out was the press that placed it.
+    const { svg } = penned();
+    expect(screen.queryByTestId("ag-glyph-pen-out-1")).toBeNull();
+    fireEvent.pointerDown(svg, { clientX: 80, clientY: 80, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 95, clientY: 60, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(svg, { clientX: 95, clientY: 60, pointerId: 1 });
+    expect(screen.getByTestId("ag-glyph-pen-out-1")).toBeTruthy();
+    // And the other side with it, so the line arrives curved too.
+    expect(screen.getByTestId("ag-glyph-pen-in-1")).toBeTruthy();
+  });
+
+  it("and the first point as well, without that counting as closing it", () => {
+    const { svg } = penned();
+    fireEvent.pointerDown(svg, { clientX: 20, clientY: 20, pointerId: 1, buttons: 1, shiftKey: true });
+    fireEvent.pointerMove(svg, { clientX: 30, clientY: 30, pointerId: 1, buttons: 1, shiftKey: true });
+    fireEvent.pointerUp(svg, { clientX: 30, clientY: 30, pointerId: 1 });
+    // Still an unfinished path rather than a committed shape.
+    expect(screen.getByTestId("ag-glyph-pen-path")).toBeTruthy();
+  });
+
+  it("gives the handles something to take hold of", () => {
+    // A handle drawn as a bare line has nothing at the end to press.
+    const { svg } = penned();
+    fireEvent.pointerDown(svg, { clientX: 80, clientY: 80, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 95, clientY: 60, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(svg, { clientX: 95, clientY: 60, pointerId: 1 });
+    const handle = screen.getByTestId("ag-glyph-pen-out-1");
+    expect(handle.tagName.toLowerCase()).toBe("circle");
+    expect(Number(handle.getAttribute("r"))).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("putting back what undo took", () => {
+  it("is offered at all, which it was not", () => {
+    // Closing a pen path makes the whole outline one stroke, so one
+    // undo takes the lot. With no way forward that is a bin.
+    pad();
+    expect(screen.getByTestId("ag-glyph-redo")).toBeTruthy();
+  });
+
+  it("is dead until there is something to put back", () => {
+    pad();
+    expect((screen.getByTestId("ag-glyph-redo") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("brings a whole shape back after undo took it", () => {
+    const two = encodeStrokes([aStroke([0, 0], [1, 1]), aStroke([1, 0], [0, 1])]);
+    const onDone = vi.fn();
+    render(<GlyphPad token="A" value={two} onChange={vi.fn()} onDone={onDone} />);
+    fireEvent.click(screen.getByTestId("ag-glyph-undo"));
+    expect(decodeStrokes(onDone.mock.calls[0][0])).toHaveLength(1);
+    expect((screen.getByTestId("ag-glyph-redo") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByTestId("ag-glyph-redo"));
+    expect(decodeStrokes(onDone.mock.calls[1][0])).toHaveLength(2);
+  });
+
+  it("and a pen node too", () => {
+    const { svg } = pad();
+    fireEvent.click(screen.getByText("Pen"));
+    for (const [x, y] of [[20, 20], [50, 50], [80, 30]] as [number, number][]) {
+      fireEvent.pointerDown(svg, { clientX: x, clientY: y, pointerId: 1, buttons: 1 });
+      fireEvent.pointerUp(svg, { clientX: x, clientY: y, pointerId: 1 });
+    }
+    const nodes = () => screen.getByTestId("ag-glyph-pen-path").querySelectorAll("[data-testid^='ag-glyph-pen-node-']").length;
+    expect(nodes()).toBe(3);
+    fireEvent.click(screen.getByTestId("ag-glyph-undo"));
+    expect(nodes()).toBe(2);
+    fireEvent.click(screen.getByTestId("ag-glyph-redo"));
+    expect(nodes()).toBe(3);
+  });
+});
+
+describe("getting about while zoomed in", () => {
+  it("the wheel zooms the pad instead of scrolling the sheet away", () => {
+    const { svg } = pad();
+    const before = svg.getAttribute("viewBox");
+    const wheel = new WheelEvent("wheel", { deltaY: -120, clientX: 20, clientY: 20, bubbles: true, cancelable: true });
+    fireEvent(svg, wheel);
+    // Stopped, so the page stays where it is.
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(svg.getAttribute("viewBox")).not.toBe(before);
+  });
+
+  it("and zooms towards the pointer, not the middle", () => {
+    // Zooming into the middle regardless of where you are working
+    // throws away the bit being worked on at every step.
+    const { svg } = pad();
+    fireEvent(svg, new WheelEvent("wheel", { deltaY: -120, clientX: 10, clientY: 10, bubbles: true, cancelable: true }));
+    const [x, y] = (svg.getAttribute("viewBox") ?? "").split(" ").map(Number);
+    expect(x).toBeLessThan(25);
+    expect(y).toBeLessThan(29);
+  });
+
+  it("a held middle button slides the view about", () => {
+    const { svg } = pad();
+    fireEvent(svg, new WheelEvent("wheel", { deltaY: -120, clientX: 50, clientY: 57, bubbles: true, cancelable: true }));
+    fireEvent(svg, new WheelEvent("wheel", { deltaY: -120, clientX: 50, clientY: 57, bubbles: true, cancelable: true }));
+    const before = svg.getAttribute("viewBox");
+    fireEvent.pointerDown(svg, { clientX: 50, clientY: 57, pointerId: 1, buttons: 4, button: 1 });
+    fireEvent.pointerMove(svg, { clientX: 20, clientY: 57, pointerId: 1, buttons: 4 });
+    fireEvent.pointerUp(svg, { clientX: 20, clientY: 57, pointerId: 1 });
+    expect(svg.getAttribute("viewBox")).not.toBe(before);
+  });
+
+  it("and the slide keeps going the same way instead of shaking on the spot", () => {
+    // It used to measure the drag in pad coordinates, which move with
+    // the view, so every move cancelled the one before and the pad sat
+    // there juddering. That is why the zoom was no use at all.
+    const { svg } = pad();
+    for (let i = 0; i < 3; i++) {
+      fireEvent(svg, new WheelEvent("wheel", { deltaY: -120, clientX: 50, clientY: 57, bubbles: true, cancelable: true }));
+    }
+    const leftOf = () => Number((svg.getAttribute("viewBox") ?? "").split(" ")[0]);
+    fireEvent.pointerDown(svg, { clientX: 70, clientY: 57, pointerId: 1, buttons: 4, button: 1 });
+    fireEvent.pointerMove(svg, { clientX: 60, clientY: 57, pointerId: 1, buttons: 4 });
+    const one = leftOf();
+    fireEvent.pointerMove(svg, { clientX: 50, clientY: 57, pointerId: 1, buttons: 4 });
+    const two = leftOf();
+    fireEvent.pointerMove(svg, { clientX: 40, clientY: 57, pointerId: 1, buttons: 4 });
+    const three = leftOf();
+    expect(two).toBeGreaterThan(one);
+    expect(three).toBeGreaterThan(two);
+  });
+
+  it("two fingers move about and pinch, and leave no stray mark", () => {
+    const { svg, onDone } = pad();
+    fireEvent.pointerDown(svg, { clientX: 30, clientY: 30, pointerId: 1, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 35, clientY: 35, pointerId: 1, buttons: 1 });
+    const before = svg.getAttribute("viewBox");
+    fireEvent.pointerDown(svg, { clientX: 70, clientY: 70, pointerId: 2, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 85, clientY: 85, pointerId: 2, buttons: 1 });
+    fireEvent.pointerMove(svg, { clientX: 15, clientY: 15, pointerId: 1, buttons: 1 });
+    fireEvent.pointerUp(svg, { clientX: 15, clientY: 15, pointerId: 1 });
+    fireEvent.pointerUp(svg, { clientX: 85, clientY: 85, pointerId: 2 });
+    expect(svg.getAttribute("viewBox")).not.toBe(before);
+    // The line the first finger had started is dropped, not left
+    // smeared across the letter.
+    expect(onDone).not.toHaveBeenCalled();
+  });
+});
