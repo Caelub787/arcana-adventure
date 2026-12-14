@@ -127,27 +127,36 @@ describe("a character picking its languages", () => {
 
   it("can have several, since most characters do", () => {
     // A connections block rather than a select: a select is one answer.
-    expect(ca).toMatch(/links\("languages_known", \[\], CHARACTER_LANGUAGES_CONFIG\)/);
+    expect(ca).toMatch(/kind: "links", label: "languages_known"/);
   });
 
-  it("is on the sheet beside the traits, not in with the numbers", () => {
-    expect(ca).toMatch(/\.\.\.traitsNodes\(\),\s*\n\s*\.\.\.languagesNodes\(\),/);
+  it("sits in the row of chips at the top, where the typed box was", () => {
+    // Not a section of its own with a heading further down. That is a
+    // lot of furniture for three words.
+    const chips = ca.slice(ca.indexOf("export function identityChips"), ca.indexOf("TRAIT_ICON_COLUMNS"));
+    expect(chips).toMatch(/bg_languages/);
+    expect(chips).toMatch(/kind: "links", label: "languages_known"/);
+    expect(chips).toMatch(/text: "LANGUAGES"/);
+  });
+
+  it("and nowhere else on the page", () => {
+    // Put on the end of a sheet whose Traits block had been moved into
+    // a tab, it landed outside the tabs: on every tab at once.
+    expect(ca).not.toMatch(/\.\.\.languagesNodes\(\)/);
+    expect(ca).not.toMatch(/links\("languages_known"/);
   });
 
   it("reaches sheets that already exist", () => {
-    expect(up).toMatch(/putLanguagesOnCharacters/);
+    expect(up).toMatch(/languagesOntoTheChip/);
   });
 
-  it("without being added twice to one that has it", () => {
-    expect(up).toMatch(/languages_known"\).length\) return;/);
-  });
-
-  it("and the first pass left whatever was typed into the old box alone", () => {
-    // Reading "Old Veridish" and guessing which sheet it means would be
-    // wrong as often as right, and quietly wrong at that.
-    const at = up.indexOf("async function putLanguagesOnCharacters");
-    const fn = up.slice(at, up.indexOf("\nasync function", at + 10));
-    expect(fn).not.toMatch(/field\.set|putField|"languages"/);
+  it("taking off the section those sheets were given", () => {
+    const at = up.indexOf("async function languagesOntoTheChip");
+    const fn = up.slice(at, up.indexOf("\n/**", at + 10));
+    expect(fn).toMatch(/frag\.delete\(at, 1\)/);
+    // And the heading above it, or the sheet keeps a Languages heading
+    // with nothing underneath.
+    expect(fn).toMatch(/heading/);
   });
 });
 
@@ -160,6 +169,9 @@ describe("the typed in box it replaces", () => {
   );
   const chips = ca.slice(ca.indexOf("export function identityChips"), ca.indexOf("TRAIT_ICON_COLUMNS"));
   const migration = up.slice(up.indexOf("async function upgrade76"));
+  const links = require("fs").readFileSync(
+    require("path").join(process.cwd(), "client/src/agnostic/links.tsx"), "utf8",
+  );
 
   it("is off the sheet", () => {
     // Two Languages on one sheet, one of them a box you type into that
@@ -195,23 +207,25 @@ describe("the typed in box it replaces", () => {
     expect(migration).not.toMatch(/removeField\(.*typed|value: ""/);
   });
 
-  it("the list reaches a sheet whose Traits block somebody took off", () => {
-    // The first attempt gave up when there was no Traits block to sit
-    // under, which left those sheets with the typed box and nothing else.
-    expect(migration).toMatch(/else appendNodes\(frag, languagesNodes\(\)/);
-  });
-
   it("and it is drawn in a layout the browser actually knows", () => {
     // "chips" was not one of them, so it quietly came out as a table of
     // one column.
     expect(ca).not.toMatch(/layout: "chips"/);
     const at = ca.indexOf("CHARACTER_LANGUAGES_CONFIG = {");
     const cfg = ca.slice(at, ca.indexOf("};", at));
-    expect(cfg).toMatch(/layout: "cards"/);
-    // And the name shows without being hunted for: the icons layout
-    // keeps it behind a hover, which on a phone is a long press on a
-    // picture of nothing.
-    expect(cfg).not.toMatch(/layout: "icons"/);
+    expect(cfg).toMatch(/layout: "tags"/);
+    expect(links).toMatch(/config\.layout === "tags"/);
+  });
+
+  it("and the name shows without being hunted for", () => {
+    // The icons layout keeps it behind a hover, which on a phone is a
+    // long press on a picture of nothing.
+    const tags = links.slice(links.indexOf('if (config.layout === "tags")'), links.indexOf('if (config.layout === "icons")'));
+    expect(tags).toMatch(/state\.notes\.get\(id\)\?\.name/);
+    expect(tags).toMatch(/ag-links-tag-/);
+    // Takeable off, and addable to, without opening anything.
+    expect(tags).toMatch(/ag-links-untag-/);
+    expect(tags).toMatch(/ag-links-add/);
   });
 });
 

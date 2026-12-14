@@ -593,7 +593,6 @@ function characterTemplate(beast = false): AgSnapshot {
     ...vitalsNodes(initiative),
     canvas("cv_identity", 648, 162),
     ...traitsNodes(),
-    ...languagesNodes(),
     hr(),
     framed(s, "wounds", "HeartPulse", "Wounds", [val("wounds_count", { look: { bold: true } })], [
       links("wounds", [{ ref: "severity", display: "badge" }, { ref: "location", display: "badge" }, { ref: "", display: "effects" }], {
@@ -722,18 +721,23 @@ export function vitalsNodes(initiativeActionId: string | null): DocNode[] {
     ], VITALS_LOOK),
   ];
 }
+/** The width of the chip row: four chips and the gaps between them. */
+const CHIP_W = 152;
+const CHIP_ROW_W = CHIP_W * 4 + 8 * 3;
+
 /**
  * Species, size, age… as chips (no Level — C.A. goes by rank — and DC is
- * up in the vitals).
+ * up in the vitals); Languages runs the whole last row.
  *
- * Languages used to run the whole last row here, as a box you typed into.
- * It is a list of the campaign's own language sheets now, further down the
- * Overview, so that writing in one of them opens for whoever can read it.
- * Two Languages on one sheet, one of them a dead end, was worse than
- * either on its own.
+ * Languages is the odd one. It was a box you typed into, so "Old
+ * Veridish" was a word and nothing else; it is the campaign's own
+ * language sheets now, so that a passage written in one opens for
+ * whoever can read it. It stays here, the size and shape it was, as
+ * name tags with an Add beside them rather than a section of its own
+ * with a heading further down the page.
  */
 export function identityChips(): Record<string, unknown>[] {
-  const chip = (key: string, label: string, iconName: string, suffix?: string, w = 152) => ({ key, label, iconName, suffix, w });
+  const chip = (key: string, label: string, iconName: string, suffix?: string, w = CHIP_W) => ({ key, label, iconName, suffix, w });
   const grid = [
     [chip(SPECIES_FIELD, "Species", "Dna"), chip("size", "Size", "Ruler"), chip("age", "Age", "Clock"), chip("birthday", "Birthday", "CalendarDays")],
     [chip("speed", "Speed", "Footprints", "ft"), chip("fly_speed", "Fly speed", "Feather", "ft"), chip("swim_speed", "Swim speed", "Waves", "ft"), chip("lifespan", "Lifespan", "Hourglass", "yrs")],
@@ -748,6 +752,12 @@ export function identityChips(): Record<string, unknown>[] {
       x += c.w + 8;
     });
   });
+  // The same box, the same label underneath, with the picker where the
+  // typed words used to be.
+  const y = 4 + grid.length * 52;
+  chips.push({ id: "bg_languages", x: 4, y, w: CHIP_ROW_W, h: 46, z: 0, widget: { kind: "shape", shape: "rect", color: "rgba(41,37,36,0.6)", border: "#d4a24c55", radius: 8 } });
+  chips.push({ id: "v_languages", x: 12, y: y + 3, w: CHIP_ROW_W - 16, h: 26, z: 1, widget: { kind: "links", label: "languages_known", columns: [], config: CHARACTER_LANGUAGES_CONFIG, look: { tooltip: CHARACTER_LANGUAGES_HELP } } });
+  chips.push({ id: "l_languages", x: 12, y: y + 29, w: CHIP_ROW_W - 16, h: 12, z: 1, widget: { kind: "text", text: "LANGUAGES", fontSize: 9, color: "#8a8178", align: "left" } });
   return chips;
 }
 export const TRAIT_ICON_COLUMNS = [{ ref: "summary", display: "text" }, { ref: "", display: "effects" }, { ref: "", display: "rolls" }];
@@ -757,14 +767,6 @@ export const TRAIT_ICON_CONFIG = {
 /** The character's traits as small icons on the Overview. */
 export function traitsNodes(): DocNode[] {
   return [h(3, icon("Star", GILT, 18), " Traits ", tip(TRAITS_HELP)), links("traits", TRAIT_ICON_COLUMNS, TRAIT_ICON_CONFIG)];
-}
-
-/** The languages the character can read, picked from the campaign's own. */
-export function languagesNodes(): DocNode[] {
-  return [
-    h(3, icon("Languages", GILT, 18), " Languages ", tip(CHARACTER_LANGUAGES_HELP)),
-    links("languages_known", [], CHARACTER_LANGUAGES_CONFIG),
-  ];
 }
 
 /** The six attribute boxes on the Skills tab's canvas: a name and a number each. */
@@ -1562,14 +1564,15 @@ export const LANGUAGE_KEY_HELP = "Which letter or pair each symbol stands for. T
  * hand, and changing live the moment a character is given one.
  */
 export const CHARACTER_LANGUAGES_CONFIG = {
-  // "chips" was not one of the layouts the browser knows, so this quietly
-  // came out as a one column table. Cards: the name of the language is
-  // the whole point of the row, and the icons layout keeps names behind
-  // a hover, which on a phone is a long press on a picture of nothing.
-  layout: "cards",
+  // A row of name tags, the size the typed-in box was. "chips" was not
+  // one of the layouts the browser knew, so this quietly came out as a
+  // one column table; a heading and a section of its own is a lot of
+  // furniture for three words, and the tags read the way the typed box
+  // did.
+  layout: "tags",
   add: { types: ["language"], reverse: "speakers", existing: true },
   remove: "disconnect",
-  emptyText: "None yet: press Add to give this character a language it can read.",
+  emptyText: "None yet: press Add.",
 };
 export const CHARACTER_LANGUAGES_HELP = "The languages this character can read. Picked from the campaign's languages rather than typed, so a passage written in one of them opens for this character's player the moment you add it here, with nothing to reload.";
 

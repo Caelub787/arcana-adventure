@@ -40,7 +40,7 @@ import {
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
   itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
-  languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE, languagesNodes, LANGUAGE_ON_HELP, LANGUAGE_TRACE_HELP,
+  languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE, LANGUAGE_ON_HELP, LANGUAGE_TRACE_HELP,
   skillTemplateSnapshot, skillSheetValues, SKILL_TEMPLATES_FOLDER, SKILL_SHEETS_FOLDER, SHEET_SUMMARY_HELP,
   INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
   RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
@@ -67,7 +67,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 76;
+export const CA_KIT_LEVEL = 77;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -168,6 +168,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 74) await upgrade74(store);
   if (level < 75) await upgrade75(store);
   if (level < 76) await upgrade76(store);
+  if (level < 77) await upgrade77(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3638,35 +3639,6 @@ async function upgrade72(store: ScopeStore) {
     if (summary) await store.putField({ ...summary, value: "The tongue nearly everyone shares. Written in plain English, so there is nothing to convert and nothing to draw." }, cs);
     console.log("[agnostic] CA kit: added Common");
   });
-  await putLanguagesOnCharacters(store);
-}
-
-/**
- * The Languages block on every character sheet that has not got one.
- *
- * Added below Traits on the Overview, where the traits already are, so
- * it sits with the other "what this character is" things rather than in
- * with the numbers.
- *
- * The old typed-in Languages box is left exactly where it is. Reading
- * "Old Veridish" and guessing which language sheet it means would be
- * wrong as often as right, and quietly wrong at that.
- */
-async function putLanguagesOnCharacters(store: ScopeStore) {
-  const sheets = Array.from(store.notes.values()).filter((n) => n.type === "character" || n.type === "beast");
-  let added = 0;
-  for (const note of sheets) {
-    await editPage(note, (_doc, frag) => {
-      if (findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === "languages_known").length) return;
-      const traits = findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === "traits")[0];
-      if (!traits) return;
-      const at = frag.toArray().indexOf(traits);
-      if (at < 0) return;
-      insertNodes(frag, at + 1, languagesNodes() as any);
-      added++;
-    });
-  }
-  if (added) console.log(`[agnostic] CA kit: put Languages on ${added} sheet(s)`);
 }
 
 /**
@@ -3813,23 +3785,50 @@ async function upgrade76(store: ScopeStore) {
     }
   });
 
-  for (const note of sheets) {
-    await editPage(note, (doc, frag) => {
-      // The typed box goes: the canvas is drawn again from the kit's own
-      // list of chips, which no longer has one.
-      relayIdentityCanvas(doc);
-      if (findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === "languages_known").length) return;
-      // And the list goes on, below Traits where it belongs, or at the
-      // end for a sheet whose Traits block somebody took off. The first
-      // attempt at this gave up when Traits was missing, which left
-      // those sheets with the typed box and nothing else.
-      const traits = findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === "traits")[0];
-      const at = traits ? frag.toArray().indexOf(traits) : -1;
-      if (at >= 0) insertNodes(frag, at + 1, languagesNodes() as any);
-      else appendNodes(frag, languagesNodes() as any);
-    });
-  }
+  for (const note of sheets) await languagesOntoTheChip(note);
 
   if (linked) console.log(`[agnostic] CA kit: ${linked} language(s) moved from the typed box onto the sheets that knew them`);
   if (leftOver) console.log(`[agnostic] CA kit: ${leftOver} typed language name(s) match no language sheet; left on the Values tab`);
+}
+
+/**
+ * The languages go back where the typed box was.
+ *
+ * Replacing the box with a list of the campaign's own language sheets
+ * gave it a heading and a section of its own, which is a lot of
+ * furniture for three words and a long way from the row of chips it
+ * used to sit in. Worse, on a sheet whose Traits block had been moved
+ * into a tab there was nowhere above to put it, so it went on the end
+ * of the page — which is outside the tabs, and therefore on every one
+ * of them at once.
+ *
+ * So: off the page, and onto the identity canvas as a row of name tags
+ * the size the box was. Same place, same box, same label underneath,
+ * and you pick from the campaign's languages instead of typing a word.
+ */
+async function languagesOntoTheChip(note: AgNote) {
+  await editPage(note, (doc, frag) => {
+    // Drawn again from the kit's own list of chips, which now has the
+    // picker in it.
+    relayIdentityCanvas(doc);
+    for (const el of findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === "languages_known")) {
+      const at = frag.toArray().indexOf(el);
+      if (at < 0) continue;
+      frag.delete(at, 1);
+      // The heading that was put above it goes too, or the sheet keeps
+      // a Languages heading with nothing under it.
+      const before = at > 0 ? frag.get(at - 1) : null;
+      if (before instanceof Y.XmlElement && before.nodeName === "heading" && (before.toString() || "").includes("Languages")) {
+        frag.delete(at - 1, 1);
+      }
+    }
+  });
+}
+
+/** For campaigns that already had the section put on them. */
+async function upgrade77(store: ScopeStore) {
+  for (const note of Array.from(store.notes.values())) {
+    if (note.type !== "character" && note.type !== "beast") continue;
+    await languagesOntoTheChip(note);
+  }
 }

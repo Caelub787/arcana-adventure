@@ -294,6 +294,53 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
 
   const empty = <div className="px-2 py-3 text-stone-500 text-xs text-center">{ids.length ? "Nothing matches." : config.emptyText || `Nothing connected as “${label}” yet.`}</div>;
 
+  /**
+   * A row of name tags, for a list that belongs on one line.
+   *
+   * The languages a character reads were a box you typed into, in the
+   * row of chips at the top of a character sheet. Making them real
+   * sheets turned that into a section of its own with a heading, which
+   * is a lot of furniture for three words. This is the picker, the size
+   * the typed box was.
+   */
+  if (config.layout === "tags") {
+    return (
+      <div className="flex h-full w-full flex-wrap items-center gap-1 overflow-auto" style={fontStyle} data-testid="ag-links">
+        {rows.map((id) => {
+          const col = accentOf(id) ?? noteColor(state, id) ?? "#d4a24c";
+          return (
+            <span key={id} data-no-open className="inline-flex h-6 items-center gap-1 rounded-full border pl-1.5 pr-1 text-[11px] font-semibold"
+              style={{ borderColor: col, color: col, background: `color-mix(in srgb, ${col} 14%, transparent)` }}>
+              <button type="button" onClick={(e) => { e.stopPropagation(); openNote(id); }}
+                className="hover:brightness-125" data-testid={`ag-links-tag-${state.notes.get(id)?.name}`}>
+                {state.notes.get(id)?.name || "Untitled"}
+              </button>
+              {canRemove(id) && (
+                <button type="button" onClick={(e) => { e.stopPropagation(); remove(id); }}
+                  className="grid h-4 w-4 place-items-center rounded-full text-stone-400 hover:bg-red-950/50 hover:text-red-300"
+                  title={removeMode === "delete" ? "Delete" : "Take it off"}
+                  data-testid={`ag-links-untag-${state.notes.get(id)?.name}`}>
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </span>
+          );
+        })}
+        {!rows.length && <span className="text-[11px] text-stone-500">{config.emptyText || "None yet."}</span>}
+        {mayAdd && (
+          <button type="button" onClick={() => (viaPath ? openAddPath() : openAdd())}
+            className="inline-flex h-6 items-center gap-0.5 rounded-full border border-stone-700 px-1.5 text-[11px] text-stone-400 hover:border-amber-600 hover:text-amber-200"
+            data-testid="ag-links-add">
+            <Plus className="h-3 w-3" /> Add
+          </button>
+        )}
+        {adding && <AgSelector title={`Add to ${viaPath ? state.notes.get(addHost)?.name ?? lastLabel : label.replace(/_/g, " ")}`} items={adding} onPick={(id) => void pick(id)} onHold={config.add?.copy ? (id) => setHowMany(adding.find((i) => i.id === id) ?? null) : undefined} onClose={() => setAdding(null)} keepOpen hint={holdHint} emptyText="Nothing to add yet, the GM makes templates for these." testId="ag-links-add-selector" />}
+        {qtyUi}
+        {pickingHost && <AgSelector title="Add to which one?" items={pickingHost} onPick={(id) => { setPickingHost(null); setAddHost(id); void openAdd(id); }} onClose={() => setPickingHost(null)} testId="ag-links-add-host" />}
+      </div>
+    );
+  }
+
   if (config.layout === "icons") {
     return (
       <div className="space-y-1.5" style={fontStyle} data-testid="ag-links">

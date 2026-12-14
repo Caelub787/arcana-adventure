@@ -664,7 +664,12 @@ export interface AgLinksConfig {
    * rolls work right there; click it (double-tap / hold on a phone) to open it.
    * A button shows every one in full, remembered per viewer on their device.
    */
-  layout?: "table" | "cards" | "icons";
+  /**
+   * tags: a row of name tags, for a short list that belongs on one line
+   * (the languages a character reads, in the row of chips at the top of
+   * a character sheet) rather than in a section of its own.
+   */
+  layout?: "table" | "cards" | "icons" | "tags";
   /** Icons shown in full: their columns (default), or each one's whole page. */
   expand?: "columns" | "page";
   /** Icons: their size in pixels (default 40). */
