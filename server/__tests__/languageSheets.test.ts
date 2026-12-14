@@ -142,12 +142,76 @@ describe("a character picking its languages", () => {
     expect(up).toMatch(/languages_known"\).length\) return;/);
   });
 
-  it("and leaves whatever was typed into the old box alone", () => {
+  it("and the first pass left whatever was typed into the old box alone", () => {
     // Reading "Old Veridish" and guessing which sheet it means would be
     // wrong as often as right, and quietly wrong at that.
     const at = up.indexOf("async function putLanguagesOnCharacters");
     const fn = up.slice(at, up.indexOf("\nasync function", at + 10));
     expect(fn).not.toMatch(/field\.set|putField|"languages"/);
+  });
+});
+
+describe("the typed in box it replaces", () => {
+  const ca = require("fs").readFileSync(
+    require("path").join(process.cwd(), "server/agnostic/kits/ca.ts"), "utf8",
+  );
+  const up = require("fs").readFileSync(
+    require("path").join(process.cwd(), "server/agnostic/kits/upgrade.ts"), "utf8",
+  );
+  const chips = ca.slice(ca.indexOf("export function identityChips"), ca.indexOf("TRAIT_ICON_COLUMNS"));
+  const migration = up.slice(up.indexOf("async function upgrade76"));
+
+  it("is off the sheet", () => {
+    // Two Languages on one sheet, one of them a box you type into that
+    // does nothing, is worse than either on its own: the one at the top
+    // is the one you see.
+    expect(chips).not.toMatch(/chip\("languages"/);
+  });
+
+  it("and off the template, so a new character does not start with one", () => {
+    expect(ca).not.toMatch(/\.text\("languages", "Languages"/);
+    expect(migration).toMatch(/removeField/);
+  });
+
+  it("but what was typed in it is carried across where the name matches", () => {
+    // "Common" on forty sheets is forty links, not forty people being
+    // asked to do it by hand.
+    expect(migration).toMatch(/reverseLabel: "languages_known"/);
+    expect(migration).toMatch(/label: "speakers"/);
+  });
+
+  it("splitting a list the way somebody would have written it", () => {
+    expect(migration).toMatch(/typed\.split/);
+  });
+
+  it("without linking the same language twice", () => {
+    expect(migration).toMatch(/already\.has\(lang\.id\)/);
+  });
+
+  it("and nothing typed is thrown away", () => {
+    // A name matching no sheet stays in the field, which is still on
+    // the Values tab. Deleting it would be guessing.
+    expect(migration).toMatch(/leftOver/);
+    expect(migration).not.toMatch(/removeField\(.*typed|value: ""/);
+  });
+
+  it("the list reaches a sheet whose Traits block somebody took off", () => {
+    // The first attempt gave up when there was no Traits block to sit
+    // under, which left those sheets with the typed box and nothing else.
+    expect(migration).toMatch(/else appendNodes\(frag, languagesNodes\(\)/);
+  });
+
+  it("and it is drawn in a layout the browser actually knows", () => {
+    // "chips" was not one of them, so it quietly came out as a table of
+    // one column.
+    expect(ca).not.toMatch(/layout: "chips"/);
+    const at = ca.indexOf("CHARACTER_LANGUAGES_CONFIG = {");
+    const cfg = ca.slice(at, ca.indexOf("};", at));
+    expect(cfg).toMatch(/layout: "cards"/);
+    // And the name shows without being hunted for: the icons layout
+    // keeps it behind a hover, which on a phone is a long press on a
+    // picture of nothing.
+    expect(cfg).not.toMatch(/layout: "icons"/);
   });
 });
 

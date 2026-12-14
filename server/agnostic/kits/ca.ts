@@ -516,7 +516,7 @@ function characterTemplate(beast = false): AgSnapshot {
   s.choice(SPECIES_FIELD, "Species", [NO_SPECIES], NO_SPECIES).tip(SPECIES_FIELD, SPECIES_FIELD_HELP)
     .choice("size", "Size", ["Tiny", "Small", "Medium", "Large", "Huge"], "Medium")
     .num("speed", "Speed", 30).num("fly_speed", "Fly Speed", 0).num("swim_speed", "Swim Speed", 15)
-    .num("age", "Age", 20).text("birthday", "Birthday", "", { isDate: true }).text("languages", "Languages", "Common");
+    .num("age", "Age", 20).text("birthday", "Birthday", "", { isDate: true });
   // Rank — read straight off the Energy Pool, never set by hand.
   s.num("energy_pool", "Energy Pool", 0, { min: 0 })
     .calc("rank_index", "Rank step", RANK_FORMULAS.rank_index)
@@ -722,13 +722,21 @@ export function vitalsNodes(initiativeActionId: string | null): DocNode[] {
     ], VITALS_LOOK),
   ];
 }
-/** Species, size, age… as chips (no Level — C.A. goes by rank — and DC is up in the vitals); Languages runs the whole last row. */
+/**
+ * Species, size, age… as chips (no Level — C.A. goes by rank — and DC is
+ * up in the vitals).
+ *
+ * Languages used to run the whole last row here, as a box you typed into.
+ * It is a list of the campaign's own language sheets now, further down the
+ * Overview, so that writing in one of them opens for whoever can read it.
+ * Two Languages on one sheet, one of them a dead end, was worse than
+ * either on its own.
+ */
 export function identityChips(): Record<string, unknown>[] {
   const chip = (key: string, label: string, iconName: string, suffix?: string, w = 152) => ({ key, label, iconName, suffix, w });
   const grid = [
     [chip(SPECIES_FIELD, "Species", "Dna"), chip("size", "Size", "Ruler"), chip("age", "Age", "Clock"), chip("birthday", "Birthday", "CalendarDays")],
     [chip("speed", "Speed", "Footprints", "ft"), chip("fly_speed", "Fly speed", "Feather", "ft"), chip("swim_speed", "Swim speed", "Waves", "ft"), chip("lifespan", "Lifespan", "Hourglass", "yrs")],
-    [chip("languages", "Languages", "Languages", undefined, 152 * 4 + 8 * 3)],
   ];
   const chips: Record<string, unknown>[] = [];
   grid.forEach((row, r) => {
@@ -1554,12 +1562,16 @@ export const LANGUAGE_KEY_HELP = "Which letter or pair each symbol stands for. T
  * hand, and changing live the moment a character is given one.
  */
 export const CHARACTER_LANGUAGES_CONFIG = {
-  layout: "chips", expand: "none",
+  // "chips" was not one of the layouts the browser knows, so this quietly
+  // came out as a one column table. Cards: the name of the language is
+  // the whole point of the row, and the icons layout keeps names behind
+  // a hover, which on a phone is a long press on a picture of nothing.
+  layout: "cards",
   add: { types: ["language"], reverse: "speakers", existing: true },
   remove: "disconnect",
   emptyText: "None yet: press Add to give this character a language it can read.",
 };
-export const CHARACTER_LANGUAGES_HELP = "The languages this character can read. Picked from the campaign's languages rather than typed, so a passage written in one of them opens for this character's player the moment you add it here, with nothing to reload. The old typed-in box is still below if you had anything in it.";
+export const CHARACTER_LANGUAGES_HELP = "The languages this character can read. Picked from the campaign's languages rather than typed, so a passage written in one of them opens for this character's player the moment you add it here, with nothing to reload.";
 
 export const LANGUAGE_ON_HELP = "Which pairs and compounds this language actually uses. The twenty six letters are on from the start; everything else is off until you say this language has it, because no language has all of them and a hundred and seven to scroll past is not a place to begin. Turning one on adds it to the key to be drawn, and the writing starts using it. Turning it off puts the words back to single letters without throwing the drawing away, so you can change your mind.";
 

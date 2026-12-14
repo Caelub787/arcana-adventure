@@ -67,7 +67,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 75;
+export const CA_KIT_LEVEL = 76;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -167,6 +167,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 73) await upgrade73(store);
   if (level < 74) await upgrade74(store);
   if (level < 75) await upgrade75(store);
+  if (level < 76) await upgrade76(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3753,4 +3754,82 @@ async function upgrade75(store: ScopeStore) {
     }
     if (filed) console.log(`[agnostic] CA kit: filed ${filed} approved sheet(s) with their own kind`);
   });
+}
+
+/**
+ * The Languages box on a character sheet becomes a picker.
+ *
+ * It was a line of text you typed into, sitting in the identity chips
+ * at the top of the Overview. A list of the campaign's own language
+ * sheets was added below Traits a while back and the typed box was
+ * left where it was, on the grounds that reading "Old Veridish" and
+ * guessing which sheet it meant would be wrong as often as right.
+ *
+ * Two Languages on one sheet, one of them a dead end, turned out to be
+ * worse than either on its own: the one at the top is the one you see,
+ * and it does nothing. So the box comes off, and what was typed in it
+ * is carried across wherever the name matches a language sheet exactly.
+ *
+ * Anything that does not match is left in the field, which is still on
+ * the sheet's Values tab. Nothing typed is thrown away.
+ */
+async function upgrade76(store: ScopeStore) {
+  const languages = Array.from(store.notes.values()).filter((n) => n.type === "language" && !n.isTemplate);
+  const byName = new Map(languages.map((n) => [n.name.trim().toLowerCase(), n]));
+  const sheets = Array.from(store.notes.values()).filter((n) => n.type === "character" || n.type === "beast");
+
+  let linked = 0;
+  let leftOver = 0;
+  await store.run(async (cs) => {
+    for (const note of sheets) {
+      if (note.isTemplate) {
+        // The template keeps no data worth saving, so the dead field goes
+        // and characters made from here on do not start with one.
+        const dead = store.fieldsByNote.get(note.id)?.get("languages");
+        if (dead) await store.removeField(dead.id, cs);
+        continue;
+      }
+      const typed = String(store.fieldsByNote.get(note.id)?.get("languages")?.value ?? "");
+      if (!typed.trim()) continue;
+      // "Common, Old Veridish and Draconic" is three.
+      const names = typed.split(/[,;\/]|\band\b/i).map((w) => w.trim()).filter(Boolean);
+      const already = new Set(
+        store.linksOf(note.id)
+          .filter((l) => l.toNoteId === note.id && l.reverseLabel === "languages_known")
+          .map((l) => l.fromNoteId),
+      );
+      for (const name of names) {
+        const lang = byName.get(name.toLowerCase());
+        if (!lang) { leftOver++; continue; }
+        if (already.has(lang.id)) continue;
+        already.add(lang.id);
+        await store.putLink({
+          id: randomUUID(), fromNoteId: lang.id, toNoteId: note.id,
+          label: "speakers", reverseLabel: "languages_known",
+          acl: { view: "inherit", edit: "inherit" }, createdAt: Date.now(),
+        }, cs);
+        linked++;
+      }
+    }
+  });
+
+  for (const note of sheets) {
+    await editPage(note, (doc, frag) => {
+      // The typed box goes: the canvas is drawn again from the kit's own
+      // list of chips, which no longer has one.
+      relayIdentityCanvas(doc);
+      if (findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === "languages_known").length) return;
+      // And the list goes on, below Traits where it belongs, or at the
+      // end for a sheet whose Traits block somebody took off. The first
+      // attempt at this gave up when Traits was missing, which left
+      // those sheets with the typed box and nothing else.
+      const traits = findAll(frag, (e) => e.nodeName === "agLinks" && e.getAttribute("label") === "traits")[0];
+      const at = traits ? frag.toArray().indexOf(traits) : -1;
+      if (at >= 0) insertNodes(frag, at + 1, languagesNodes() as any);
+      else appendNodes(frag, languagesNodes() as any);
+    });
+  }
+
+  if (linked) console.log(`[agnostic] CA kit: ${linked} language(s) moved from the typed box onto the sheets that knew them`);
+  if (leftOver) console.log(`[agnostic] CA kit: ${leftOver} typed language name(s) match no language sheet; left on the Values tab`);
 }
