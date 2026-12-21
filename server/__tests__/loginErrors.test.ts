@@ -36,6 +36,8 @@ describe("telling a server problem apart from bad input", () => {
     expect(looksLikeDatabaseDown({ code: "ECONNREFUSED", message: "connect ECONNREFUSED" })).toBe(true);
     expect(looksLikeDatabaseDown(new Error("Your project has exceeded the compute time quota."))).toBe(true);
     expect(looksLikeDatabaseDown(new Error("Connection terminated unexpectedly"))).toBe(true);
+    // Exactly what Neon sent on 2026-12-21 when the free plan ran out.
+    expect(looksLikeDatabaseDown({ code: "53000", message: "Your account or project has exceeded the quota. Upgrade your plan to increase limits." })).toBe(true);
     expect(looksLikeDatabaseDown(new Error("column \"x\" does not exist"))).toBe(false);
   });
 

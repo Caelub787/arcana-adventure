@@ -21,7 +21,7 @@ export function looksLikeDatabaseDown(err: unknown): boolean {
   const e = err as { code?: unknown; message?: unknown } | null;
   const code = typeof e?.code === "string" ? e.code : "";
   const message = typeof e?.message === "string" ? e.message : String(err ?? "");
-  if (/^(ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|57P01|57P03|53300|08\d{3})$/.test(code)) return true;
+  if (/^(ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|57P01|57P03|53000|53300|08\d{3})$/.test(code)) return true;
   return /quota|compute time|endpoint.*(disabled|suspended)|connection (terminated|refused|timeout)|timeout exceeded when trying to connect|too many connections|getaddrinfo|websocket/i.test(message);
 }
 
