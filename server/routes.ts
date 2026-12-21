@@ -11,6 +11,7 @@ import { insertUserSchema, insertCampaignSchema, insertCharacterSchema, insertTo
 import bcrypt from "bcryptjs";
 import { WebSocketServer } from "ws";
 import { sendPasswordResetEmail } from "./email";
+import { normalizeEmail, sendAuthServerError } from "./authHelpers";
 import crypto from "crypto";
 import { db } from "./db";
 import { visibleEvents, gregorianCalendar, rowFromCalendar, rowFromDate, dateAtInstant, instantOf, todayDay, afterTurns } from "@shared/calendar";
@@ -3648,9 +3649,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.post("/api/login", async (req, res) => {
+    const { email: rawEmail, password, rememberMe } = req.body ?? {};
+    const email = normalizeEmail(rawEmail);
+    if (!email || typeof password !== "string" || password.length === 0) {
+      return res.status(400).json({ error: "Enter your email and password" });
+    }
     try {
-      const { email: rawEmail, password, rememberMe } = req.body;
-      const email = rawEmail?.toLowerCase?.().trim();
       console.log(`[LOGIN] Attempt for email: ${email}`);
       
       const user = await storage.getUserByEmail(email);
@@ -3686,7 +3690,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         } 
       });
     } catch (err) {
-      res.status(400).json({ error: "Invalid input" });
+      sendAuthServerError(res, "LOGIN", err, "logging in");
     }
   });
 
@@ -3748,7 +3752,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Password reset routes
   app.post("/api/forgot-password", async (req, res) => {
     try {
-      const { email } = req.body;
+      // Same cleanup as login and sign up, or a capital letter or a trailing
+      // space from a phone keyboard finds no account and sends nothing.
+      const email = normalizeEmail(req.body?.email);
       console.log(`[PASSWORD RESET] Request received for email: ${email}`);
       
       if (!email) {
@@ -3782,8 +3788,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json({ message: "If an account with that email exists, a password reset link has been sent." });
     } catch (err) {
-      console.error("[PASSWORD RESET] Error:", err);
-      res.status(500).json({ error: "Failed to send reset email" });
+      sendAuthServerError(res, "PASSWORD RESET", err, "sending the reset email");
     }
   });
 
@@ -3816,8 +3821,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json({ message: "Password successfully reset" });
     } catch (err) {
-      console.error("Reset password error:", err);
-      res.status(500).json({ error: "Failed to reset password" });
+      sendAuthServerError(res, "RESET PASSWORD", err, "resetting your password");
     }
   });
 
