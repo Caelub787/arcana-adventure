@@ -53,7 +53,9 @@ app.use(session({
     pool,
     createTableIfMissing: true,
     tableName: 'session',
-    pruneSessionInterval: 900 // Prune expired sessions every 15 minutes
+    // Once a day. Every prune is a query, and a query every 15 minutes
+    // kept the database awake (and billed) around the clock.
+    pruneSessionInterval: 24 * 60 * 60
   }),
   secret: process.env.SESSION_SECRET || 'arcana-adventures-secret-key',
   resave: false,
@@ -835,93 +837,19 @@ export default async function runApp(
     }
     // Agnostic campaigns set up for particular accounts (each runs once).
     void runAgnosticProvisioning();
-    // And carry on looking at the picture library, if there is any left.
-    void keepLookingAtPictures();
+    // Nothing about the picture library starts here. The item smith's look
+    // through the pictures runs only when the owner presses Refresh in the
+    // image library (see /api/ca/item-smith/images/catch-up).
   });
 }
 
 /**
- * Pick the picture library back up where the last run left it.
+ * The item smith's picture check never starts on its own.
  *
- * This is the whole reason the item smith could not find a picture. The
- * pass was only ever started by somebody opening a conversation, and it
- * lives in this process, so every deploy killed it halfway. On a day with
- * ten deploys it never got near the end of eight thousand pictures, so
- * "has everything been looked at" was never true, so nothing it made ever
- * got one. Each run did real work and threw none of it away, and each run
- * also started from further along than the last; it simply never arrived.
- *
- * So the server starts it itself, and after a restart it carries on. A
- * minute in, because a deploy is the busiest the box ever is and this is
- * not urgent, and quietly: it costs nothing when there is nothing to do,
- * since a caption already written is never written twice.
+ * It used to come round every five minutes for as long as the server was
+ * up, and every round read the database. Neon puts a database to sleep
+ * after about five minutes of quiet, so it never slept: the free plan's
+ * hours ran out on 2026-12-21 and took every login down with them. The
+ * owner had already asked for it to run only when they refresh the image
+ * library, so that is now the only thing that starts it.
  */
-const UPKEEP_EVERY = 5 * 60_000;
-
-async function keepLookingAtPictures(): Promise<void> {
-  await new Promise((r) => setTimeout(r, 60_000));
-  // Over and over, not once. The computer that does the looking is a
-  // laptop: asleep at the one moment this used to run meant nothing ran
-  // for the rest of the day, and the only way out was a button. A pass
-  // takes hours, so this comes round every few minutes and almost always
-  // finds one already going, which costs nothing.
-  for (;;) {
-    try {
-      await onePass();
-    } catch (e: any) {
-      console.error("[images] couldn't carry on looking at the library:", e?.message || e);
-    }
-    await new Promise((r) => setTimeout(r, UPKEEP_EVERY));
-  }
-}
-
-/** One go at starting, or carrying on with, the pass. */
-async function onePass(): Promise<void> {
-  const { itemSmith } = await import("./itemSmith");
-  const smith = itemSmith();
-  // Not `!smith?.api`. The key and the owner's computer are two ways of
-  // answering and neither is required — that is the whole point of the
-  // PC-only setup. Asking for an API client here meant that on a
-  // deployment with no key this never ran at all, not once, and the only
-  // thing that ever started a pass was the owner pressing a button.
-  if (!smith) return;
-  const imageIndex = await import("./imageIndex");
-  if (imageIndex.indexState().working) return;
-  if (!(await imageIndex.libraryUsable())) {
-    imageIndex.notStarting("This server can't reach your picture library.");
-    return;
-  }
-  const pc = await import("./itemSmithPc");
-  // Stopped on purpose stays stopped, however many times this comes round.
-  if (await pc.scanPaused(smith.ownerEmail).catch(() => false)) {
-    imageIndex.setPaused(true);
-    return;
-  }
-  const left = await imageIndex.notLookedAt();
-  // Null is "couldn't tell", which is not the same as "nothing to do"
-  // and must not be treated as it: a walk Drive refused counts zero,
-  // and going quiet on that is how a deploy ended with no pass running
-  // and nothing on screen saying why.
-  if (left === null) {
-    log(`[images] couldn't tell how many are left${imageIndex.indexState().lastError ? `: ${imageIndex.indexState().lastError}` : ""}; trying a pass anyway`);
-  } else if (left <= 0) {
-    imageIndex.notStarting(null);
-    return;
-  }
-  // The owner's own computer does the looking, through the subscription
-  // they already pay for. The API only if they have asked for it.
-  const prefer = await pc.preferred(smith.ownerEmail).catch(() => "pc" as const);
-  const pick = await imageIndex.lookerNow(pc, smith.api, prefer);
-  if ("why" in pick) {
-    // On screen, not only in the log. This is the state that read as
-    // "carrying on by itself" for an hour while nothing was happening.
-    imageIndex.notStarting(pick.why);
-    log(`[images] ${left} to look at, but: ${pick.why}`);
-    return;
-  }
-  imageIndex.notStarting(null);
-  log(`[images] ${left} picture(s) still to look at; carrying on on the ${pick.looker.where === "pc" ? "owner's computer" : "API"}`);
-  await imageIndex.indexLibrary(pick.looker);
-  const after = imageIndex.indexState();
-  log(`[images] looked at ${after.indexed} of ${after.total ?? "?"}${after.lastError ? `; stopped: ${after.lastError}` : ""}`);
-}

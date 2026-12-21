@@ -457,11 +457,13 @@ export function PictureLine({ pics, onIndex, onFill, filling, stale, running, on
                 : broke
                   ? `Stopped looking at your pictures: ${pics.lastError}${left ? ` (${count(left)} to go)` : ""}`
                   : left === null
-                    ? "Nothing has counted your picture library yet. Start it and it works through them on your computer."
+                    ? "Nothing has counted your picture library yet. Press Refresh in the image library to look through it."
                     : left > 0
                       ? (pics.whyNotStarting
-                          ? `${count(left)} of ${count(pics.total ?? 0)} pictures still to look at, but nothing is looking right now: ${pics.whyNotStarting} It keeps checking.`
-                          : `${count(left)} still to look at, ${count(pics.saved ?? pics.indexed)} captions saved. It carries on by itself.`)
+                          ? `${count(left)} of ${count(pics.total ?? 0)} pictures still to look at, but nothing is looking right now: ${pics.whyNotStarting} Press Refresh in the image library once that's sorted.`
+                          // Never "it carries on by itself": it doesn't.
+                          // Only Refresh in the image library starts it.
+                          : `${count(left)} still to look at, ${count(pics.saved ?? pics.indexed)} captions saved. Press Refresh in the image library to look at them.`)
                       : `${count(pics.total ?? 0)} pictures, all looked at.`}
       </span>
 

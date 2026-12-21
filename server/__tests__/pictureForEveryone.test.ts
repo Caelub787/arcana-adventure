@@ -63,17 +63,20 @@ describe("giving ground until something matches", () => {
   });
 });
 
-describe("waiting for the library rather than guessing from part of it", () => {
+describe("using what has been looked at, rather than waiting for the rest", () => {
   const read = () => require("fs").readFileSync(new URL("../itemSmithChat.ts", import.meta.url), "utf8");
 
-  it("holds until there is nothing left to look at", () => {
-    // Not "are there any captions": a quarter-looked-at library answers
-    // most searches with nothing. It asks how many are left, which is
-    // worked out from the library and the captions on disk, so it
-    // survives a redeploy; the in-memory flag is only the answer when
-    // the library could not be counted, because a failed walk must not
-    // read as "nothing left to do".
-    expect(read()).toMatch(/imageIndex\.moreToLookAt\(left, state\.complete\)/);
+  it("never holds sheets back to start a look through the library", () => {
+    // It used to wait for the whole library and start the look itself,
+    // which is the picture check running when nobody asked. Only Refresh
+    // in the image library starts it now.
+    expect(read()).not.toMatch(/moreToLookAt/);
+    expect(read()).not.toMatch(/waiting: wants/);
+    expect(read()).not.toMatch(/indexLibrary\(/);
+  });
+
+  it("and says to press Refresh when nothing has been looked at", () => {
+    expect(read()).toMatch(/Press Refresh in the image library/);
   });
 
   it("and says out loud which sheets ended up with no picture", () => {

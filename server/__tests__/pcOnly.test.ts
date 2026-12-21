@@ -48,8 +48,12 @@ describe("nothing reaches the API on 'my own computer'", () => {
   });
 
   it("and the API client is not even handed to the picture code", () => {
+    // Stronger than it was: the conversation never picks anybody to look
+    // at pictures at all now, so the client has nowhere to go. Only
+    // Refresh in the image library starts a look (see refreshOnly.test.ts).
     const chat = require("fs").readFileSync(new URL("../itemSmithChat.ts", import.meta.url), "utf8");
-    expect(chat).toMatch(/prefer === "api" \? \(client \?\? null\) : null/);
+    expect(chat).not.toMatch(/lookerNow\(/);
+    expect(chat).not.toMatch(/indexLibrary\(/);
   });
 });
 

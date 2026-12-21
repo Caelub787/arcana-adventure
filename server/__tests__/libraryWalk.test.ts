@@ -130,7 +130,7 @@ describe("walking it twice for one pass", () => {
 
 describe("a walk that found nothing, at boot", () => {
   it("is not reported as 'nothing left to do'", async () => {
-    // keepLookingAtPictures stops when nothing is left. A walk Drive
+    // A scan stops when nothing is left. A walk Drive
     // refused also looks like nothing left, so the server went quiet, no
     // pass ran, and the panel had no count, no error and no button. The
     // count has to be able to say "I could not tell".

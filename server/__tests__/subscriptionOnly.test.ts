@@ -7,8 +7,9 @@
  * when the owner has chosen their own computer: the conversation that
  * makes things, and the looking at pictures.
  *
- * The one that mattered most is the pictures, because that is the one
- * that runs on its own in the background with nobody watching it.
+ * The one that mattered most is the pictures, because that one used to run
+ * on its own in the background with nobody watching it. It only runs on
+ * Refresh now, but the rule about who pays for it is the same.
  */
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "fs";
@@ -86,16 +87,19 @@ describe("the two places that can spend money", () => {
   });
 });
 
-describe("the background pass, which nobody is watching", () => {
-  const app = readFileSync(join(process.cwd(), "server/app.ts"), "utf8");
-  const pass = app.slice(app.indexOf("async function onePass"));
+describe("the scan Refresh starts", () => {
+  // There is no background pass any more: Refresh in the image library is
+  // what starts the scan. It still has to ask the same chooser.
+  const routes = readFileSync(join(process.cwd(), "server/routes.ts"), "utf8");
+  const at = routes.indexOf('app.post("/api/ca/item-smith/images/catch-up"');
+  const pass = routes.slice(at, routes.indexOf("app.post(", at + 10));
 
   it("asks the same chooser as everything else", () => {
-    expect(pass).toMatch(/lookerNow\(pc, smith\.api, prefer\)/);
+    expect(pass).toMatch(/lookerNow\(smithPc, smith\.api, prefer\)/);
   });
 
   it("reads the owner's choice rather than assuming one", () => {
-    expect(pass).toMatch(/pc\.preferred\(smith\.ownerEmail\)/);
+    expect(pass).toMatch(/smithPc\.preferred\(smith\.ownerEmail\)/);
   });
 
   it("and defaults to the computer if it cannot read it", () => {

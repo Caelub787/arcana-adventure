@@ -211,13 +211,12 @@ describe("whether the library still needs looking at", () => {
     expect(moreToLookAt(null, true)).toBe(false);
   });
 
-  it("is what the smith actually asks", () => {
+  it("is no longer something the smith waits on", () => {
+    // The smith used to ask this and hold sheets back while it started a
+    // look through the rest of the library. Only Refresh in the image
+    // library starts that now, so the smith uses what has been looked at.
     const chat = readFileSync(join(process.cwd(), "server/itemSmithChat.ts"), "utf8");
-    expect(chat).toMatch(/imageIndex\.moreToLookAt\(left, state\.complete\)/);
-  });
-
-  it("and when it does hold sheets back it says how many are left", () => {
-    const chat = readFileSync(join(process.cwd(), "server/itemSmithChat.ts"), "utf8");
-    expect(chat).toMatch(/leftToDo \? ` \(\$\{leftToDo\.toLocaleString\(\)\} to go\)`/);
+    expect(chat).not.toMatch(/moreToLookAt/);
+    expect(chat).not.toMatch(/leftToDo/);
   });
 });

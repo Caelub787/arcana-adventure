@@ -20,12 +20,16 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
 
-const app = readFileSync(join(process.cwd(), "server/app.ts"), "utf8");
-const pass = app.slice(app.indexOf("async function onePass"), app.indexOf("async function onePass") + 2600);
+// The background pass this used to check is gone: the scan only starts
+// from Refresh in the image library now (see refreshOnly.test.ts). The
+// same rule still holds there.
+const routes = readFileSync(join(process.cwd(), "server/routes.ts"), "utf8");
+const at = routes.indexOf('app.post("/api/ca/item-smith/images/catch-up"');
+const pass = routes.slice(at, routes.indexOf("app.post(", at + 10));
 
-describe("looking after the scan without a key", () => {
+describe("starting the scan without a key", () => {
   it("does not stop when there is no API client", () => {
-    expect(pass).not.toMatch(/if \(!smith\?\.api\) return/);
+    expect(pass).not.toMatch(/if \(!smith\?\.api\)/);
   });
 
   it("stops only when the smith is switched off altogether", () => {
@@ -35,7 +39,7 @@ describe("looking after the scan without a key", () => {
   it("still hands the API along, for an owner who has asked for it", () => {
     // Null is a fine argument here: whoever does the looking works it out
     // from what is actually available.
-    expect(pass).toMatch(/lookerNow\(pc, smith\.api, prefer\)/);
+    expect(pass).toMatch(/lookerNow\(smithPc, smith\.api, prefer\)/);
   });
 });
 

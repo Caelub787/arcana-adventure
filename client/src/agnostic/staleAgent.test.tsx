@@ -265,13 +265,16 @@ describe("when it is not running and will not start", () => {
     expect(words()).toContain("8,476");
   });
 
-  it("and says it will keep checking, since it does", () => {
-    expect(words().toLowerCase()).toContain("keeps checking");
+  it("and says Refresh is what starts it, since nothing else does", () => {
+    const t = words();
+    expect(t).toContain("Press Refresh in the image library");
+    expect(t.toLowerCase()).not.toContain("keeps checking");
   });
 
   it("goes back to the plain sentence once there is no reason", () => {
     const t = words({ ...stalled, whyNotStarting: null });
-    expect(t).toContain("carries on by itself");
+    expect(t).toContain("Press Refresh in the image library to look at them");
+    expect(t).not.toContain("carries on by itself");
   });
 
   it("does not nag while a pass is actually running", () => {

@@ -1,5 +1,5 @@
 /**
- * Why nothing ever got a picture.
+ * Why nothing ever got a picture, and the button for the ones that missed.
  *
  * The pass that looks at the library lives in the server process and was
  * only ever started by somebody opening a conversation. So every deploy
@@ -8,9 +8,10 @@
  * true, and so nothing the smith made ever got one. Every run did real
  * work and kept it; it simply never arrived.
  *
- * Two things follow. The server picks the pass back up itself after a
- * restart, and there is a way to put pictures on the sheets that were
- * made while it was broken.
+ * The server used to pick the pass back up itself after a restart. It no
+ * longer does: only Refresh in the image library starts it (see
+ * refreshOnly.test.ts). What is left here is the way to put pictures on
+ * the sheets that were made while it was broken.
  */
 import { describe, it, expect, vi } from "vitest";
 vi.mock("../agnostic/snapshot", () => ({ createFromSnapshot: vi.fn(), copyNotes: vi.fn(), takeSnapshot: vi.fn() }));
@@ -97,53 +98,31 @@ describe("filling in the ones that were missed", () => {
     expect(out.set).toBe(0);
   });
 
-  it("starts the pass on the owner's computer when nothing has been looked at yet", async () => {
+  it("says to press Refresh when nothing has been looked at yet, and starts nothing", async () => {
+    // Only Refresh in the image library starts a look through it. This
+    // used to start one itself, which is the picture check running when
+    // nobody asked.
     libraryUsable.mockResolvedValue(true);
     savedCaptions.mockResolvedValue(new Map());
-    indexLibrary.mockResolvedValue(undefined);
+    indexLibrary.mockClear();
+    lookerNow.mockClear();
     lookerNow.mockResolvedValue({ looker: { where: "pc", look: vi.fn() } });
     const out = await fillMissingPictures(campaign(), {} as any);
-    expect(out.why).toMatch(/started on your computer/);
-    expect(indexLibrary).toHaveBeenCalled();
-  });
-
-  it("waits, and says why, rather than spending when the computer is off", async () => {
-    // The whole point: nobody's budget gets spent on this without them
-    // saying so. Silence and a bill is the thing that must not happen.
-    libraryUsable.mockResolvedValue(true);
-    savedCaptions.mockResolvedValue(new Map());
-    lookerNow.mockResolvedValue({ why: "Your computer isn't connected, and looking at pictures on the API costs money, so it waits." });
-    indexLibrary.mockClear();
-    const out = await fillMissingPictures(campaign(), {} as any);
-    expect(out.why).toMatch(/isn't connected/);
+    expect(out.why).toMatch(/Press Refresh in the image library/);
+    expect(out.set).toBe(0);
     expect(indexLibrary).not.toHaveBeenCalled();
+    expect(lookerNow).not.toHaveBeenCalled();
   });
 });
 
-describe("carrying the pass on after a restart", () => {
+describe("after a restart", () => {
   const read = () => require("fs").readFileSync(new URL("../app.ts", import.meta.url), "utf8");
 
-  it("the server starts it itself once it is up", () => {
-    // The actual bug: nothing but a conversation ever started it, so a
-    // deploy left it part done for ever.
-    expect(read()).toMatch(/keepLookingAtPictures/);
-    expect(read()).toMatch(/void keepLookingAtPictures\(\)/);
-  });
-
-  it("only when there is something left to do", () => {
-    expect(read()).toMatch(/notLookedAt\(\)/);
-    expect(read()).toMatch(/left <= 0\) \{[\s\S]{0,120}?return;/);
-  });
-
-  it("but tries anyway when it could not tell how many are left", () => {
-    // "Couldn't tell" used to be lumped in with "nothing to do", and a
-    // walk Drive refused counts zero. So a deploy ended with no pass
-    // running, no count and nothing on screen saying why.
-    expect(read()).toMatch(/if \(left === null\) \{/);
-    expect(read()).toMatch(/trying a pass anyway/);
-  });
-
-  it("and waits a moment, since a deploy is the busiest the box ever is", () => {
-    expect(read()).toMatch(/setTimeout\(r, 60_000\)/);
+  it("nothing picks the pass back up by itself", () => {
+    // It used to, every five minutes, and that is what kept the database
+    // awake around the clock. Refresh in the image library carries on
+    // from where it stopped, since a caption is never written twice.
+    expect(read()).not.toMatch(/keepLookingAtPictures/);
+    expect(read()).not.toMatch(/indexLibrary\(/);
   });
 });

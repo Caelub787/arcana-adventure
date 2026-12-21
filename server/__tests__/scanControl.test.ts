@@ -133,7 +133,11 @@ describe("pausing and starting again in quick succession", () => {
     expect(routes).toMatch(/await imageIndex\.whenIdle\(\)/);
   });
 
-  it("and a refresh of the library leaves a paused scan paused", () => {
-    expect(routes).toMatch(/if \(state\.paused\) return res\.json\(\{ started: false, paused: true \}\)/);
+  it("and a refresh of the library carries a paused scan on", () => {
+    // It used to leave it paused. Refresh is now the only thing that
+    // starts the scan, so pressing it is the owner saying go, and a pause
+    // from some earlier night should not quietly swallow that.
+    expect(routes).not.toMatch(/if \(state\.paused\) return res\.json\(\{ started: false, paused: true \}\)/);
+    expect(routes).toMatch(/if \(state\.paused\) \{\n\s+imageIndex\.setPaused\(false\);/);
   });
 });

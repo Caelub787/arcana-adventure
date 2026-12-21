@@ -440,7 +440,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   };
   void sweepExpiredSpectatorTokens();
-  setInterval(sweepExpiredSpectatorTokens, 60 * 60 * 1000).unref();
+  // Once a day. A link that has run out is refused when it is used anyway
+  // (getSpectatorTokenByToken checks), so this is only tidying, and an
+  // hourly query kept waking the database for nothing.
+  setInterval(sweepExpiredSpectatorTokens, 24 * 60 * 60 * 1000).unref();
 
   // Spectator mode middleware: clients viewing the read-only spectator view
   // send X-Spectator-Mode: 1 with every request. Mark the request so
@@ -18281,15 +18284,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
    * thing to remember. Quiet for everybody who is not the owner, and quiet
    * when a pass is already running, so it costs a refresh nothing.
    */
+  //
+  // This is the ONLY thing that starts the picture check by itself. The
+  // owner asked for exactly that: no timer, no conversation, nothing at
+  // boot. So pressing Refresh also lifts an old pause, since a refresh is
+  // the owner saying "go", and when it can't start the owner (and only the
+  // owner) is told why instead of it failing quietly.
   app.post("/api/ca/item-smith/images/catch-up", requireAuth, async (req, res) => {
     const smith = await smithOwner(req).catch(() => null);
-    if (!smith || !(await imageIndex.libraryUsable())) return res.json({ started: false });
+    if (!smith) return res.json({ started: false });
+    if (!(await imageIndex.libraryUsable())) {
+      return res.json({ started: false, why: "This server can't reach your picture library." });
+    }
     const state = imageIndex.indexState();
     if (state.working) return res.json({ started: false, working: true });
-    if (state.paused) return res.json({ started: false, paused: true });
+    if (state.paused) {
+      imageIndex.setPaused(false);
+      await smithPc.setScanPaused(smith.ownerEmail, false).catch((e: any) =>
+        console.error("Item smith: couldn't clear the pause:", e?.message || e));
+    }
     const prefer = await smithPc.preferred(smith.ownerEmail).catch(() => "pc" as const);
     const who = await imageIndex.lookerNow(smithPc, smith.api, prefer);
-    if ("why" in who) return res.json({ started: false });
+    if ("why" in who) {
+      imageIndex.notStarting(who.why);
+      return res.json({ started: false, why: who.why });
+    }
+    imageIndex.notStarting(null);
     void imageIndex.indexLibrary(who.looker);
     res.json({ started: true });
   });

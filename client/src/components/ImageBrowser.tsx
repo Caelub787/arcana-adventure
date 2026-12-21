@@ -52,12 +52,17 @@ export function ImageBrowser({ open, onOpenChange, onSelect, title = "Browse Ima
       await queryClient.invalidateQueries({ queryKey: ['drive-images'] });
       await queryClient.invalidateQueries({ queryKey: ['drive-search'] });
       // The item smith keeps a note of what each picture shows so it can
-      // find one by what it is OF. Refreshing is the moment somebody says
-      // "I have added things", so it catches up on whatever is new: only
-      // the files it has never looked at, and only for the account the
-      // smith belongs to. Not awaited and never shown, because it is
-      // nobody else's business and must not make Refresh feel slow.
-      void fetch('/api/ca/item-smith/images/catch-up', { method: 'POST', credentials: 'include' }).catch(() => {});
+      // find one by what it is OF. Refreshing is the ONLY thing that starts
+      // that look (the owner asked for it that way), and it only looks at
+      // files it has never looked at, only for the account the smith
+      // belongs to. Not awaited, so Refresh never feels slow. Everybody
+      // else gets nothing back; the owner is told if it couldn't start.
+      void fetch('/api/ca/item-smith/images/catch-up', { method: 'POST', credentials: 'include' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d?.why) toast({ title: "Pictures weren't looked at", description: d.why });
+        })
+        .catch(() => {});
       toast({ title: 'Refreshed', description: 'Image library updated with latest files' });
     } catch (error) {
       toast({ title: 'Error', description: 'Failed to refresh library', variant: 'destructive' });

@@ -346,32 +346,20 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
  */
 const WANTS_A_PICTURE = new Set(["item", "ability", "ability_aspect", "weapon_type", "species", "trait", "beast", "wound"]);
 
-/**
- * Who should look at the pictures, here and now.
- *
- * The owner's own computer first, because that is the subscription they
- * already pay for; the API only if they have asked for it. Reached for
- * once, by both the people who start a pass.
- */
-async function whoLooks(client?: Anthropic | null): Promise<{ looker: imageIndex.Looker } | { why: string }> {
-  const owner = (await import("./itemSmith")).itemSmith()?.ownerEmail ?? "";
-  const prefer = owner ? await pc.preferred(owner).catch(() => "pc" as const) : ("pc" as const);
-  // The API client is only passed on when the owner has asked for the
-  // API. On "my own computer" it never leaves this function.
-  return imageIndex.lookerNow(pc, prefer === "api" ? (client ?? null) : null, prefer);
-}
+/** Said whenever pictures are wanted and none have been looked at. */
+const NOTHING_LOOKED_AT_YET =
+  "Nothing in your picture library has been looked at yet, so there's nothing to pick a picture from. " +
+  "Press Refresh in the image library to have it looked at, then try again.";
 
 export async function fillMissingPictures(
   store: ScopeStore, client?: Anthropic | null,
 ): Promise<{ set: number; looked: number; missed: string[]; why?: string }> {
   if (!(await imageIndex.libraryUsable())) return { set: 0, looked: 0, missed: [], why: "This server can't reach your picture library." };
   const pics = await imageIndex.savedCaptions();
-  if (!pics.size) {
-    const who = await whoLooks(client);
-    if ("why" in who) return { set: 0, looked: 0, missed: [], why: who.why };
-    void imageIndex.indexLibrary(who.looker).catch(() => {});
-    return { set: 0, looked: 0, missed: [], why: "Nothing in the library has been looked at yet. That's started on your computer; try again when it has got somewhere." };
-  }
+  // Never starts the picture check itself: only Refresh in the image
+  // library does that, because the owner asked for it to run then and at
+  // no other time.
+  if (!pics.size) return { set: 0, looked: 0, missed: [], why: NOTHING_LOOKED_AT_YET };
 
   const blank = Array.from(store.notes.values())
     .filter((n) => !n.isTemplate && !n.portrait && WANTS_A_PICTURE.has(n.type))
@@ -493,7 +481,7 @@ export interface Wanted { sheet: string; looking_for: string; note?: string }
 
 async function runPictures(
   store: ScopeStore, wants: Wanted[], client?: Anthropic | null,
-): Promise<{ made: DraftResult[]; failed: string[]; waiting?: Wanted[] }> {
+): Promise<{ made: DraftResult[]; failed: string[] }> {
   const made: DraftResult[] = [];
   const failed: string[] = [];
   if (!wants.length) return { made, failed };
@@ -505,36 +493,15 @@ async function runPictures(
     return { made, failed };
   }
 
+  // Whatever has been looked at so far is what there is to choose from.
+  // It used to hold sheets back and start a look through the whole library
+  // when that wasn't finished, which is the picture check running on its
+  // own. Only Refresh in the image library starts that now.
   const pics = await imageIndex.savedCaptions();
-  // Not "has anything been looked at" but "has everything". A library a
-  // quarter looked at answers most searches with nothing at all, and a
-  // sheet with no picture goes out looking finished.
-  //
-  // How many are left is the real answer, and it is worked out from the
-  // library and the captions already written down rather than from
-  // anything this process remembers. `complete` is only in memory, so
-  // every redeploy set it back to false and the smith then told the GM
-  // their library was not looked at yet while the line directly above
-  // the conversation said 8,476 pictures, all looked at. It held the
-  // sheets back and started a pass that had nothing to do.
-  //
-  // The flag is still the answer when the count cannot be had: a walk
-  // that fails returns nothing rather than zero, and reading that as
-  // "nothing left to do" would let a part-looked-at library through.
-  const state = imageIndex.indexState();
-  const left = await imageIndex.notLookedAt();
-  const unfinished = imageIndex.moreToLookAt(left, state.complete);
-  if (unfinished) {
-    const who = await whoLooks(client);
-    if ("why" in who) {
-      failed.push(pics.size ? `${who.why} These are the best of what has been looked at so far.` : who.why);
-      return pics.size ? setPictures(store, wants, pics) : { made, failed };
-    }
-    // The caller starts the pass and holds these sheets back until it
-    // finishes — see runBoth. Nothing for the GM to press.
-    return { made, failed, waiting: wants };
+  if (!pics.size) {
+    failed.push(NOTHING_LOOKED_AT_YET);
+    return { made, failed };
   }
-
   return setPictures(store, wants, pics);
 }
 
@@ -1194,103 +1161,20 @@ async function runBoth(
   // a missing one should mean "nothing to give", not a crashed turn.
   gifts = Array.isArray(gifts) ? gifts : [];
 
-  /**
-   * A sheet with no picture yet is not finished.
-   *
-   * So it does not go in anybody's inventory and it does not go in the
-   * review list: a grey box in a bag, and a GM asked to approve something
-   * still being built, are both the half-done state leaking out. It waits
-   * in Finishing, and when its picture arrives it moves to Waiting and
-   * whatever was going to be done with it happens then.
-   */
-  const later = p.waiting ?? [];
-  const pending = new Set(later.map((w) => findSheet(store, w.sheet).note?.id).filter(Boolean) as string[]);
-  const held = pending.size ? gifts.filter((g) => pending.has(findSheet(store, g?.sheet).note?.id ?? "")) : [];
-  const nowGifts = held.length ? gifts.filter((g) => !held.includes(g)) : gifts;
-
-  const c = nowGifts.length
-    ? act ? await runGive(store, act, nowGifts)
+  // Everything goes out now, with whatever picture the library could give
+  // it. Sheets used to be held back while a look through the whole library
+  // ran, and that look is only started by Refresh in the image library now.
+  const c = gifts.length
+    ? act ? await runGive(store, act, gifts)
       : { made: [], failed: ["Couldn't put anything on a sheet: this conversation isn't allowed to change the campaign."] }
     : { made: [], failed: [] };
 
-  const notes: string[] = [];
-  if (pending.size && client) {
-    const leftToDo = await imageIndex.notLookedAt();
-    await park(store, pending);
-    notes.push(
-      `Your picture library isn't all looked at yet${leftToDo ? ` (${leftToDo.toLocaleString()} to go)` : ""}, so I've started on the rest on your computer. ` +
-      `${pending.size} sheet${pending.size === 1 ? "" : "s"} ${pending.size === 1 ? "is" : "are"} finishing and will ` +
-      `appear for you to approve${held.length ? `, and go on their sheets,` : ""} once ${pending.size === 1 ? "its" : "their"} ` +
-      `picture${pending.size === 1 ? " is" : "s are"} on. Nothing for you to press.`,
-    );
-    void (async () => {
-      const who = await whoLooks(client);
-      if ("why" in who) {
-        // Nothing can look right now, so the sheets come out as they are
-        // rather than waiting in a folder for something that is not going
-        // to happen.
-        console.log("Item smith: not looking at pictures:", who.why);
-        await finishParked(store, [], pending, held, act);
-        return;
-      }
-      try {
-        await imageIndex.indexLibrary(who.looker);
-        await finishParked(store, later, pending, held, act);
-      } catch (e: any) {
-        console.error("Item smith: the picture pass failed:", e?.message || e);
-        // A pass that died must not leave sheets stuck out of sight.
-        await finishParked(store, [], pending, held, act);
-      }
-    })();
-  }
-
   return {
     made: [...s0.made, ...a.made, ...b.made, ...t.made, ...x.made, ...p.made, ...c.made],
-    failed: [...s0.failed, ...a.failed, ...b.failed, ...t.failed, ...x.failed, ...p.failed, ...c.failed, ...notes],
+    failed: [...s0.failed, ...a.failed, ...b.failed, ...t.failed, ...x.failed, ...p.failed, ...c.failed],
   };
 }
 
-/** Out of sight until it is finished. */
-async function park(store: ScopeStore, ids: Set<string>): Promise<void> {
-  await store.run(async (cs) => {
-    for (const id of Array.from(ids)) {
-      const n = store.notes.get(id);
-      if (n && isPending(n)) await store.putNote({ ...n, folder: workingFolderFor(n.type) }, cs);
-    }
-  });
-}
-
-/**
- * The pass has finished (or died): put the pictures on, let the sheets out,
- * and do what was waiting on them.
- *
- * Written so every path lets the sheets out. A sheet left in Finishing is a
- * sheet nobody will ever see again, which is worse than one with no
- * picture.
- */
-async function finishParked(
-  store: ScopeStore, wants: Wanted[], ids: Set<string>, held: Gift[], act?: Acting,
-): Promise<void> {
-  try {
-    if (wants.length) {
-      const pics = await imageIndex.savedCaptions();
-      if (pics.size) await setPictures(store, wants, pics);
-    }
-  } catch (e: any) {
-    console.error("Item smith: couldn't put the pictures on:", e?.message || e);
-  }
-  try {
-    await store.run(async (cs) => {
-      for (const id of Array.from(ids)) {
-        const n = store.notes.get(id);
-        if (n && isWorking(n)) await store.putNote({ ...n, folder: pendingFolderFor(n.type) }, cs);
-      }
-    });
-    if (held.length && act) await runGive(store, act, held);
-  } catch (e: any) {
-    console.error("Item smith: couldn't finish off the parked sheets:", e?.message || e);
-  }
-}
 type PcLikeMake = pc.PcAnswer["make"][number];
 type PcLikeChange = pc.PcAnswer["change"][number];
 
