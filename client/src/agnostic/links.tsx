@@ -23,6 +23,31 @@ const AgEditor = React.lazy(() => import("./editor/AgEditor").then((m) => ({ def
 
 export const normCol = (c: string | AgLinkColumn): AgLinkColumn => (typeof c === "string" ? { ref: c } : c);
 
+/** The column that says how many of a thing there are (an item's Qty). */
+const QTY_REF = /^(qty|quantity|count|amount)$/i;
+/** Columns that are an amount per one of them, so a stack has a total: weight, value, price, what it sells for. */
+const PER_EACH_REF = /(^|_)(weight|wt|value|price|cost|worth|sells?)(_|$)/i;
+
+/**
+ * What a whole stack comes to. A row only showed one arrow's weight and
+ * worth beside a Qty of 24; you want both, what one is and what they all
+ * are. Nothing when there's one, or no Qty to go by. A column that already
+ * is a total (a "total weight") is left out: it would be counted twice.
+ */
+export function stackTotals(qty: number, cols: { ref: string; label: string; value: unknown; suffix?: string; decimals?: number }[]) {
+  if (!(qty > 1)) return [];
+  return cols
+    .filter((c) => PER_EACH_REF.test(c.ref) && !/total/i.test(c.ref))
+    .map((c) => {
+      const each = typeof c.value === "number" ? c.value : typeof c.value === "string" && c.value.trim() !== "" ? Number(c.value) : NaN;
+      if (!Number.isFinite(each)) return null;
+      // 0.1 x 24 is 2.4000000000000004 in floating point.
+      const total = Math.round(each * qty * 100) / 100;
+      return { ref: c.ref, label: c.label, text: formatValue(total, c.decimals), suffix: c.suffix };
+    })
+    .filter((x): x is NonNullable<typeof x> => !!x);
+}
+
 function colLabel(c: AgLinkColumn, sample?: AgField) {
   return c.label || sample?.label || c.ref.replace(/_/g, " ");
 }
@@ -269,6 +294,25 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
     return <span className="inline-flex items-center gap-1"><FieldInput field={f} />{c.suffix ? <span className="text-stone-500 text-[11px]">{c.suffix}</span> : null}</span>;
   };
 
+  // Under a stack's own figures, what all of it comes to: "All 24  Wt 2.4 lbs  Value 48  Sells 48".
+  const qtyCol = columns.find((c) => c.display === "input" && QTY_REF.test(c.ref));
+  const stackOf = (id: string) => (qtyCol ? asNumber(effOf(fieldOf(id, qtyCol.ref)) as any) : 1);
+  const totalsLine = (id: string, cols: AgLinkColumn[]) => {
+    if (!qtyCol) return null;
+    const qty = stackOf(id);
+    const totals = stackTotals(qty, cols.filter((c) => c !== qtyCol && (!c.display || c.display === "value")).map((c) => {
+      const f = fieldOf(id, c.ref);
+      return { ref: c.ref, label: colLabel(c, f), value: f ? effOf(f) : undefined, suffix: c.suffix, decimals: f?.options.decimals };
+    }));
+    if (!totals.length) return null;
+    return (
+      <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px] text-stone-400" data-testid={`ag-links-totals-${state.notes.get(id)?.name}`}>
+        <span className="text-amber-200/80 font-semibold">All {formatValue(qty)}</span>
+        {totals.map((t) => <span key={t.ref} className="inline-flex items-center gap-1"><span className="text-stone-500">{t.label}</span><span className="text-stone-200">{t.text}{t.suffix ? <span className="text-stone-500"> {t.suffix}</span> : null}</span></span>)}
+      </div>
+    );
+  };
+
   // Right-click a row for the same things its buttons do, and on a phone, a
   // long press is a right-click.
   const [rowMenu, setRowMenu] = useState<null | { id: string; x: number; y: number }>(null);
@@ -382,10 +426,11 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
                 </div>
                 {(stats.length > 0 || bars.length > 0) && (
                   <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px] text-stone-400" data-no-open>
-                    {stats.map((c) => { const f = fieldOf(id, c.ref); return <span key={c.ref} className="inline-flex items-center gap-1"><span className="text-stone-500">{colLabel(c, f)}</span>{cell(id, c, true)}{f?.options.tooltip && <TipIcon text={f.options.tooltip} current={formatValue(effOf(f))} size={11} />}</span>; })}
+                    {stats.map((c) => { const f = fieldOf(id, c.ref); return <span key={c.ref} className="inline-flex items-center gap-1"><span className="text-stone-500">{colLabel(c, f)}</span>{cell(id, c, true)}{f?.options.tooltip && <TipIcon text={f.options.tooltip} current={formatValue(effOf(f))} size={11} />}{c === qtyCol && stackOf(id) > 1 && <span className="text-stone-500">each:</span>}</span>; })}
                     {bars.map((c) => <span key={c.ref} className="inline-flex items-center gap-1"><span className="text-stone-500">{colLabel(c, fieldOf(id, c.ref))}</span>{cell(id, c, true)}</span>)}
                   </div>
                 )}
+                {totalsLine(id, stats)}
                 {texts.map((c) => <div key={c.ref} className="text-[12px] leading-snug line-clamp-3">{c.label ? <span className="text-stone-500">{c.label} </span> : null}{cell(id, c, true)}</div>)}
                 {effectCols.map((c, k) => <div key={`fx-${k}`}>{cell(id, c, true)}</div>)}
                 {rollCols.map((c, k) => <div key={`rolls-${k}`} className="pt-0.5">{cell(id, c, true)}</div>)}
