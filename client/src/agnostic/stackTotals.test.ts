@@ -35,9 +35,10 @@ describe("stackTotals: what a whole stack comes to", () => {
     expect(stackTotals(5, [{ ref: "value", label: "Value", value: "" }, { ref: "price", label: "Price", value: "4" }]).map((t) => t.text)).toEqual(["20"]);
   });
 
-  it("the item cards show the totals line and say the top line is for each one", () => {
+  it("the item cards show the total and the each amount in the same spot, not on a second line", () => {
     const src = readFileSync(resolve(__dirname, "links.tsx"), "utf8");
-    expect(src).toMatch(/\{totalsLine\(id, stats\)\}/);
-    expect(src).toMatch(/c === qtyCol && stackOf\(id\) > 1 && <span className="text-stone-500">each:<\/span>/);
+    expect(src).toMatch(/data-testid=\{`ag-links-stack-\$\{c\.ref\}`\}/);
+    expect(src).toMatch(/\{cell\(id, c, true, true\)\} each<\/span>/);
+    expect(src).not.toMatch(/totalsLine|ag-links-totals-|>each:</);
   });
 });

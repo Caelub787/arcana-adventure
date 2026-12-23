@@ -258,7 +258,7 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
     </div>
   );
 
-  const cell = (id: string, c: AgLinkColumn, compact = false) => {
+  const cell = (id: string, c: AgLinkColumn, compact = false, muted = false) => {
     if (c.display === "rolls") return <RollsList noteId={id} compact={compact} />;
     if (c.display === "effects") return <EffectsList noteId={id} />;
     if (c.display === "connection") return <ConnectionTags noteId={id} label={c.ref} color={c.color} />;
@@ -289,28 +289,23 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
     }
     if (display === "value") {
       const text = formatValue(effOf(f), f.options.decimals);
-      return <span className="text-stone-200" data-no-open><EditOnDoubleClick field={f} empty={text === ""}><span>{text}{c.suffix ? <span className="text-stone-500"> {c.suffix}</span> : null}</span></EditOnDoubleClick></span>;
+      return <span className={muted ? undefined : "text-stone-200"} data-no-open><EditOnDoubleClick field={f} empty={text === ""}><span>{text}{c.suffix ? <span className="text-stone-500"> {c.suffix}</span> : null}</span></EditOnDoubleClick></span>;
     }
     return <span className="inline-flex items-center gap-1"><FieldInput field={f} />{c.suffix ? <span className="text-stone-500 text-[11px]">{c.suffix}</span> : null}</span>;
   };
 
-  // Under a stack's own figures, what all of it comes to: "All 24  Wt 2.4 lbs  Value 48  Sells 48".
+  // A stack shows what all of it comes to in the same spot as what one is:
+  // "Wt 2.4 lbs" with "0.1 lbs each" under it. Not a second line repeating
+  // every label under the first.
   const qtyCol = columns.find((c) => c.display === "input" && QTY_REF.test(c.ref));
   const stackOf = (id: string) => (qtyCol ? asNumber(effOf(fieldOf(id, qtyCol.ref)) as any) : 1);
-  const totalsLine = (id: string, cols: AgLinkColumn[]) => {
-    if (!qtyCol) return null;
-    const qty = stackOf(id);
-    const totals = stackTotals(qty, cols.filter((c) => c !== qtyCol && (!c.display || c.display === "value")).map((c) => {
+  const stackTotalsOf = (id: string, cols: AgLinkColumn[]) => {
+    if (!qtyCol) return new Map<string, ReturnType<typeof stackTotals>[number]>();
+    const totals = stackTotals(stackOf(id), cols.filter((c) => c !== qtyCol && (!c.display || c.display === "value")).map((c) => {
       const f = fieldOf(id, c.ref);
       return { ref: c.ref, label: colLabel(c, f), value: f ? effOf(f) : undefined, suffix: c.suffix, decimals: f?.options.decimals };
     }));
-    if (!totals.length) return null;
-    return (
-      <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px] text-stone-400" data-testid={`ag-links-totals-${state.notes.get(id)?.name}`}>
-        <span className="text-amber-200/80 font-semibold">All {formatValue(qty)}</span>
-        {totals.map((t) => <span key={t.ref} className="inline-flex items-center gap-1"><span className="text-stone-500">{t.label}</span><span className="text-stone-200">{t.text}{t.suffix ? <span className="text-stone-500"> {t.suffix}</span> : null}</span></span>)}
-      </div>
-    );
+    return new Map(totals.map((t) => [t.ref, t]));
   };
 
   // Right-click a row for the same things its buttons do, and on a phone, a
@@ -413,6 +408,7 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
         {rows.map((id) => {
           const n = state.notes.get(id)!;
           const accent = accentOf(id);
+          const totals = stackTotalsOf(id, stats);
           return (
             <div key={id} role="button" tabIndex={0} draggable onDragStart={dragRow(id)} onClick={(e) => { if (!(e.target as HTMLElement).closest("button, input, select, a, [data-no-open]")) openNote(id); }} onKeyDown={(e) => { if (e.key === "Enter") openNote(id); }}
               {...rowMenuProps(id)}
@@ -426,11 +422,24 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
                 </div>
                 {(stats.length > 0 || bars.length > 0) && (
                   <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px] text-stone-400" data-no-open>
-                    {stats.map((c) => { const f = fieldOf(id, c.ref); return <span key={c.ref} className="inline-flex items-center gap-1"><span className="text-stone-500">{colLabel(c, f)}</span>{cell(id, c, true)}{f?.options.tooltip && <TipIcon text={f.options.tooltip} current={formatValue(effOf(f))} size={11} />}{c === qtyCol && stackOf(id) > 1 && <span className="text-stone-500">each:</span>}</span>; })}
+                    {stats.map((c) => {
+                      const f = fieldOf(id, c.ref);
+                      const tip = f?.options.tooltip && <TipIcon text={f.options.tooltip} current={formatValue(effOf(f))} size={11} />;
+                      const t = totals.get(c.ref);
+                      if (t) return (
+                        <span key={c.ref} className="inline-flex items-baseline gap-1" data-testid={`ag-links-stack-${c.ref}`}>
+                          <span className="text-stone-500">{colLabel(c, f)}</span>
+                          <span className="inline-flex flex-col leading-tight">
+                            <span className="inline-flex items-center gap-1"><span className="text-stone-200">{t.text}{t.suffix ? <span className="text-stone-500"> {t.suffix}</span> : null}</span>{tip}</span>
+                            <span className="text-[10px] text-stone-500 whitespace-nowrap">{cell(id, c, true, true)} each</span>
+                          </span>
+                        </span>
+                      );
+                      return <span key={c.ref} className="inline-flex items-center gap-1"><span className="text-stone-500">{colLabel(c, f)}</span>{cell(id, c, true)}{tip}</span>;
+                    })}
                     {bars.map((c) => <span key={c.ref} className="inline-flex items-center gap-1"><span className="text-stone-500">{colLabel(c, fieldOf(id, c.ref))}</span>{cell(id, c, true)}</span>)}
                   </div>
                 )}
-                {totalsLine(id, stats)}
                 {texts.map((c) => <div key={c.ref} className="text-[12px] leading-snug line-clamp-3">{c.label ? <span className="text-stone-500">{c.label} </span> : null}{cell(id, c, true)}</div>)}
                 {effectCols.map((c, k) => <div key={`fx-${k}`}>{cell(id, c, true)}</div>)}
                 {rollCols.map((c, k) => <div key={`rolls-${k}`} className="pt-0.5">{cell(id, c, true)}</div>)}
