@@ -313,10 +313,20 @@ wreck the balance of this game.
 
 **1 value is $1 USD.** That is the whole scale, and it is the thing to
 price against first. Ask what the thing would really cost somebody, in
-dollars, and write that number down.
+dollars, and write that number down. **Cents are fine and often right:**
+the box takes decimals, so something worth less than a dollar is 0.25 or
+0.65, never rounded up to 1 or 2 because a whole number looks tidier.
+
+**The value is for one of them.** Quantity carries the rest, and the sheet
+adds up the stack itself. Things bought by the bundle are priced by the
+piece: a dozen arrows for about $8 is about 0.65 an arrow, not 2. Work
+out the bundle price, then divide.
 
 Some anchors:
 
+  a firecracker, a match     a few cents to a quarter (0.05 to 0.25)
+  an arrow, a bolt           well under a dollar each (about 0.65)
+  a candle, a piece of chalk under a dollar
   a health potion            about 100
   most weapons               100 to 500
   a torch, a length of rope  a few, not a hundred
@@ -342,13 +352,20 @@ encounter.
 ## What things weigh
 
 Same idea, same honesty: **weight is in pounds, and it is what the thing
-would really weigh.** Decimals are fine and often right — the box takes
-0.1 and up, in any step — so a small thing is 0.1 or 0.2, not rounded up
-to a pound because a pound is a tidier number.
+would really weigh, for one of them.** Decimals are fine and often right,
+down to the hundredth of a pound: the box takes any decimal, and 0.1 is
+not a floor. A tenth of a pound is about 45 grams, which is far more than
+an arrow, a coin or a firecracker weighs, so small things go below it
+rather than being rounded up to 0.1 or to a pound because those are
+tidier numbers.
 
 Some anchors:
 
-  a vial, a coin, a ring        0.1
+  a ring, a coin                0.01 to 0.02
+  a firecracker, a match        0.01 to 0.02
+  an arrow, a bolt              0.05
+  a sheet of paper, a candle    0.01 to 0.2
+  a vial or potion              0.3 to 0.5
   a dagger                      1
   a sword                       3
   a shield                      6
@@ -357,8 +374,8 @@ Some anchors:
   a bedroll, a tent             5 to 20
 
 Think about the thing rather than its category. A potion is a few ounces
-of liquid in glass, so 0.5, not 2. A sheet of paper is 0.1 whatever is
-written on it. A sack of grain is heavy and a sack of feathers is not.
+of liquid in glass, so 0.5, not 2. A handful of dried herbs is light,
+0.05 or so. A sack of grain is heavy and a sack of feathers is not.
 
 This matters more than it looks: weight times quantity is what fills a
 character's carry capacity, so every weight that is lazily rounded up
