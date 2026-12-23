@@ -104,6 +104,11 @@ export function CalendarPanel({ campaignId, isGM, anchor, onClose }: {
   );
 }
 
+/** The given hour of the day `at` falls in, leaving the date as it is. */
+export function sameDayAt(at: number, hour: number, hoursPerDay: number) {
+  return Math.floor(at + 1e-9) + hour / hoursPerDay;
+}
+
 /**
  * The date, across the top of the panel, where the strip left off.
  *
@@ -120,12 +125,12 @@ function Today({ cal, calendar, date, isGM }: {
   const weekday = weekdayName(calendar, date);
   const at = cal.instant ?? instantOf(calendar, date);
   const move = (by: number) => cal.setInstant(calendar.id, at + by);
-  /** Jump to a given hour of today, forward into tomorrow if it has gone. */
-  const toHour = (hour: number) => {
-    const whole = Math.floor(at + 1e-9);
-    const want = whole + hour / calendar.hoursPerDay;
-    cal.setInstant(calendar.id, want > at + 1e-9 ? want : want + 1);
-  };
+  /**
+   * That hour of the same day. It never moves the date: going from midnight
+   * to dusk and back is changing the time of this day, not passing one. To
+   * get to tomorrow's dawn, press +1d too.
+   */
+  const toHour = (hour: number) => cal.setInstant(calendar.id, sameDayAt(at, hour, calendar.hoursPerDay));
   const h = calendar.hoursPerDay;
   const jumps: [string, number][] = [
     ["Dawn", Math.round(h * 0.25)],
@@ -156,7 +161,7 @@ function Today({ cal, calendar, date, isGM }: {
           <button type="button" className={chip} onClick={() => move(1)} title="Tomorrow">+1d</button>
           <span className="w-1" />
           {jumps.map(([label, hour]) => (
-            <button key={label} type="button" className={chip} onClick={() => toHour(hour)} title={`Forward to ${label.toLowerCase()}`}>
+            <button key={label} type="button" className={chip} onClick={() => toHour(hour)} title={`${label} of this day`}>
               {label}
             </button>
           ))}
