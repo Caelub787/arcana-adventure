@@ -3,9 +3,11 @@ import App from "./App";
 import "./index.css";
 import { installMobileKeyboardScrollFix } from "./lib/mobileKeyboardScrollFix";
 import { installViewportShortfallFix } from "./lib/viewportShortfall";
+import { installNoMultiClickSelect } from "./lib/noMultiClickSelect";
 
 installMobileKeyboardScrollFix();
 installViewportShortfallFix();
+installNoMultiClickSelect();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {

@@ -317,7 +317,7 @@ export function EditOnDoubleClick({ field, children, empty }: { field?: AgField;
   const cancel = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
   return (
     <>
-      <span className="cursor-pointer" title="Double-click (or long-press) to change"
+      <span className="cursor-pointer" title="Double-click (or long-press) to change" data-dblclick-edit
         onDoubleClick={(e) => { e.stopPropagation(); panel.show(); }}
         onTouchStart={() => { cancel(); timer.current = setTimeout(panel.show, 500); }}
         onTouchEnd={cancel} onTouchMove={cancel} onTouchCancel={cancel}
