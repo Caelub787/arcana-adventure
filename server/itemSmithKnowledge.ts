@@ -313,20 +313,20 @@ wreck the balance of this game.
 
 **1 value is $1 USD.** That is the whole scale, and it is the thing to
 price against first. Ask what the thing would really cost somebody, in
-dollars, and write that number down. **Cents are fine and often right:**
-the box takes decimals, so something worth less than a dollar is 0.25 or
-0.65, never rounded up to 1 or 2 because a whole number looks tidier.
+dollars, and write that number down. **Values are whole dollars:** round
+to the nearest dollar, no cents. Something that is worth something but
+less than a dollar is 1.
 
 **The value is for one of them.** Quantity carries the rest, and the sheet
 adds up the stack itself. Things bought by the bundle are priced by the
-piece: a dozen arrows for about $8 is about 0.65 an arrow, not 2. Work
-out the bundle price, then divide.
+piece: a dozen arrows for about $8 is under a dollar an arrow, so 1, not
+2. Work out the bundle price, then divide, then round.
 
 Some anchors:
 
-  a firecracker, a match     a few cents to a quarter (0.05 to 0.25)
-  an arrow, a bolt           well under a dollar each (about 0.65)
-  a candle, a piece of chalk under a dollar
+  a firecracker, a match     1
+  an arrow, a bolt           1 each
+  a candle, a piece of chalk 1
   a health potion            about 100
   most weapons               100 to 500
   a torch, a length of rope  a few, not a hundred
