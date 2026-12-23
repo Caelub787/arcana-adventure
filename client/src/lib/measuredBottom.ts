@@ -40,15 +40,16 @@ export function useMeasuredBottom<T extends HTMLElement>(): [(el: T | null) => v
     const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     ro?.observe(el);
     ro?.observe(document.documentElement);
+    // Not on scroll: nothing these line up sits in anything that scrolls,
+    // and reading the layout on every frame of every scroll anywhere on the
+    // page (the tracker's cards, a sheet) is work for nothing.
     window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, { passive: true, capture: true });
     window.addEventListener("orientationchange", settle);
     window.addEventListener("pageshow", settle);
     document.addEventListener("visibilitychange", visible);
     return () => {
       ro?.disconnect();
       window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, { capture: true });
       window.removeEventListener("orientationchange", settle);
       window.removeEventListener("pageshow", settle);
       document.removeEventListener("visibilitychange", visible);

@@ -1310,16 +1310,31 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
   // (Campaign.tsx positions the player tracker below it) - measured, not
   // guessed, since which of the trailing conditional buttons render depends
   // on role/scene state the caller can't see.
+  //
+  // Reported again whenever the column moves, not only when it changes size:
+  // it sits under Select and Ruler (selectionToolsTop), which settle lower
+  // once the buttons above them have been measured. Watching only its size
+  // kept the bottom from before that move, and the tracker covered the
+  // column's last button (Show player screens) on an iPad.
   const leftToolbarColumnRef = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => {
     const el = leftToolbarColumnRef.current;
     if (!el || !onLeftToolbarBottomChange) return;
-    const report = () => onLeftToolbarBottomChange(el.getBoundingClientRect().bottom);
+    const report = () => {
+      const r = el.getBoundingClientRect();
+      if (r.height > 0) onLeftToolbarBottomChange(r.bottom);
+    };
     report();
     const ro = new ResizeObserver(report);
     ro.observe(el);
-    return () => ro.disconnect();
-  }, [onLeftToolbarBottomChange]);
+    window.addEventListener('resize', report);
+    window.addEventListener('orientationchange', report);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', report);
+      window.removeEventListener('orientationchange', report);
+    };
+  }, [onLeftToolbarBottomChange, selectionToolsTop]);
 
   // Use refs for pan/zoom to avoid re-renders during interaction
   const panRef = useRef({ x: 0, y: 0 });

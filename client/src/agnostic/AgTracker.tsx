@@ -27,6 +27,7 @@ import { GuideButton } from "./AgGuide";
 import { setTrackerPinnedCharacterNames, setTrackerPinnedUsernames } from "@/components/game/RollNotification";
 import type { AgTokenBar } from "@shared/agnostic/types";
 import { Pull } from "./Pull";
+import { useCardStripScroll } from "./cardStripScroll";
 
 /** A roll as the campaign's roll feed carries it (newest first). */
 export interface RollFeedLike { id?: string; userId?: string; username?: string; characterName?: string; text?: string; label?: string; total?: number | null; ts?: number; timestamp?: number; dieType?: string; historical?: boolean; breakdown?: string }
@@ -161,6 +162,11 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   // every scroll, so cards of different sizes are counted right.
   const stripRef = useRef<HTMLDivElement>(null);
   const [hidden, setHidden] = useState({ before: 0, after: 0 });
+  // Wheel, trackpad and finger scrolling, a card at a time, never the map
+  // (see cardStripScroll). One card and its gap is worked out further down.
+  const cardStep = useRef(0);
+  const placement = state.settings?.tracker.placement;
+  const bindStrip = useCardStripScroll(stripRef, placement === "left" || placement === "right", cardStep);
   const measureHidden = () => {
     const el = stripRef.current;
     if (!el) return;
@@ -261,6 +267,7 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   // cards that do, rather than half a card hanging off the bottom.
   const stripLimit = measured && shown < notes.length ? shown * biggest * scale + (shown - 1) * CARD_GAP + CARD_PAD : null;
   const step = biggest * scale + CARD_GAP;
+  cardStep.current = step;
   const scrollStrip = (to: "next" | "start") => {
     const el = stripRef.current;
     if (!el) return;
@@ -288,8 +295,10 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
       >
         <div className={`flex ${vertical ? "flex-col items-start" : "flex-row items-center"} gap-2`}
           style={{ maxHeight: pos.maxHeight, maxWidth: pos.maxWidth }}>
-        <div ref={stripRef} onScroll={measureHidden} data-vertical={vertical ? "1" : "0"} data-testid="ag-tracker-strip"
-          className={`flex ${vertical ? "flex-col overflow-y-auto snap-y" : "flex-row overflow-x-auto snap-x"} snap-mandatory scroll-p-0.5 gap-2 no-scrollbar p-0.5 min-h-0 min-w-0`}
+        {/* The strip catches the pointer itself, gaps and all: if only the
+            cards did, a scroll over the gap between two went to the map. */}
+        <div ref={bindStrip} onScroll={measureHidden} data-vertical={vertical ? "1" : "0"} data-testid="ag-tracker-strip"
+          className={`flex ${vertical ? "flex-col overflow-y-auto" : "flex-row overflow-x-auto"} overscroll-contain pointer-events-auto gap-2 no-scrollbar p-0.5 min-h-0 min-w-0`}
           style={vertical
             ? { maxHeight: stripLimit != null ? `${stripLimit}px` : pos.maxHeight }
             : { maxWidth: stripLimit != null ? `${stripLimit}px` : pos.maxWidth }}>
@@ -499,7 +508,7 @@ function TrackerSlot({ note, rolls, tray, side, accent, children, onHistory }: {
     : { left: rect.left - GAP, top: rect.top + rect.height / 2, transform: "translate(-100%, -50%)" };
   const hidden = side === "below" ? "translateY(-12px)" : side === "above" ? "translateY(12px)" : side === "right" ? "translateX(-12px)" : "translateX(12px)";
   return (
-    <div ref={slotRef} data-tracker-slot className="relative shrink-0 snap-start pointer-events-auto"
+    <div ref={slotRef} data-tracker-slot className="relative shrink-0 pointer-events-auto"
       onMouseEnter={() => { hover.current = true; if (latest) setShown(true); }}
       onMouseLeave={() => { hover.current = false; if (rolling === null) timers.current.push(setTimeout(() => setShown(false), 400)); }}>
       {children}
