@@ -28,6 +28,7 @@ import { setTrackerPinnedCharacterNames, setTrackerPinnedUsernames } from "@/com
 import type { AgTokenBar } from "@shared/agnostic/types";
 import { Pull } from "./Pull";
 import { useCardStripScroll } from "./cardStripScroll";
+import { currentShortfall } from "@/lib/viewportShortfall";
 
 /** A roll as the campaign's roll feed carries it (newest first). */
 export interface RollFeedLike { id?: string; userId?: string; username?: string; characterName?: string; text?: string; label?: string; total?: number | null; ts?: number; timestamp?: number; dieType?: string; historical?: boolean; breakdown?: string }
@@ -98,7 +99,17 @@ function useScreenBox() {
     if (typeof window === "undefined") return { h: 0, w: 0, t: 0, r: 0, b: 0, l: 0 };
     const s = getComputedStyle(document.documentElement);
     const px = (name: string) => parseFloat(s.getPropertyValue(name)) || 0;
-    return { h: window.innerHeight, w: window.innerWidth, t: px("--sa-t"), r: px("--sa-r"), b: px("--sa-b"), l: px("--sa-l") };
+    // The screen as it really is. An iOS 26 home screen app often opens a
+    // status bar short and only gets its full height after a trip out and
+    // back, so measuring the page as it was fitted four cards on opening and
+    // five after (viewportShortfall.ts). Counting the missing strip back in,
+    // with the home indicator as iOS reports it, gives the same room either
+    // way. The bottom inset also never lets the last card past the bottom of
+    // the page as it is, short or not, where it would be cut off.
+    const short = currentShortfall();
+    const h = window.innerHeight;
+    const b = Math.max(px("--sa-b-env"), short - 12);
+    return { h: h ? h + short : 0, w: window.innerWidth, t: px("--sa-t"), r: px("--sa-r"), b, l: px("--sa-l") };
   };
   const [box, setBox] = useState(read);
   useEffect(() => {
@@ -242,7 +253,11 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   const topCss = left ? `calc(${top}px - var(--sa-t))` : `calc(${top}px + var(--sa-t))`;
   // How tall it may get is measured from where it actually starts, so the last
   // card stops above the home indicator instead of hanging off the bottom.
-  const tall = `calc(100dvh - ${top}px${left ? "" : " - var(--sa-t)"} - 16px - var(--sa-b))`;
+  // In px from the same measure as the card count once there is one, so the
+  // two can't disagree: the page's own 100dvh is the short one on an iOS 26
+  // home screen app that has just opened, and would cut off the last card.
+  const measuredTall = vertical && box.h > 0 ? box.h - top - (left ? 0 : box.t) - 16 - box.b : 0;
+  const tall = measuredTall > 0 ? `${measuredTall}px` : `calc(100dvh - ${top}px${left ? "" : " - var(--sa-t)"} - 16px - var(--sa-b))`;
   const wide = "calc(100vw - 32px - var(--sa-l) - var(--sa-r))";
   // Room for five cards, whatever the screen. A phone used to get a flat 80%
   // and everything else full size, so the same party filled a cover screen
@@ -265,7 +280,15 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   const shown = cardsShown(notes.length, biggest * scale, base, gmButton);
   // Only whole cards: when they don't all fit, the strip is cut to the
   // cards that do, rather than half a card hanging off the bottom.
-  const stripLimit = measured && shown < notes.length ? shown * biggest * scale + (shown - 1) * CARD_GAP + CARD_PAD : null;
+  const overflow = measured && shown < notes.length;
+  const stripLimit = overflow ? shown * biggest * scale + (shown - 1) * CARD_GAP + CARD_PAD : null;
+  // "N more" only when the sums say they don't all fit. Going by what had
+  // scrolled out of sight instead, a card that ran a fraction of a pixel
+  // past an exact fit brought the marker up, the marker took a card's worth
+  // of room, and that kept the last card out of sight for good. Four cards
+  // or five on the same screen came down to how the page happened to load.
+  const before = overflow ? hidden.before : 0;
+  const after = overflow ? hidden.after : 0;
   const step = biggest * scale + CARD_GAP;
   cardStep.current = step;
   const scrollStrip = (to: "next" | "start") => {
@@ -330,18 +353,18 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
             );
           })}
         </div>
-        {(gmButton || hidden.after > 0 || hidden.before > 0) && (
+        {(gmButton || after > 0 || before > 0) && (
           <div className={`flex ${vertical ? "flex-row" : "flex-col"} items-center gap-2 shrink-0 pointer-events-auto`}>
             {/* Says there are more, and how many, and takes you to them.
                 At the end of the list it takes you back to the top. */}
-            {hidden.after > 0 ? (
+            {after > 0 ? (
               <button type="button" onClick={() => scrollStrip("next")}
                 className="h-8 px-3 rounded-full bg-stone-900/90 border border-amber-500/80 text-amber-200 text-xs font-semibold inline-flex items-center gap-1 shadow-lg"
                 title="Show the next card" data-testid="ag-tracker-more">
                 {vertical ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                {hidden.after} more
+                {after} more
               </button>
-            ) : hidden.before > 0 ? (
+            ) : before > 0 ? (
               <button type="button" onClick={() => scrollStrip("start")}
                 className="h-8 px-3 rounded-full bg-stone-900/90 border border-stone-600 text-stone-300 text-xs inline-flex items-center gap-1 shadow-lg"
                 title="Back to the first card" data-testid="ag-tracker-back">

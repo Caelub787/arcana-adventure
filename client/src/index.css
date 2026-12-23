@@ -233,6 +233,11 @@
     --sa-r: env(safe-area-inset-right, 0px);
     --sa-b: env(safe-area-inset-bottom, 0px);
     --sa-l: env(safe-area-inset-left, 0px);
+    /* As iOS reports them, always. --sa-b above is brought down while an
+       iOS 26 home screen app opens a status bar short (viewportShortfall.ts),
+       and these are what that is worked out from. */
+    --sa-t-env: env(safe-area-inset-top, 0px);
+    --sa-b-env: env(safe-area-inset-bottom, 0px);
   }
   html {
     height: 100%;
