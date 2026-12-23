@@ -59,7 +59,8 @@ export interface SmithStatus extends Status { settled: boolean }
 /**
  * Whether this account may use the smith, and what it has spent.
  *
- * Asked once per page load, and remembered between them.
+ * Asked once per page load (and again if the account changes), and
+ * remembered between them.
  *
  * Once per load, because the browser this sits in is remade every time
  * someone changes side-panel tab, and re-asking meant the Smith button was
@@ -76,8 +77,16 @@ export interface SmithStatus extends Status { settled: boolean }
  * for the moment before the server answers, the server would refuse them,
  * but a button that should not be there should not be drawn at all.
  */
+//
+// Only a real answer is kept. A 401 (asked before the login had landed)
+// or a 500/503 (the database down, as it was on 2026-12-21) is not the
+// server saying no. It used to be kept as a no for the rest of the page's
+// life and written down as one, so after logging back in from that outage
+// the Smith button stayed gone until the app was closed and opened again.
 let smithStatus: Status | null = null;
+let smithStatusFor: string | null = null;
 let smithAsking: Promise<Status> | null = null;
+let smithAskingFor: string | null = null;
 
 const rememberKey = (userId: string) => `ag-smith:${userId}`;
 
@@ -91,28 +100,42 @@ function remembered(userId: string): Status | null {
   } catch { return null; }
 }
 
+/** The last real answer for this account, from this page or an earlier one. */
+function known(userId: string): Status | null {
+  return (smithStatusFor === userId ? smithStatus : null) ?? remembered(userId);
+}
+
 function askSmithStatus(userId: string): Promise<Status> {
-  // One request even if several browsers mount at once.
-  smithAsking ??= fetch("/api/ca/item-smith/status", { credentials: "include" })
-    .then((r) => (r.ok ? r.json() : { available: false }))
+  // One request even if several browsers mount at once, but a fresh one
+  // when the account changes (logged out, then in).
+  if (smithAsking && smithAskingFor === userId) return smithAsking;
+  smithAskingFor = userId;
+  const asking: Promise<Status> = fetch("/api/ca/item-smith/status", { credentials: "include" })
+    .then((r) => {
+      if (!r.ok) throw new Error(`status ${r.status}`);
+      return r.json();
+    })
     .then((d) => {
-      smithStatus = d as Status;
-      if (userId) { try { localStorage.setItem(rememberKey(userId), JSON.stringify(smithStatus)); } catch { /* private mode */ } }
-      return smithStatus;
+      const status: Status = { ...(d as Status), available: !!(d as Status)?.available };
+      smithStatus = status;
+      smithStatusFor = userId;
+      if (userId) { try { localStorage.setItem(rememberKey(userId), JSON.stringify(status)); } catch { /* private mode */ } }
+      return status;
     })
     .catch(() => {
-      // Not available, which is the default, but don't remember a failure,
-      // so a dropped connection doesn't hide the smith for the whole session.
-      smithAsking = null;
-      return { available: false } as Status;
+      // Not an answer, so nothing is kept and the next look asks again.
+      // Meanwhile whatever was last known stands, rather than a no.
+      if (smithAsking === asking) { smithAsking = null; smithAskingFor = null; }
+      return known(userId) ?? { available: false };
     });
-  return smithAsking;
+  smithAsking = asking;
+  return asking;
 }
 
 export function useItemSmith(userId: string): SmithStatus {
   const [status, setStatus] = useState<SmithStatus | null>(() => {
-    const known = smithStatus ?? remembered(userId);
-    return known ? { ...known, settled: true } : null;
+    const was = known(userId);
+    return was ? { ...was, settled: true } : null;
   });
   useEffect(() => {
     let live = true;
@@ -129,7 +152,7 @@ export function useItemSmith(userId: string): SmithStatus {
 }
 
 /** Testing only: forget what the server last said. */
-export function resetItemSmithStatus() { smithStatus = null; smithAsking = null; }
+export function resetItemSmithStatus() { smithStatus = null; smithStatusFor = null; smithAsking = null; smithAskingFor = null; }
 
 /** How much of the month's budget has gone, as a thin bar nobody has to read. */
 function SpendBar({ spend }: { spend: Spend }) {

@@ -56,6 +56,20 @@ export function trackerFit(room: number, biggest: number, cards = FIT_CARDS): nu
   return Math.max(MIN_FIT, Math.min(1, forCards / (biggest * cards)));
 }
 
+/**
+ * How big the cards are drawn: the size the GM picked, shrunk if that
+ * doesn't leave room for FIT_CARDS of them.
+ *
+ * The GM's size is part of how big a card is. It used to be multiplied in
+ * after the fit was worked out, so anything over 100% ran past the room
+ * that had just been measured. A screen that hasn't been measured yet
+ * (`measured` false) fits nothing; a real one with no room left gets the
+ * smallest they go, not full size.
+ */
+export function trackerScale(gmScale: number, room: number, biggest: number, measured: boolean): number {
+  return gmScale * trackerFit(measured ? Math.max(1, room) : 0, biggest * gmScale);
+}
+
 /** The screen, and what the device keeps off it, as numbers we can do sums with. */
 function useScreenBox() {
   const read = () => {
@@ -66,11 +80,39 @@ function useScreenBox() {
   };
   const [box, setBox] = useState(read);
   useEffect(() => {
-    const on = () => setBox(read());
+    // A 0 is iOS mid-relaunch saying "not yet", not a size: keep the last
+    // real one. Taking it meant no room to measure, so the cards were never
+    // shrunk to fit and the party ran off the bottom of an iPad.
+    const on = () => {
+      const next = read();
+      if (!next.h || !next.w) return;
+      setBox((was) => (was.h === next.h && was.w === next.w && was.t === next.t && was.r === next.r && was.b === next.b && was.l === next.l ? was : next));
+    };
+    // And look again once it has settled, not only when the browser says the
+    // size changed: coming back to the app is when it gets it wrong, and no
+    // resize event is promised to follow and put it right.
+    const timers: number[] = [];
+    const settle = () => {
+      on();
+      requestAnimationFrame(on);
+      timers.push(window.setTimeout(on, 300), window.setTimeout(on, 1000));
+    };
+    const visible = () => { if (document.visibilityState === "visible") settle(); };
     window.addEventListener("resize", on);
-    window.addEventListener("orientationchange", on);
-    on();
-    return () => { window.removeEventListener("resize", on); window.removeEventListener("orientationchange", on); };
+    window.addEventListener("orientationchange", settle);
+    window.addEventListener("pageshow", settle);
+    document.addEventListener("visibilitychange", visible);
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(on) : null;
+    ro?.observe(document.documentElement);
+    settle();
+    return () => {
+      window.removeEventListener("resize", on);
+      window.removeEventListener("orientationchange", settle);
+      window.removeEventListener("pageshow", settle);
+      document.removeEventListener("visibilitychange", visible);
+      ro?.disconnect();
+      timers.forEach((t) => window.clearTimeout(t));
+    };
   }, []);
   return box;
 }
@@ -144,9 +186,14 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   // Down the left the tracker hangs off the real, measured bottom of the map's
   // button column, which is already a screen position and so already carries
   // the status bar. Everywhere else the distance is ours and has to clear it.
+  // But the tracker is drawn inside the page's header, which itself starts
+  // below the status bar (Campaign.tsx), so placing it at that screen
+  // position means taking the status bar back off. It wasn't, so on an
+  // iPad the cards started a status bar lower than measured and the last
+  // one ran off the bottom.
   const left = t.placement === "left";
   const top = left ? (leftOffset ?? 240) : t.placement === "right" ? 72 : 56;
-  const topCss = left ? `${top}px` : `calc(${top}px + var(--sa-t))`;
+  const topCss = left ? `calc(${top}px - var(--sa-t))` : `calc(${top}px + var(--sa-t))`;
   // How tall it may get is measured from where it actually starts, so the last
   // card stops above the home indicator instead of hanging off the bottom.
   const tall = `calc(100dvh - ${top}px${left ? "" : " - var(--sa-t)"} - 16px - var(--sa-b))`;
@@ -157,14 +204,16 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   // is backwards. Now the cards are sized to the room there actually is:
   // shrunk to fit when they have to be, never grown past what the GM set, and
   // past a point it stops shrinking and scrolls instead.
+  // The GM's design button sits at the end of the row and takes room too.
+  const designButton = viewer.isGM && !play ? 32 + CARD_GAP : 0;
   const room = (vertical
     ? box.h - top - (left ? 0 : box.t) - 16 - box.b
-    : box.w - 32 - box.l - box.r) - CARD_PAD;
+    : box.w - 32 - box.l - box.r) - CARD_PAD - designButton;
   const biggest = notes.reduce((m, n) => {
     const l = cardFor(settings, n.id, n.type).layout;
     return Math.max(m, vertical ? l.height : l.width);
   }, 0);
-  const scale = (t.scale || 1) * trackerFit(room, biggest);
+  const scale = trackerScale(t.scale || 1, room, biggest, vertical ? box.h > 0 : box.w > 0);
   const pos: React.CSSProperties =
     t.placement === "top" ? { top: topCss, left: "50%", transform: "translateX(-50%)", maxWidth: wide }
     : t.placement === "bottom" ? { bottom: `calc(${isMobile ? 132 : 104}px + var(--sa-b))`, left: "50%", transform: "translateX(-50%)", maxWidth: wide }

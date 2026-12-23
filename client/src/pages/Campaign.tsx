@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { DEFAULT_BATTLEMAP } from "@shared/battlemapDefaults";
+import { useMeasuredBottom } from "@/lib/measuredBottom";
 import { PanelSection } from "@/components/ui/panel-section";
 import { LoadingLogo } from "@/components/LoadingLogo";
 import { createPortal } from "react-dom";
@@ -7880,6 +7881,9 @@ export default function Campaign() {
   // until BattleMap first mounts and measures, so the tracker uses a
   // worst-case fallback until then (see its mount point below).
   const [leftToolbarBottom, setLeftToolbarBottom] = useState<number | null>(null);
+  // The real bottom of the row of panel buttons at the top right, so the
+  // side panel can start just under it rather than at a guessed 64px.
+  const [panelTabsRef, panelTabsBottom] = useMeasuredBottom<HTMLDivElement>();
 
   const campaignDefaultPanel = campaign && typeof campaign === 'object' && 'defaultPanel' in campaign ? (campaign as any).defaultPanel : 'characters';
   useEffect(() => {
@@ -11447,7 +11451,10 @@ export default function Campaign() {
             className="absolute pointer-events-auto"
             style={{
               left: '16px',
-              top: `${(leftToolbarBottom ?? (selectionToolsTop + 88 + 8 + 5 * 40 + 4 * 8)) + 8}px`,
+              // Less the status bar: this box sits inside the header, which
+              // already starts below it, and the measured bottom is a screen
+              // position that already includes it.
+              top: `calc(${(leftToolbarBottom ?? (selectionToolsTop + 88 + 8 + 5 * 40 + 4 * 8)) + 8}px - var(--sa-t))`,
             }}
             /* Furniture: see lib/screenFurniture. */
             data-edge="left"
@@ -11506,6 +11513,7 @@ export default function Campaign() {
             panel like the reference. On mobile there's no room for a row,
             so it's a vertical column down the right edge instead. */}
         <div
+          ref={panelTabsRef}
           className={`absolute pointer-events-auto flex gap-2 ${isMobile ? 'right-2 top-4 flex-col' : 'right-4 top-4 flex-row flex-wrap justify-end max-w-[70vw]'}`}
           data-testid="panel-tabs"
           /* Furniture: something centred on the screen can centre itself in
@@ -14441,13 +14449,13 @@ export default function Campaign() {
           style={{
             width: isMobile ? '100vw' : `${effectivePanelWidth}px`,
             maxWidth: isMobile ? '100vw' : '90vw',
-            // Starts below the top-right panel-switch buttons (pinned at
-            // top-4, ~52px tall) instead of at the very top of the screen,
-            // so those buttons always read as sitting above the panel. Those
-            // buttons sit below whatever the device keeps for its status bar,
-            // so this has to clear the same inset or the panel rides up over
-            // their bottom halves, which is what it did on an iPad.
-            top: isMobile ? 'var(--sa-t)' : 'calc(64px + var(--sa-t))',
+            // Starts 8px below the top-right panel-switch buttons instead of
+            // at the very top of the screen, so those buttons always read as
+            // sitting above the panel. Measured, not guessed: the guess
+            // (64px below the status bar) still let the panel ride up over
+            // the buttons' bottom halves on an iPad. The guess stays only
+            // for the first paint, before the buttons have been measured.
+            top: isMobile ? 'var(--sa-t)' : panelTabsBottom != null ? `${panelTabsBottom + 8}px` : 'calc(64px + var(--sa-t))',
             bottom: isMobile ? 'var(--sa-b)' : 'calc(8px + var(--sa-b))',
             paddingRight: isMobile ? 'var(--sa-r)' : 'calc(0.5rem + var(--sa-r))',
             paddingLeft: isMobile ? 'var(--sa-l)' : undefined,

@@ -76,27 +76,54 @@ export function viewportFitScale(size: { width: number; height: number }, top = 
  * Phones, either way up: every floating panel opens full-screen there. Width
  * alone missed a phone turned sideways (844 wide but only ~390 tall). Bigger,
  * squarer touch screens - an unfolded foldable, a tablet - keep floating panels.
+ *
+ * A size of 0 is not an answer. iOS drops a home-screen app that has been in
+ * the background and relaunches it, and for a frame or two of that the
+ * window reads 0 wide. This used to take that as "phone", and since it is
+ * read the moment the app loads and nothing came along to correct it, an
+ * iPad went on opening every sheet full-screen until the app was closed and
+ * opened again. useIsMobile (hooks/use-mobile) had the same fix already.
  */
-export function isPhoneScreen(): boolean {
-  if (typeof window === "undefined") return false;
+function readPhone(prev: boolean): boolean {
+  if (typeof window === "undefined") return prev;
   const w = window.innerWidth, h = window.innerHeight;
+  if (!w || !h) return prev;
   if (w < 768) return true;
   const touch = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
   return touch && Math.min(w, h) < 600;
 }
 
 const phoneListeners = new Set<() => void>();
-let phoneNow = isPhoneScreen();
+let phoneNow = readPhone(false);
+
+export function isPhoneScreen(): boolean {
+  return readPhone(phoneNow);
+}
+
 if (typeof window !== "undefined") {
   const recheck = () => {
-    const next = isPhoneScreen();
+    const next = readPhone(phoneNow);
     if (next === phoneNow) return;
     phoneNow = next;
     phoneListeners.forEach((l) => l());
   };
+  // Look again once things have settled, not only when the browser says the
+  // size changed: coming back to the app is exactly when it gets it wrong,
+  // and no resize event is promised to follow and put it right.
+  const settle = () => {
+    recheck();
+    requestAnimationFrame(recheck);
+    window.setTimeout(recheck, 300);
+    window.setTimeout(recheck, 1000);
+  };
   window.addEventListener("resize", recheck);
-  window.addEventListener("orientationchange", recheck);
+  window.addEventListener("orientationchange", settle);
+  window.addEventListener("pageshow", settle);
+  window.addEventListener("focus", settle);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") settle(); });
+  settle();
 }
+
 /** isPhoneScreen, kept current as the screen rotates or resizes. */
 export function usePhoneScreen(): boolean {
   return React.useSyncExternalStore(
