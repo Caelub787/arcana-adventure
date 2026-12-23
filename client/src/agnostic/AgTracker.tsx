@@ -5,7 +5,7 @@ import { useKeybind } from "@/lib/keybinds";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { bringFloatingPanelToFront } from "@/components/ui/floating-panel";
-import { Settings2, Plus, Trash2, Copy, ArrowUp, ArrowDown, X, LayoutTemplate, Dices, ExternalLink } from "lucide-react";
+import { Settings2, Plus, Trash2, Copy, ArrowUp, ArrowDown, X, LayoutTemplate, Dices, ExternalLink, ChevronDown, ChevronUp, ChevronLeft, ChevronRight } from "lucide-react";
 import { MenuAt, type MenuItem } from "./menu";
 
 /** Dragging a card along the player tracker (the GM's running order). */
@@ -33,8 +33,14 @@ export interface RollFeedLike { id?: string; userId?: string; username?: string;
 
 /** How many cards fit without scrolling. A sixth is what the scrolling is for. */
 const FIT_CARDS = 5;
-/** Never shrink a card past this, however little room there is, scroll instead. */
-const MIN_FIT = 0.5;
+/**
+ * Never shrink a card past this, however little room there is: show the
+ * whole cards that fit and scroll for the rest, with a marker saying how
+ * many more there are. Half size was too small to read on an iPad.
+ */
+const MIN_FIT = 0.7;
+/** The row under the cards: "N more" and the GM's design button, 32px high. */
+const FOOTER = 32 + 8;
 /** The gap between cards, matching the `gap-2` the row is laid out with. */
 const CARD_GAP = 8;
 /** The `p-0.5` around the row, which eats into the room the cards have. */
@@ -68,6 +74,21 @@ export function trackerFit(room: number, biggest: number, cards = FIT_CARDS): nu
  */
 export function trackerScale(gmScale: number, room: number, biggest: number, measured: boolean): number {
   return gmScale * trackerFit(measured ? Math.max(1, room) : 0, biggest * gmScale);
+}
+
+/**
+ * How many whole cards to show before the rest scroll.
+ *
+ * All of them if they fit. If they don't, the row under them is needed for
+ * the "N more" marker (the GM always has it, for the design button), and
+ * however many whole cards fit above that are shown, never less than one.
+ */
+export function cardsShown(count: number, card: number, base: number, gmButton: boolean): number {
+  if (!(card > 0) || !(base > 0)) return count;
+  const fit = (room: number) => Math.max(1, Math.floor((room + CARD_GAP + 0.5) / (card + CARD_GAP)));
+  const withRow = fit(base - FOOTER);
+  if (gmButton) return Math.min(count, withRow);
+  return fit(base) >= count ? count : Math.min(count, withRow);
 }
 
 /** The screen, and what the device keeps off it, as numbers we can do sums with. */
@@ -135,6 +156,25 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   useKeybind("panel.playerTracker", () => setDesigning((d: boolean) => !d), !!viewer.isGM);
   const [history, setHistory] = useState<string | null>(null);
   const box = useScreenBox();
+  // How many cards are scrolled out of sight, each way, so the row under
+  // them can say so. Read off the cards themselves after every render and
+  // every scroll, so cards of different sizes are counted right.
+  const stripRef = useRef<HTMLDivElement>(null);
+  const [hidden, setHidden] = useState({ before: 0, after: 0 });
+  const measureHidden = () => {
+    const el = stripRef.current;
+    if (!el) return;
+    const down = el.dataset.vertical === "1";
+    const r = el.getBoundingClientRect();
+    let before = 0, after = 0;
+    el.querySelectorAll<HTMLElement>("[data-tracker-slot]").forEach((c) => {
+      const b = c.getBoundingClientRect();
+      if (down ? b.bottom > r.bottom + 1 : b.right > r.right + 1) after++;
+      else if (down ? b.top < r.top - 1 : b.left < r.left - 1) before++;
+    });
+    setHidden((h) => (h.before === before && h.after === after ? h : { before, after }));
+  };
+  useEffect(measureHidden);
   const [menu, setMenu] = useState<null | { id: string; x: number; y: number }>(null);
   // CA Agnostic: the tracker card keeps a roll history button.
   const ca = system === "ca-agnostic";
@@ -204,16 +244,29 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
   // is backwards. Now the cards are sized to the room there actually is:
   // shrunk to fit when they have to be, never grown past what the GM set, and
   // past a point it stops shrinking and scrolls instead.
-  // The GM's design button sits at the end of the row and takes room too.
-  const designButton = viewer.isGM && !play ? 32 + CARD_GAP : 0;
-  const room = (vertical
+  // The GM's design button sits in a row under the cards and takes room
+  // too, and so does the "N more" marker when they don't all fit.
+  const gmButton = viewer.isGM && !play;
+  const measured = vertical ? box.h > 0 : box.w > 0;
+  const base = (vertical
     ? box.h - top - (left ? 0 : box.t) - 16 - box.b
-    : box.w - 32 - box.l - box.r) - CARD_PAD - designButton;
+    : box.w - 32 - box.l - box.r) - CARD_PAD;
   const biggest = notes.reduce((m, n) => {
     const l = cardFor(settings, n.id, n.type).layout;
     return Math.max(m, vertical ? l.height : l.width);
   }, 0);
-  const scale = trackerScale(t.scale || 1, room, biggest, vertical ? box.h > 0 : box.w > 0);
+  const scale = trackerScale(t.scale || 1, base - (gmButton ? FOOTER : 0), biggest, measured);
+  const shown = cardsShown(notes.length, biggest * scale, base, gmButton);
+  // Only whole cards: when they don't all fit, the strip is cut to the
+  // cards that do, rather than half a card hanging off the bottom.
+  const stripLimit = measured && shown < notes.length ? shown * biggest * scale + (shown - 1) * CARD_GAP + CARD_PAD : null;
+  const step = biggest * scale + CARD_GAP;
+  const scrollStrip = (to: "next" | "start") => {
+    const el = stripRef.current;
+    if (!el) return;
+    if (to === "start") el.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+    else el.scrollBy(vertical ? { top: step, behavior: "smooth" } : { left: step, behavior: "smooth" });
+  };
   const pos: React.CSSProperties =
     t.placement === "top" ? { top: topCss, left: "50%", transform: "translateX(-50%)", maxWidth: wide }
     : t.placement === "bottom" ? { bottom: `calc(${isMobile ? 132 : 104}px + var(--sa-b))`, left: "50%", transform: "translateX(-50%)", maxWidth: wide }
@@ -233,8 +286,13 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
         data-testid="ag-tracker"
         data-edge={t.placement === "left" ? "left" : t.placement === "right" ? "right" : undefined}
       >
-        <div className={`flex ${vertical ? "flex-col overflow-y-auto" : "flex-row overflow-x-auto"} gap-2 no-scrollbar p-0.5`}
+        <div className={`flex ${vertical ? "flex-col items-start" : "flex-row items-center"} gap-2`}
           style={{ maxHeight: pos.maxHeight, maxWidth: pos.maxWidth }}>
+        <div ref={stripRef} onScroll={measureHidden} data-vertical={vertical ? "1" : "0"} data-testid="ag-tracker-strip"
+          className={`flex ${vertical ? "flex-col overflow-y-auto snap-y" : "flex-row overflow-x-auto snap-x"} snap-mandatory scroll-p-0.5 gap-2 no-scrollbar p-0.5 min-h-0 min-w-0`}
+          style={vertical
+            ? { maxHeight: stripLimit != null ? `${stripLimit}px` : pos.maxHeight }
+            : { maxWidth: stripLimit != null ? `${stripLimit}px` : pos.maxWidth }}>
           {notes.map((n) => {
             const card = cardFor(settings, n.id, n.type);
             return (
@@ -262,9 +320,31 @@ function AgTrackerInner({ rollFeed = [], isMobile, leftOffset, rightInset = 0 }:
               </TrackerSlot>
             );
           })}
-          {viewer.isGM && !play && (
-            <button type="button" onClick={() => setDesigning(true)} className="pointer-events-auto shrink-0 self-center h-8 w-8 grid place-items-center rounded-full bg-stone-900/80 border border-stone-700 text-stone-400 hover:text-amber-300" title="Design the player tracker" data-testid="ag-tracker-design"><Settings2 className="h-4 w-4" /></button>
-          )}
+        </div>
+        {(gmButton || hidden.after > 0 || hidden.before > 0) && (
+          <div className={`flex ${vertical ? "flex-row" : "flex-col"} items-center gap-2 shrink-0 pointer-events-auto`}>
+            {/* Says there are more, and how many, and takes you to them.
+                At the end of the list it takes you back to the top. */}
+            {hidden.after > 0 ? (
+              <button type="button" onClick={() => scrollStrip("next")}
+                className="h-8 px-3 rounded-full bg-stone-900/90 border border-amber-500/80 text-amber-200 text-xs font-semibold inline-flex items-center gap-1 shadow-lg"
+                title="Show the next card" data-testid="ag-tracker-more">
+                {vertical ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                {hidden.after} more
+              </button>
+            ) : hidden.before > 0 ? (
+              <button type="button" onClick={() => scrollStrip("start")}
+                className="h-8 px-3 rounded-full bg-stone-900/90 border border-stone-600 text-stone-300 text-xs inline-flex items-center gap-1 shadow-lg"
+                title="Back to the first card" data-testid="ag-tracker-back">
+                {vertical ? <ChevronUp className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+                Back to top
+              </button>
+            ) : null}
+            {gmButton && (
+              <button type="button" onClick={() => setDesigning(true)} className="shrink-0 h-8 w-8 grid place-items-center rounded-full bg-stone-900/80 border border-stone-700 text-stone-400 hover:text-amber-300" title="Design the player tracker" data-testid="ag-tracker-design"><Settings2 className="h-4 w-4" /></button>
+            )}
+          </div>
+        )}
         </div>
       </div>
       {menu && (() => {
@@ -419,7 +499,7 @@ function TrackerSlot({ note, rolls, tray, side, accent, children, onHistory }: {
     : { left: rect.left - GAP, top: rect.top + rect.height / 2, transform: "translate(-100%, -50%)" };
   const hidden = side === "below" ? "translateY(-12px)" : side === "above" ? "translateY(12px)" : side === "right" ? "translateX(-12px)" : "translateX(12px)";
   return (
-    <div ref={slotRef} className="relative shrink-0 pointer-events-auto"
+    <div ref={slotRef} data-tracker-slot className="relative shrink-0 snap-start pointer-events-auto"
       onMouseEnter={() => { hover.current = true; if (latest) setShown(true); }}
       onMouseLeave={() => { hover.current = false; if (rolling === null) timers.current.push(setTimeout(() => setShown(false), 400)); }}>
       {children}

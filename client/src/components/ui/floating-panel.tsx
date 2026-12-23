@@ -86,6 +86,11 @@ export function viewportFitScale(size: { width: number; height: number }, top = 
  */
 function readPhone(prev: boolean): boolean {
   if (typeof window === "undefined") return prev;
+  // Nor is anything read while the app is out of sight. iPadOS resizes an
+  // app it has sent to the background (for the app switcher's snapshot), and
+  // a size taken then is what had sheets opening full screen every time the
+  // app came back to the front.
+  if (typeof document !== "undefined" && document.visibilityState === "hidden") return prev;
   const w = window.innerWidth, h = window.innerHeight;
   if (!w || !h) return prev;
   if (w < 768) return true;
@@ -100,13 +105,14 @@ export function isPhoneScreen(): boolean {
   return readPhone(phoneNow);
 }
 
+function recheck() {
+  const next = readPhone(phoneNow);
+  if (next === phoneNow) return;
+  phoneNow = next;
+  phoneListeners.forEach((l) => l());
+}
+
 if (typeof window !== "undefined") {
-  const recheck = () => {
-    const next = readPhone(phoneNow);
-    if (next === phoneNow) return;
-    phoneNow = next;
-    phoneListeners.forEach((l) => l());
-  };
   // Look again once things have settled, not only when the browser says the
   // size changed: coming back to the app is exactly when it gets it wrong,
   // and no resize event is promised to follow and put it right.
@@ -127,7 +133,9 @@ if (typeof window !== "undefined") {
 /** isPhoneScreen, kept current as the screen rotates or resizes. */
 export function usePhoneScreen(): boolean {
   return React.useSyncExternalStore(
-    (l) => { phoneListeners.add(l); return () => { phoneListeners.delete(l); }; },
+    // Looked at afresh whenever a window opens, so a sheet opened just
+    // after coming back to the app goes by the screen as it is now.
+    (l) => { phoneListeners.add(l); recheck(); return () => { phoneListeners.delete(l); }; },
     () => phoneNow,
     () => false,
   );

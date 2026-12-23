@@ -8,7 +8,7 @@
  * actually is now, so five fit either way.
  */
 import { describe, it, expect } from "vitest";
-import { trackerFit, trackerScale } from "./AgTracker";
+import { trackerFit, trackerScale, cardsShown } from "./AgTracker";
 
 /** How many whole cards of this height fit in `room` once shrunk to `fit`. */
 const fitted = (room: number, card: number) => {
@@ -36,8 +36,9 @@ describe("trackerFit", () => {
     expect(fitted(1400, CARD)).toBeGreaterThanOrEqual(5); // a desktop
   });
 
-  it("never shrinks a card to nothing, however little room there is", () => {
-    expect(trackerFit(10, 400)).toBe(0.5);
+  it("never shrinks a card past readable, however little room there is", () => {
+    // Past this it shows the whole cards that fit and scrolls for the rest.
+    expect(trackerFit(10, 400)).toBe(0.7);
   });
 
   it("gives a straight answer when there is nothing to measure", () => {
@@ -56,9 +57,8 @@ describe("trackerScale", () => {
   const fiveTall = (h: number) => 5 * h + 4 * 8;
 
   it("fits five with the Size above 100%", () => {
-    // 92px cards (the CA card) at 125%, with 380px to work in, which is
-    // about what an iPad leaves under the map's buttons.
-    expect(fiveTall(drawn(1.25, 380, 92))).toBeLessThanOrEqual(380 + 0.001);
+    // 92px cards (the CA card) at 125%, with 450px to work in.
+    expect(fiveTall(drawn(1.25, 450, 92))).toBeLessThanOrEqual(450 + 0.001);
   });
 
   it("never makes them bigger than the Size the GM picked", () => {
@@ -71,7 +71,7 @@ describe("trackerScale", () => {
   });
 
   it("but a measured screen with no room left gets the smallest, not full size", () => {
-    expect(trackerScale(1, -40, 92, true)).toBe(0.5);
+    expect(trackerScale(1, -40, 92, true)).toBe(0.7);
   });
 });
 
@@ -84,7 +84,36 @@ describe("where the tracker sits down the left", () => {
     expect(src).toMatch(/left \? `calc\(\$\{top\}px - var\(--sa-t\)\)`/);
   });
 
-  it("counts the GM's design button as part of the row", () => {
-    expect(src).toMatch(/designButton = viewer\.isGM && !play \? 32 \+ CARD_GAP : 0/);
+  it("counts the GM's design button, which sits under the cards", () => {
+    expect(src).toMatch(/trackerScale\(t\.scale \|\| 1, base - \(gmButton \? FOOTER : 0\)/);
+  });
+});
+
+/**
+ * "If only 4 fit then only 4 fit, with the ability to scroll and an
+ * indicator that there are more below."
+ */
+describe("cardsShown", () => {
+  const H = 64; // a CA card at 70%
+  const tall = (n: number) => n * H + (n - 1) * 8;
+
+  it("shows them all when they all fit", () => {
+    expect(cardsShown(5, H, tall(5) + 40, true)).toBe(5);
+    expect(cardsShown(5, H, tall(5), false)).toBe(5);
+  });
+
+  it("shows only whole cards when they don't, with room left for the marker", () => {
+    // Room for four and a bit: four, and the "1 more" row under them.
+    expect(cardsShown(5, H, tall(4) + 40 + 20, true)).toBe(4);
+    expect(cardsShown(5, H, tall(4) + 40 + 20, false)).toBe(4);
+  });
+
+  it("a player with no design button only gives up a card for the marker when it's needed", () => {
+    expect(cardsShown(4, H, tall(4) + 1, false)).toBe(4);
+    expect(cardsShown(5, H, tall(4) + 1, false)).toBe(3);
+  });
+
+  it("always shows at least one", () => {
+    expect(cardsShown(5, H, 10, true)).toBe(1);
   });
 });

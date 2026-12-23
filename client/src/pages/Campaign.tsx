@@ -7874,8 +7874,14 @@ export default function Campaign() {
   // Search always; Swampy also gets the Working Ledger and the Deck of Houses;
   // Agnostic the GM view / Player view switch.
   const leftToolbarButtons = 1 + (isSwampy && !isSandbox ? 2 : 0) + (isAgnostic && effectiveCampaignId ? 1 : 0);
-  const selectionToolsTop =
-    LEFT_TOOLBAR_TOP + leftToolbarButtons * (LEFT_TOOLBAR_BUTTON + LEFT_TOOLBAR_GAP);
+  // Where the buttons at the top left really end, measured. Counting them
+  // missed CA Agnostic's table button and the iPad's status bar (those
+  // buttons start below it, the map's don't), so Select and Ruler sat on
+  // top of them. The count is only for the first paint now.
+  const [leftColumnRef, leftColumnBottom] = useMeasuredBottom<HTMLDivElement>();
+  const selectionToolsTop = leftColumnBottom != null
+    ? leftColumnBottom + LEFT_TOOLBAR_GAP
+    : LEFT_TOOLBAR_TOP + leftToolbarButtons * (LEFT_TOOLBAR_BUTTON + LEFT_TOOLBAR_GAP);
   // BattleMap's own left button column reports its real (measured) bottom
   // edge here - the vertical-left player tracker sits right below it. null
   // until BattleMap first mounts and measures, so the tracker uses a
@@ -11343,7 +11349,7 @@ export default function Campaign() {
             dice roller used to sit above this; it now lives in the chat's
             input row, where its result already lands. Search is the top-left
             button in every system. */}
-        <div className="absolute left-4 top-4 pointer-events-auto flex flex-col gap-2">
+        <div ref={leftColumnRef} className="absolute left-4 top-4 pointer-events-auto flex flex-col gap-2" data-testid="left-top-buttons">
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>

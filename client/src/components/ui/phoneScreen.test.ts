@@ -63,4 +63,20 @@ describe("the phone check on a tablet", () => {
     touch(false); size(1376, 1032);
     expect((await load()).isPhoneScreen()).toBe(false);
   });
+
+  it("ignores a size read while the app is in the background", async () => {
+    // Tab out: iPadOS shrinks the app for its snapshot. Tab back in: the
+    // size is right again, with no resize event to say so.
+    touch(true); size(1180, 820);
+    const m = await load();
+    const h = renderHook(() => m.usePhoneScreen());
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    size(390, 500);
+    act(() => { window.dispatchEvent(new Event("resize")); });
+    expect(h.result.current).toBe(false);
+    size(1180, 820);
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    expect(h.result.current).toBe(false);
+  });
 });
