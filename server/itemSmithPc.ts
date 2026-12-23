@@ -251,17 +251,18 @@ export interface PcCaptions {
 export interface PcAnswer {
   reply: string;
   make: { template: string; type: string; name: string; values: { key: string; value: string }[]; note: string }[];
-  change: { id: string; name: string; values: { key: string; value: string }[]; note: string }[];
+  /** Changes to sheets, waiting or in play. `on`: whose copy is meant. `every_copy`: every copy people carry too. */
+  change: { id: string; on: string; every_copy: boolean; name: string; values: { key: string; value: string }[]; note: string }[];
   /** Sheets to put onto other sheets. The one thing that changes the campaign itself. */
   give: { sheet: string; to: string; qty: string; note: string }[];
-  /** Rolls to change on sheets still waiting for review: the die, how many, the bonus, the cost. */
-  tune: { sheet: string; roll: string; die: string; count: string; bonus: string; costs: { key: string; amount: string }[]; note: string }[];
+  /** Rolls to change on any sheet: the die, how many, the bonus, the cost. */
+  tune: { sheet: string; on: string; every_copy: boolean; roll: string; die: string; count: string; bonus: string; costs: { key: string; amount: string }[]; note: string }[];
   /** Pictures to find in the library and put on sheets. */
   picture: { sheet: string; looking_for: string; note: string }[];
   /** Sheets still waiting for review to throw away, when the GM says one is wrong. */
   scrap: { sheet: string; note: string }[];
-  /** Buttons to take off a draft that came with ones it shouldn't have. */
-  strip: { sheet: string; button: string; note: string }[];
+  /** Buttons to take off a sheet that came with ones it shouldn't have. */
+  strip: { sheet: string; on: string; every_copy: boolean; button: string; note: string }[];
   /**
    * What the pictures in a picture job show.
    *
@@ -533,11 +534,17 @@ export function readAnswer(raw: unknown): PcAnswer | null {
       type: String(s.type ?? "").slice(0, 60),
     }))
     .filter((s: any) => s.template && s.name);
+  // Whose copy is meant, and whether every copy is: on a change, a tune and a strip alike.
+  const whose = (x: any) => ({
+    on: String(x.on ?? "").slice(0, 200),
+    every_copy: x.every_copy === true || /^(true|yes)$/i.test(String(x.every_copy ?? "").trim()),
+  });
   const change = (Array.isArray(o.change) ? o.change : [])
     .filter((s: any) => s && typeof s === "object")
     .slice(0, 25)
     .map((s: any) => ({
-      id: String(s.id ?? "").slice(0, 100),
+      id: String(s.id ?? "").slice(0, 200),
+      ...whose(s),
       name: String(s.name ?? "").slice(0, 200),
       values: pairs(s.values).slice(0, 100),
       note: String(s.note ?? "").slice(0, 300),
@@ -559,6 +566,7 @@ export function readAnswer(raw: unknown): PcAnswer | null {
     .slice(0, 25)
     .map((t: any) => ({
       sheet: String(t.sheet ?? "").slice(0, 200),
+      ...whose(t),
       roll: String(t.roll ?? "").slice(0, 80),
       die: String(t.die ?? "").slice(0, 10),
       count: String(t.count ?? "").slice(0, 10),
@@ -596,6 +604,7 @@ export function readAnswer(raw: unknown): PcAnswer | null {
     .slice(0, 25)
     .map((x: any) => ({
       sheet: String(x.sheet ?? "").slice(0, 200),
+      ...whose(x),
       button: String(x.button ?? "").slice(0, 80),
       note: String(x.note ?? "").slice(0, 300),
     }))

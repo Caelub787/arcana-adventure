@@ -33,6 +33,7 @@ function world() {
       for (const l of Array.from(links.values())) if (l.fromNoteId === id || l.toNoteId === id) links.delete(l.id);
     },
     run: async (fn: any) => fn({}),
+    actionsOf: () => [],
   };
   const note = (id: string, type: string, extra: any = {}) => {
     notes.set(id, { id, type, name: id, isTemplate: false, ...extra });

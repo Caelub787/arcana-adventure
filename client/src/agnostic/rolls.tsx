@@ -20,6 +20,9 @@ import { usePlayView } from "./viewMode";
 import { useToast } from "@/hooks/use-toast";
 
 const titleCase = (k: string) => k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+/** The item values an ammunition roll reads: how likely each piece is to break, and what it adds to damage. */
+const BREAK_KEY = "break_chance";
+const ADD_KEY = "damage_bonus";
 const order = (a: AgActionView, b: AgActionView) => (a.options?.sortOrder ?? 0) - (b.options?.sortOrder ?? 0) || a.name.localeCompare(b.name);
 
 /** The sheet's buttons, in their set order. */
@@ -74,7 +77,10 @@ export function rollSummary(state: State, action: Pick<AgAction, "noteId" | "opt
   // An item it uses up each roll (ammunition).
   const usesQty = spec.uses ? value(spec.uses.qty) : null;
   const usesWhat = spec.uses ? (spec.uses.match ? String(effOf(resolveRef(state, action.noteId, spec.uses.match)[0]) ?? "") : "") || "item" : "";
-  const uses = spec.uses && usesQty !== 0 ? `uses ${usesQty ?? spec.uses.qty} ${spec.uses.only ? `${spec.uses.only.replace(/_/g, " ")} ` : ""}${usesWhat}` : "";
+  const ready = spec.uses?.only ? `${spec.uses.only.replace(/_/g, " ")} ` : "";
+  const uses = spec.uses && usesQty !== 0
+    ? `uses ${usesQty ?? spec.uses.qty} ${ready}${usesWhat}${spec.uses.breaks ? " (may break)" : ""}`
+    : spec.uses?.ready ? `needs ${ready}${usesWhat}` : "";
   return { roll: spec.scale ? `${roll} ⇡` : roll, cost: [cost, uses].filter(Boolean).join(" · ") || null };
 }
 
@@ -301,7 +307,12 @@ export function RollEditor({ action, attrs, first, last, neighbours, index, limi
                 <div className="w-36"><PickField value={spec.uses.match} items={matchItems} noneLabel="Any item" onChange={(match) => save({ roll: { uses: { ...spec.uses!, match } } })} title="An item matches when this value is the same on both" testId="ag-roll-uses-match" /></div>
               </div>
               <Check1 on={spec.uses.only === "equipped"} onChange={(on) => save({ roll: { uses: { ...spec.uses!, only: on ? "equipped" : undefined } } })} label="Only ones they have equipped" testId="ag-roll-uses-equipped" />
-              <div className="text-[10px] text-stone-500">Rolling takes that many off a matching item they carry{spec.uses.only ? ` (${spec.uses.only.replace(/_/g, " ")})` : ""}, and removes it from their inventory when none are left. Without enough, nothing is rolled or spent and they're told why.</div>
+              <Check1 on={!!spec.uses.breaks} onChange={(on) => save({ roll: { uses: { ...spec.uses!, breaks: on ? BREAK_KEY : undefined } } })} label="Only lost when it breaks (the item's Break chance %)" testId="ag-roll-uses-breaks" />
+              <Check1 on={!!spec.uses.ready} onChange={(on) => save({ roll: { uses: { ...spec.uses!, ready: on ? true : undefined } } })} label="Needs one there even if it uses none (a bow's Damage)" testId="ag-roll-uses-ready" />
+              <Check1 on={!!spec.uses.add} onChange={(on) => save({ roll: { uses: { ...spec.uses!, add: on ? ADD_KEY : undefined } } })} label="Adds the item's Damage bonus to the roll" testId="ag-roll-uses-add" />
+              <div className="text-[10px] text-stone-500">{spec.uses.breaks
+                ? <>Each one fired has its own chance to break, and only the ones that break come off; when the last one breaks the empty stack stays, so the shot's damage can still be rolled.</>
+                : <>Rolling takes that many off a matching item they carry{spec.uses.only ? ` (${spec.uses.only.replace(/_/g, " ")})` : ""}, and removes it from their inventory when none are left.</>} Without enough, nothing is rolled or spent and they're told why.</div>
             </>
           )}
         </div>

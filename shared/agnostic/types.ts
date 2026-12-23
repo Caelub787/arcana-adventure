@@ -465,6 +465,16 @@ export interface AgRollUses {
   qty: string;
   /** Only items with this value on (ticked) count — "equipped": the ammunition they have ready, not all they carry. */
   only?: string;
+  /**
+   * Value key on the item: the % chance each one used breaks ("break_chance"). With it, a piece is only taken
+   * when it breaks (rolled after the shot); the rest are kept. When the last one breaks the empty stack stays,
+   * so the shot's damage can still be rolled and new ones stack onto it.
+   */
+  breaks?: string;
+  /** Needs a matching item there to roll, even if it takes none (a bow's Damage needs its arrow equipped). */
+  ready?: boolean;
+  /** Value key on the item added to the roll (an arrow's "damage_bonus"). */
+  add?: string;
 }
 
 /**

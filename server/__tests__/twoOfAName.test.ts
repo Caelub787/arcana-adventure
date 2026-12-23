@@ -26,6 +26,7 @@ function world() {
   const store: any = {
     notes,
     actionsOf: (id: string) => actions.get(id) ?? [],
+    linksOf: () => [],
   };
   const sheet = (id: string, name: string, type: string, rolls: string[] = []) => {
     notes.set(id, { id, name, type, isTemplate: false, folder: pendingFolderFor(type) });
@@ -116,7 +117,7 @@ describe("the ops that know what they need", () => {
   );
 
   it("changing a roll asks for the sheet that has that roll", () => {
-    expect(src).toMatch(/findSheet\(store, t\?\.sheet, \(n\) => !!findRoll\(store, n\.id, t\?\.roll\)\)/);
+    expect(src).toMatch(/findSheet\(store, t\?\.sheet, \(n\) => !!findRoll\(store, n\.id, t\?\.roll\), t\?\.on\)/);
   });
 
   it("taking a button off asks for the sheet that has that button", () => {

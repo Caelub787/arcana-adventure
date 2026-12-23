@@ -174,11 +174,12 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
   {
     name: "tune",
     description:
-      "Change a roll on a sheet that is still waiting for review: its die, how many dice, its flat bonus, and what " +
-      "it costs to use. This is how a weapon gets the right damage die and an ability aspect gets the right energy " +
-      "cost: those live on the roll, not among the sheet's values, so setting a value cannot reach them. " +
-      "Only the parts you name are changed. Do this BEFORE giving the sheet to anybody: handing it over approves " +
-      "it, and an approved sheet's rolls are out of reach here.",
+      "Change a roll on any sheet, waiting for review or already in play: its die, how many dice, its flat bonus, " +
+      "and what it costs to use. This is how a weapon gets the right damage die and an ability aspect gets the right " +
+      "energy cost: those live on the roll, not among the sheet's values, so setting a value cannot reach them. " +
+      "Only the parts you name are changed. A change to the copy on a character also changes the item it was copied " +
+      "from; set every_copy for every copy. On a sheet you are making this turn, do it BEFORE giving it, so the copy " +
+      "handed over has it.",
     input_schema: {
       type: "object",
       properties: {
@@ -188,7 +189,9 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
           items: {
             type: "object",
             properties: {
-              sheet: { type: "string", description: "The sheet, by its exact name or its id. It must still be waiting for review." },
+              sheet: { type: "string", description: "The sheet, by its exact name or its id." },
+              on: { type: "string", description: "Whose: the character (or other sheet) it is on, when the GM means one person's copy, \"the bow Candace has\". \"\" when they mean the item itself." },
+              every_copy: { type: "boolean", description: "true to change every copy of it people are carrying too, \"all the players' daggers\". false changes the sheet named and the item it was copied from." },
               roll: { type: "string", description: "Which roll, by the name on the button, \"Damage\", \"Attack\", \"Use\"." },
               die: { type: "string", description: "Die size as digits: \"6\" for a d6, \"20\" for a d20. Empty to leave it." },
               count: { type: "string", description: "How many dice, as digits. Empty to leave it." },
@@ -208,7 +211,7 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
               },
               note: { type: "string", description: "One short line for the GM on what you changed." },
             },
-            required: ["sheet", "roll", "die", "count", "bonus", "costs", "note"],
+            required: ["sheet", "on", "every_copy", "roll", "die", "count", "bonus", "costs", "note"],
             additionalProperties: false,
           },
         },
@@ -283,8 +286,9 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
   {
     name: "revise",
     description:
-      "Change sheets already waiting in the review folder, when the GM asks for an edit rather than something new. " +
-      "Only the values you give are touched; the rest of the sheet is left as it is.",
+      "Change sheets, waiting for review or already in play, when the GM asks for an edit rather than something new. " +
+      "Only the values you give are touched; the rest of the sheet is left as it is. A change to the copy on a " +
+      "character also changes the item it was copied from; set every_copy for every copy.",
     input_schema: {
       type: "object",
       properties: {
@@ -293,12 +297,14 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
           items: {
             type: "object",
             properties: {
-              id: { type: "string", description: "The sheet's id, from the list of what is waiting." },
+              id: { type: "string", description: "The sheet, by its exact name or its id." },
+              on: { type: "string", description: "Whose: the character (or other sheet) it is on, when the GM means one person's copy, \"the bow Candace has\". \"\" when they mean the item itself." },
+              every_copy: { type: "boolean", description: "true to change every copy of it people are carrying too, \"all the players' daggers\". false changes the sheet named and the item it was copied from." },
               name: { type: "string", description: "A new name, or the current one to leave it." },
               values: VALUE_LIST,
               note: { type: "string", description: "One short line on what you changed." },
             },
-            required: ["id", "name", "values", "note"],
+            required: ["id", "on", "every_copy", "name", "values", "note"],
             additionalProperties: false,
           },
         },
@@ -311,9 +317,9 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
   {
     name: "strip",
     description:
-      "Take a button off a sheet still waiting for review, when the template brought one the thing shouldn't have. " +
+      "Take a button off a sheet, when the template brought one the thing shouldn't have or the GM asks. " +
       "A potion that silences footsteps comes off the healing consumable template with Heal HP and Heal a wound on it; " +
-      "those come off. Only buttons, only on a draft, and only ones that are wrong for what the thing is.",
+      "those come off. Only buttons, and only ones that are wrong for what the thing is. On a sheet in play, only when the GM asked.",
     input_schema: {
       type: "object",
       properties: {
@@ -322,11 +328,13 @@ export const SMITH_TOOLS: Anthropic.Tool[] = [
           items: {
             type: "object",
             properties: {
-              sheet: { type: "string", description: "The exact name (or id) of a sheet waiting for review." },
+              sheet: { type: "string", description: "The exact name (or id) of the sheet." },
+              on: { type: "string", description: "Whose: the character (or other sheet) it is on, when the GM means one person's copy, \"the bow Candace has\". \"\" when they mean the item itself." },
+              every_copy: { type: "boolean", description: "true to change every copy of it people are carrying too, \"all the players' daggers\". false changes the sheet named and the item it was copied from." },
               button: { type: "string", description: "The button's name as the template lists it: \"Heal HP\", \"Attack\"." },
               note: { type: "string", description: "One short line on why it came off." },
             },
-            required: ["sheet", "button", "note"],
+            required: ["sheet", "on", "every_copy", "button", "note"],
             additionalProperties: false,
           },
         },

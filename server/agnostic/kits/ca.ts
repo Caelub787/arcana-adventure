@@ -164,10 +164,22 @@ export const BOOK_PAGES_ID = "book_pages";
 export const BOOK_HELP = "Turn with the arrows; two pages open side by side when the window is wide enough. Add or tear out pages below, and tick Scroll to take the pages away and leave one long sheet. Everything on a page is written like any other sheet.";
 
 export const RUNEABLE_KINDS = ["Weapon", "Ranged Weapon", "Armor", "Container", "Miscellaneous"];
-/** What a ranged weapon fires: it uses up one of the matching ammunition each Attack. */
+/** What a ranged weapon fires: one of the matching equipped ammunition each Attack, which may break. */
 export const AMMO_TYPES = ["Arrow", "Bolt", "Dart", "Pistol Round", "Rifle Round"];
-export const RANGED_HELP = "A bow, crossbow, blowgun or gun. Each **Attack** uses up one piece of **equipped** ammunition of its **Ammo** category (Arrow, Bolt, Dart, Pistol Round, Rifle Round) from its owner's inventory: the stack goes when the last one is used. With none of that category equipped, it can't attack.";
-export const AMMO_HELP = "Ammunition for ranged weapons. **Equip** it to have it ready: a weapon of the same **category** uses one up each Attack (unequipped ammunition isn't used). Keep them in a stack (Qty); the last one used is gone from the inventory.";
+export const RANGED_HELP = "A bow, crossbow, blowgun or gun. It fires **equipped** ammunition of its **Ammo** category (Arrow, Bolt, Dart, Pistol Round, Rifle Round) from its owner's inventory: with none of that category equipped it can't **Attack** or roll **Damage**. Each Attack has the ammunition's **Break chance** of breaking the piece fired (10% unless the ammunition says otherwise), which comes off the stack; one that doesn't break is kept. Damage adds the ammunition's **Damage bonus** (0 unless it says otherwise).";
+/** The help as it read from kit level 28 to 77, so a later step can recognise it and replace it. */
+export const RANGED_HELP_28 = "A bow, crossbow, blowgun or gun. Each **Attack** uses up one piece of **equipped** ammunition of its **Ammo** category (Arrow, Bolt, Dart, Pistol Round, Rifle Round) from its owner's inventory: the stack goes when the last one is used. With none of that category equipped, it can't attack.";
+export const AMMO_HELP = "Ammunition for ranged weapons. **Equip** it to have it ready: a weapon of the same **category** needs it to Attack and to roll Damage (unequipped ammunition isn't used). Each Attack has its **Break chance** (%) of breaking the piece fired, which comes off the stack (Qty); one that doesn't break is kept. Its **Damage bonus** is added to the weapon's Damage, 0 for plain ones.";
+export const AMMO_HELP_28 = "Ammunition for ranged weapons. **Equip** it to have it ready: a weapon of the same **category** uses one up each Attack (unequipped ammunition isn't used). Keep them in a stack (Qty); the last one used is gone from the inventory.";
+/** Ammunition breaks this often (%) unless the GM says otherwise. */
+export const AMMO_BREAK_CHANCE = 10;
+export const AMMO_BREAK_HELP = "The % chance a piece of this ammunition breaks each time it is fired in an Attack. One that breaks comes off the stack; one that doesn't is kept.";
+export const AMMO_DAMAGE_HELP = "Added to the Damage roll of the weapon that fires it. 0 for plain ammunition.";
+/** The ammo box on a ranged weapon. */
+export const RANGED_AMMO_TIP = "It fires equipped ammunition of this category from its owner's inventory: it needs some for its Attack and its Damage.";
+/** A ranged weapon's two rolls and the ammunition each one needs. */
+export const RANGED_ATTACK_USES = { list: "items", match: "ammo_type", qty: "1", only: "equipped", breaks: "break_chance" };
+export const RANGED_DAMAGE_USES = { list: "items", match: "ammo_type", qty: "0", only: "equipped", ready: true, add: "damage_bonus" };
 /** Ammo categories before Pistol and Rifle Rounds, to bring old values across. */
 export const LEGACY_AMMO: Record<string, string> = { Bullet: "Pistol Round", Stone: "Arrow" };
 const RANK_LIFESPAN = LADDER.lifespan;
@@ -1131,6 +1143,11 @@ export function itemStatsLine(): DocNode {
   );
 }
 
+/** An ammunition's break chance and damage bonus, under its type. */
+export function ammoStatsLine(): DocNode {
+  return p(muted("BREAK CHANCE (%) "), val("break_chance", { look: { bold: true } }), "    ", muted("DAMAGE BONUS "), val("damage_bonus", { look: { bold: true } }));
+}
+
 /** The chips at the top of an item's bookkeeping: what kind it is, what rank. */
 export function itemChipsLine(): DocNode {
   return p(val("item_type", { display: "badge" }), " ", val("rank_tag", { display: "badge" }));
@@ -1161,19 +1178,22 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
   }
   if (kind === "Ranged Weapon") {
     s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [NO_WEAPON_TYPE], NO_WEAPON_TYPE).tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP)
-      .choice("ammo_type", "Ammo", AMMO_TYPES, "Arrow").tip("ammo_type", "Each Attack uses up one equipped ammunition of this category from its owner's inventory.")
+      .choice("ammo_type", "Ammo", AMMO_TYPES, "Arrow").tip("ammo_type", RANGED_AMMO_TIP)
       .text("range", "Range", "150 ft");
     s.num("damage_bonus", "Damage bonus", 0, { tooltip: "Added to the Damage roll. Crafting and runes raise it." }).num("accuracy", "Accuracy", 0, { tooltip: "Added to the Attack roll." });
-    // Attack: d20 + accuracy, and it uses up one matching ammunition (none left: no attack).
-    s.roll("a_attack", "Attack", { via: "owner", die: "20", bonus: "accuracy", uses: { list: "items", match: "ammo_type", qty: "1", only: "equipped" } }, "die:d20", "#b45309", 1);
-    s.roll("a_damage", "Damage", { via: "owner", die: "8", bonus: "damage_bonus", scale: { step: String(defaultScaleStep(8)), pay: "energy" } }, "die:d8", "#b91c1c", 2);
+    // Attack: d20 + accuracy, firing one matching equipped ammunition (none: no attack), which may break.
+    s.roll("a_attack", "Attack", { via: "owner", die: "20", bonus: "accuracy", uses: { ...RANGED_ATTACK_USES } }, "die:d20", "#b45309", 1);
+    // Damage needs the right ammunition equipped too, and adds what it adds.
+    s.roll("a_damage", "Damage", { via: "owner", die: "8", bonus: "damage_bonus", scale: { step: String(defaultScaleStep(8)), pay: "energy" }, uses: { ...RANGED_DAMAGE_USES } }, "die:d8", "#b91c1c", 2);
     body.push(h(3, icon("Target", "#fb7185", 16), " Ranged ", tip(RANGED_HELP)),
       p(muted("WEAPON TYPE "), val(WEAPON_TYPE_FIELD, { look: { bold: true } }), "    ", muted("AMMO "), val("ammo_type", { display: "badge" }), "    ", muted("RANGE "), val("range", { look: { bold: true } })),
       p(muted("DAMAGE "), val("damage_bonus", { look: { bold: true } }), "    ", muted("ACCURACY "), val("accuracy", { look: { bold: true } })));
   }
   if (kind === "Ammunition") {
     s.choice("ammo_type", "Ammo category", AMMO_TYPES, "Arrow");
-    body.push(h(3, icon("Target", "#fb923c", 16), " Ammunition ", tip(AMMO_HELP)), p(muted("TYPE "), val("ammo_type", { display: "badge" })));
+    s.num("break_chance", "Break chance", AMMO_BREAK_CHANCE, { min: 0, max: 100, tooltip: AMMO_BREAK_HELP })
+      .num("damage_bonus", "Damage bonus", 0, { tooltip: AMMO_DAMAGE_HELP });
+    body.push(h(3, icon("Target", "#fb923c", 16), " Ammunition ", tip(AMMO_HELP)), p(muted("TYPE "), val("ammo_type", { display: "badge" })), ammoStatsLine());
   }
   if (kind === "Training") {
     // Manuals, pills, elixirs: using one raises an attribute or a skill for good.
@@ -1309,7 +1329,7 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
   const page: DocNode[] = itemPage(kind, keeping, body);
   const out = s.snapshot({
     type: "item", name: kind === "Miscellaneous" ? "CA Miscellaneous" : kind === "Training" ? "CA Training Item" : `CA ${kind}`, playersCanCreate: true,
-    description: { Weapon: "Weapon Type, Attack and Damage rolls (add more), runes.", "Ranged Weapon": "A bow, crossbow, blowgun or gun: its Attack uses up one equipped ammunition of its Ammo category from the owner's inventory; Damage roll; runes.", Armor: "Adds to the owner's DC while equipped; runes.", Consumable: "Use it to heal HP or a wound; the stack goes down.", Rune: "Boosts; attach it to a weapon or armor.", Container: "Backpack (more carry weight) or Storage Ring (its own contents).", Currency: "Coins: quantity × value counts toward Currency.", Ammunition: "Arrows, bolts, shot.", Miscellaneous: "Anything else: crafters, beast orbs, trinkets.", Training: "Manuals, pills, elixirs: using one permanently raises an attribute or skill, or grants points to spend.", Material: "A smithing material: heat range, hardness, colour.", Ingredient: "An alchemy or rune ingredient.", Ink: "A liquid or ink: its colour and glow show on runes drawn with it.", Tool: "A carving tool or pen: runes made with it look carved or drawn.", Part: "A forged weapon part, ready to assemble.", Station: "A crafting station: a forge, an alchemist's pot, a rune pen. Its sheet is where its holder crafts.", Scroll: "Teaches a blueprint, alchemy recipe or rune to whoever carries it.", Book: "A book with pages you turn between, two side by side when there is room. Tick Scroll on the pages block to take the pages away and leave one long sheet. An ordinary sheet otherwise, GM notes and all." }[kind],
+    description: { Weapon: "Weapon Type, Attack and Damage rolls (add more), runes.", "Ranged Weapon": "A bow, crossbow, blowgun or gun: it needs equipped ammunition of its Ammo category to Attack and roll Damage; each Attack may break the piece fired; runes.", Armor: "Adds to the owner's DC while equipped; runes.", Consumable: "Use it to heal HP or a wound; the stack goes down.", Rune: "Boosts; attach it to a weapon or armor.", Container: "Backpack (more carry weight) or Storage Ring (its own contents).", Currency: "Coins: quantity × value counts toward Currency.", Ammunition: "Arrows, bolts, shot: a break chance (10%) and a damage bonus (0).", Miscellaneous: "Anything else: crafters, beast orbs, trinkets.", Training: "Manuals, pills, elixirs: using one permanently raises an attribute or skill, or grants points to spend.", Material: "A smithing material: heat range, hardness, colour.", Ingredient: "An alchemy or rune ingredient.", Ink: "A liquid or ink: its colour and glow show on runes drawn with it.", Tool: "A carving tool or pen: runes made with it look carved or drawn.", Part: "A forged weapon part, ready to assemble.", Station: "A crafting station: a forge, an alchemist's pot, a rune pen. Its sheet is where its holder crafts.", Scroll: "Teaches a blueprint, alchemy recipe or rune to whoever carries it.", Book: "A book with pages you turn between, two side by side when there is room. Tick Scroll on the pages block to take the pages away and leave one long sheet. An ordinary sheet otherwise, GM notes and all." }[kind],
   }, page);
   // The page it was built from, kept alongside the document it became: the
   // document is the right thing to store and the wrong thing to read back.

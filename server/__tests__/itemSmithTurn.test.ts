@@ -1020,14 +1020,16 @@ describe("changing a roll", () => {
     expect(out.reply).toMatch(/it has: Damage/);
   });
 
-  it("refuses to touch a sheet that is already in play", async () => {
-    // The same line as revise. Tune it, then hand it over.
+  it("changes a sheet that is already in play, and says it was in play", async () => {
+    // "Make the bow Candace has 1d10" is a thing a GM says about something at
+    // the table, and it was refused. Now it is done, the same as revise.
     const s = waitingWeapon();
     s.notes.set("w1", { ...s.notes.get("w1"), folder: "Gear/Weapons" });
     const { serve } = pcThatSays(tuned({ sheet: "Dagger", roll: "Damage", die: "6", count: "", bonus: "", costs: [], note: "" }));
     const turn = run(s); const out = (await serve(), await turn);
-    expect(s.putAction).not.toHaveBeenCalled();
-    expect(out.reply).toMatch(/isn't waiting for review/);
+    expect(s.putAction).toHaveBeenCalled();
+    expect(out.reply).not.toMatch(/isn't waiting for review/);
+    expect(out.drafted.map((d: any) => d.note).join(" ")).toMatch(/in play/);
   });
 
   it("refuses nonsense rather than writing it onto the roll", async () => {
@@ -1560,10 +1562,10 @@ describe("taking a button off", () => {
     expect(out.reply).toMatch(/Heal HP/);
   });
 
-  it("will not touch a sheet that isn't a draft", async () => {
+  it("takes one off a sheet already in play too, when the GM asks", async () => {
     const s = withButtons();
     s.notes.get("p1").folder = "Gear";
     await run(s, [{ sheet: "Potion of Featherstep", button: "Heal HP", note: "" }]);
-    expect(s.__actions).toHaveLength(2);
+    expect(s.__actions).toHaveLength(1);
   });
 });

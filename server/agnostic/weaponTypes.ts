@@ -20,6 +20,8 @@ import { randomUUID } from "crypto";
 import type { AgNote } from "@shared/agnostic/types";
 import type { ChangeSet, ScopeStore } from "./store";
 import { WEAPON_TYPE_FIELD, NO_WEAPON_TYPE } from "@shared/agnostic/caSkills";
+import { defaultWeaponDie, TEMPLATE_WEAPON_DIE } from "@shared/agnostic/weaponDice";
+import { defaultScaleStep, scaleFollowsDie } from "@shared/agnostic/types";
 
 /** What a weapon calls its kind, and what the kind calls its weapons. */
 export const WEAPON_KIND_LABEL = "weapon_kind";
@@ -74,6 +76,7 @@ export async function applyWeaponType(store: ScopeStore, weaponId: string, cs: C
   const want = weaponTypeByName(store, String(box.value ?? ""));
   const had = kindOf(store, weaponId);
   if (had?.id === want?.id) return;
+  await followKindDie(store, weapon, had, want, cs);
 
   for (const l of store.linksOf(weaponId)) {
     if (l.fromNoteId === weaponId && l.label === WEAPON_KIND_LABEL) await store.removeLink(l.id, cs);
@@ -85,6 +88,23 @@ export async function applyWeaponType(store: ScopeStore, weaponId: string, cs: C
       acl: { view: "inherit", edit: "inherit" }, createdAt: Date.now(),
     }, cs);
   }
+}
+
+/**
+ * A weapon's Damage die follows its kind: a dagger d6, a greatsword d10.
+ *
+ * Only while it is still the die the old kind (or the template) gave it, so a
+ * die somebody chose is never changed under them by picking a kind.
+ */
+async function followKindDie(store: ScopeStore, weapon: AgNote, had: AgNote | null, want: AgNote | null, cs: ChangeSet): Promise<void> {
+  const damage = store.actionsOf(weapon.id).find((a) => a.options?.roll && /^damage$/i.test(a.name.trim()));
+  const roll = damage?.options?.roll;
+  if (!damage || !roll) return;
+  const was = (had ? defaultWeaponDie(had.name) : null) ?? TEMPLATE_WEAPON_DIE;
+  const now = defaultWeaponDie(want?.name, weapon.name) ?? TEMPLATE_WEAPON_DIE;
+  if (roll.die.trim() !== String(was) || now === was) return;
+  const scale = roll.scale && scaleFollowsDie(roll) ? { ...roll.scale, step: String(defaultScaleStep(now)) } : roll.scale;
+  await store.putAction({ ...damage, options: { ...damage.options, roll: { ...roll, die: String(now), ...(scale ? { scale } : {}) } } }, cs);
 }
 
 /**

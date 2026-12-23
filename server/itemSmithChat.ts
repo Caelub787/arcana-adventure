@@ -281,7 +281,11 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
   return { made, failed };
 }
 
-/** Change sheets already waiting. Only what is named is touched. */
+/**
+ * Change sheets: waiting ones, and ones already in play. Only what is named is
+ * touched, on the sheet named and the item it was copied from (and every copy
+ * of it, when asked).
+ */
 async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftResult[]; failed: string[] }> {
   const made: DraftResult[] = [];
   const failed: string[] = [];
@@ -292,7 +296,7 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
     // By id or by name. Nobody types a uuid at a chat box, and the smith
     // only holds ids for things it made in that same conversation, so
     // "make the Featherstep Tonic worth 150" had nothing to work with.
-    const found = findSheet(store, id);
+    const found = findSheet(store, id, undefined, s?.on);
     const note = found.note;
     if (!note) { failed.push(`Couldn't change "${id}": ${found.why}`); continue; }
     // A sheet the GM has approved can be changed now, which it could not
@@ -300,26 +304,31 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
     // ones were already in play, because those took effect at the table
     // the moment they were written rather than waiting for a yes.
     const live = !isDraft(note);
+    const reached = reachOf(store, note, yes(s?.every_copy));
 
     const pairs: { key: string; value: string }[] = Array.isArray(s?.values) ? s.values : [];
     const ignored: string[] = [];
     const newName = String(s?.name ?? "").trim().slice(0, 200);
     try {
       await store.run(async (cs) => {
-        if (newName && newName !== note.name) await store.putNote({ ...note, name: newName }, cs);
-        const fields = store.fieldsByNote.get(note.id);
-        for (const { key, value } of pairs) {
-          const f = fields?.get(String(key));
-          if (!f || f.type === "formula") { ignored.push(String(key)); continue; }
-          const put = written(f, String(value));
-          await store.putField(put, cs);
-          await afterValueSet(store, put, cs);
+        for (const target of reached) {
+          const now = store.notes.get(target.id);
+          if (!now) continue;
+          if (newName && newName !== now.name) await store.putNote({ ...now, name: newName }, cs);
+          const fields = store.fieldsByNote.get(target.id);
+          for (const { key, value } of pairs) {
+            const f = fields?.get(String(key));
+            if (!f || f.type === "formula") { if (target.id === note.id) ignored.push(String(key)); continue; }
+            const put = written(f, String(value));
+            await store.putField(put, cs);
+            await afterValueSet(store, put, cs);
+          }
         }
       });
       made.push({
         id: note.id, name: newName || note.name, type: note.type,
         template: "",
-        note: `${String(s?.note ?? "").slice(0, 300)}${live ? `${s?.note ? ", " : ""}already approved, so this change is in play now` : ""}`,
+        note: `${String(s?.note ?? "").slice(0, 300)}${live ? `${s?.note ? ", " : ""}already approved, so this change is in play now` : ""}${reachNote(store, note, reached)}`,
         ignored,
       });
     } catch (e: any) {
@@ -389,7 +398,7 @@ export async function fillMissingPictures(
  * everything else here, and only buttons — what the sheet IS stays the
  * template's business.
  */
-export interface Strip { sheet: string; button: string; note?: string }
+export interface Strip { sheet: string; button: string; note?: string; on?: string; every_copy?: boolean | string }
 
 async function runStrip(store: ScopeStore, asked: Strip[]): Promise<{ made: DraftResult[]; failed: string[] }> {
   const made: DraftResult[] = [];
@@ -397,10 +406,9 @@ async function runStrip(store: ScopeStore, asked: Strip[]): Promise<{ made: Draf
   for (const x of asked.slice(0, 25)) {
     const wantButton = String(x?.button ?? "").trim().toLowerCase();
     const found = findSheet(store, x?.sheet, (n) =>
-      store.actionsOf(n.id).some((a) => a.name.trim().toLowerCase() === wantButton));
+      store.actionsOf(n.id).some((a) => a.name.trim().toLowerCase() === wantButton), (x as any)?.on);
     const note = found.note;
     if (!note) { failed.push(`Couldn't take a button off "${x?.sheet}": ${found.why}`); continue; }
-    if (!isDraft(note)) { failed.push(`"${note.name}" isn't one of the smith's drafts, so its buttons weren't touched.`); continue; }
     const want = wantButton;
     const action = store.actionsOf(note.id).find((a) => a.name.trim().toLowerCase() === want);
     if (!action) {
@@ -408,11 +416,19 @@ async function runStrip(store: ScopeStore, asked: Strip[]): Promise<{ made: Draf
       failed.push(`"${note.name}" has no button called "${x?.button}"${has.length ? `: it has ${has.join(", ")}` : " at all"}.`);
       continue;
     }
+    // Off the item it was copied from too, or the next one handed out has it back.
+    const reached = reachOf(store, note, yes((x as any)?.every_copy));
+    const live = !isDraft(note);
     try {
-      await store.run(async (cs) => { await store.removeAction(action.id, cs); });
+      await store.run(async (cs) => {
+        for (const target of reached) {
+          const same = store.actionsOf(target.id).find((a) => a.name.trim().toLowerCase() === want);
+          if (same) await store.removeAction(same.id, cs);
+        }
+      });
       made.push({
         id: note.id, name: note.name, type: note.type, template: "",
-        note: `took "${action.name}" off${x?.note ? `: ${String(x.note).slice(0, 200)}` : ""}`, ignored: [],
+        note: `took "${action.name}" off${x?.note ? `: ${String(x.note).slice(0, 200)}` : ""}${live ? ", already approved, so this is in play now" : ""}${reachNote(store, note, reached)}`, ignored: [],
       });
     } catch (e: any) {
       console.error("Item smith: couldn't take a button off:", e?.message || e);
@@ -623,7 +639,7 @@ async function setPictures(
 }
 
 /**
- * Changing a roll on a sheet that is still waiting for review.
+ * Changing a roll on a sheet, waiting for review or already in play.
  *
  * This exists because of a gap that made half of what people ask for
  * impossible. A weapon's damage die is not a value on the sheet — it is part
@@ -638,11 +654,17 @@ async function setPictures(
  * handing a model the whole of one to rewrite is a different and much larger
  * promise than "make the dagger a d6".
  *
- * Only ever on a sheet still waiting for review, the same rule as `revise`:
- * tune it, then hand it over. Giving it is what puts it in play.
+ * Any sheet, the same as `revise`: "make the bow Candace has a d10" is a
+ * thing a GM says about something in play. It changes that sheet and the item
+ * it was copied from, so the next one handed out matches, and every copy when
+ * asked ("all the players' daggers"). The reply says which were in play.
  */
 export interface Tuning {
   sheet: string;
+  /** Whose: the character it's on, when the GM means one person's copy. */
+  on?: string;
+  /** Every copy of it too: "all the players' daggers". */
+  every_copy?: boolean | string;
   roll: string;
   die?: string;
   count?: string;
@@ -677,13 +699,9 @@ export async function runTune(store: ScopeStore, tunings: Tuning[]): Promise<{ m
   const failed: string[] = [];
 
   for (const t of tunings.slice(0, 25)) {
-    const found = findSheet(store, t?.sheet, (n) => !!findRoll(store, n.id, t?.roll));
+    const found = findSheet(store, t?.sheet, (n) => !!findRoll(store, n.id, t?.roll), t?.on);
     if (!found.note) { failed.push(`Couldn't change a roll on "${t?.sheet}": ${found.why}`); continue; }
     const note = found.note;
-    if (!isDraft(note)) {
-      failed.push(`"${note.name}" isn't waiting for review any more, so its rolls can't be changed from here.`);
-      continue;
-    }
     const action = findRoll(store, note.id, t?.roll);
     if (!action) {
       const has = store.actionsOf(note.id).filter((a) => a.options?.roll).map((a) => a.name);
@@ -691,63 +709,83 @@ export async function runTune(store: ScopeStore, tunings: Tuning[]): Promise<{ m
       continue;
     }
 
-    const was = action.options!.roll!;
-    const roll = { ...was };
+    // What to change, worked out once; then done to each sheet's own roll.
     const changed: string[] = [];
+    let die: number | null = null;
+    let count: number | null = null;
+    let bonus: string | null = null;
+    let costs: { key: string; amount: string }[] | null = null;
 
-    const die = plainCount(t?.die, 1000);
     if (t?.die !== undefined && t.die !== "") {
+      die = plainCount(t?.die, 1000);
       if (die === null || die < 2) { failed.push(`"${t.die}" isn't a die size.`); continue; }
-      roll.die = String(die);
       changed.push(`d${die}`);
-      // The Damage Die cost follows the die unless somebody typed their own
-      // number — the same rule the sheet editor uses, so a tuned roll and a
-      // hand-edited one end up priced the same way.
-      if (roll.scale && scaleFollowsDie(was)) roll.scale = { ...roll.scale, step: String(defaultScaleStep(die)) };
     }
 
-    const count = plainCount(t?.count, 100);
     if (t?.count !== undefined && t.count !== "") {
+      count = plainCount(t?.count, 100);
       if (count === null || count < 1) { failed.push(`"${t.count}" isn't a number of dice.`); continue; }
-      roll.count = String(count);
       changed.push(`${count} of them`);
     }
 
     if (t?.bonus !== undefined && t.bonus !== "") {
       // A number, or the key of a value on this sheet. Not an expression:
       // a roll is a small program and this is not the place to write one.
-      const bonus = String(t.bonus).trim();
+      bonus = String(t.bonus).trim();
       const isKey = /^[a-z0-9_]+$/i.test(bonus) && !!store.fieldsByNote.get(note.id)?.get(bonus);
       if (plainCount(bonus, 1000) === null && !isKey) {
         failed.push(`"${bonus}" isn't a number, or a value on "${note.name}".`);
         continue;
       }
-      roll.bonus = bonus;
       changed.push(`+${bonus}`);
     }
 
     if (Array.isArray(t?.costs)) {
-      const costs: { key: string; amount: string }[] = [];
+      const list: { key: string; amount: string }[] = [];
       let bad = "";
       for (const c of t.costs.slice(0, 8)) {
         const key = String(c?.key ?? "").trim().toLowerCase();
         const amount = plainCount(c?.amount, 100_000);
         if (!/^[a-z0-9_]+$/.test(key) || amount === null) { bad = `"${c?.key}: ${c?.amount}" isn't a cost.`; break; }
-        costs.push({ key, amount: String(amount) });
+        list.push({ key, amount: String(amount) });
       }
       if (bad) { failed.push(bad); continue; }
-      roll.costs = costs;
-      changed.push(costs.length ? costs.map((c) => `${c.amount} ${c.key}`).join(", ") : "free");
+      costs = list;
+      changed.push(list.length ? list.map((c) => `${c.amount} ${c.key}`).join(", ") : "free");
     }
 
     if (!changed.length) { failed.push(`Nothing was said to change about "${action.name}" on "${note.name}".`); continue; }
+
+    const tuned = (was: NonNullable<NonNullable<typeof action.options>["roll"]>) => {
+      const roll = { ...was };
+      if (die !== null) {
+        roll.die = String(die);
+        // The Damage Die cost follows the die unless somebody typed their own
+        // number — the same rule the sheet editor uses, so a tuned roll and a
+        // hand-edited one end up priced the same way.
+        if (roll.scale && scaleFollowsDie(was)) roll.scale = { ...roll.scale, step: String(defaultScaleStep(die)) };
+      }
+      if (count !== null) roll.count = String(count);
+      if (bonus !== null) roll.bonus = bonus;
+      if (costs !== null) roll.costs = costs;
+      return roll;
+    };
+
+    // The same roll on the item it was copied from (and every copy, when asked),
+    // so the next one handed out rolls the same.
+    const reached = reachOf(store, note, yes(t?.every_copy));
+    const live = !isDraft(note);
     try {
       await store.run(async (cs) => {
-        await store.putAction({ ...action, options: { ...action.options, roll } }, cs);
+        for (const target of reached) {
+          const same = target.id === note.id ? action : findRoll(store, target.id, action.name);
+          if (!same?.options?.roll) continue;
+          await store.putAction({ ...same, options: { ...same.options, roll: tuned(same.options.roll) } }, cs);
+        }
       });
       made.push({
         id: note.id, name: note.name, type: note.type, template: "",
-        note: `${t?.note ? `${String(t.note).slice(0, 250)}, ` : ""}${action.name}: ${changed.join(", ")}`,
+        note: `${t?.note ? `${String(t.note).slice(0, 250)}, ` : ""}${action.name}: ${changed.join(", ")}${live ? ", already approved, so this is in play now" : ""}${reachNote(store, note, reached)}`,
         ignored: [],
       });
     } catch (e: any) {
@@ -812,6 +850,7 @@ export function findSheet(
   store: ScopeStore,
   who: string,
   narrow?: (n: AgNote) => boolean,
+  holder?: string,
 ): { note?: AgNote; why?: string } {
   const want = String(who ?? "").trim();
   if (!want) return { why: "no sheet was named" };
@@ -827,23 +866,93 @@ export function findSheet(
     return left.length ? left : match;
   };
 
+  // "The bow Candace has": the one on that sheet, which is a copy with the
+  // same name as the bow it was copied from and every other copy of it.
+  const on = String(holder ?? "").trim() ? findSheet(store, String(holder)) : null;
+  if (on && !on.note) return { why: `couldn't tell whose: ${on.why}` };
+
   for (const found of [
     real.filter((n) => n.name === want),
     real.filter((n) => loose(n.name) === loose(want)),
   ]) {
     let match = found;
+    if (on?.note && match.length) {
+      const theirs = match.filter((n) => holdersOf(store, n).some((h) => h.id === on.note!.id));
+      if (!theirs.length) return { why: `${on.note.name} has nothing called "${want}"` };
+      match = theirs;
+    }
     if (match.length > 1 && narrow) match = thin(match, narrow);
     if (match.length > 1) match = thin(match, (n) => !A_CATEGORY.has(n.type));
+    // One item and the copies of it people are carrying all share its name.
+    // Named on its own, that is the item itself: the one they were copied from.
+    if (match.length > 1) {
+      const roots = new Set(match.map((n) => baseOf(store, n).id));
+      if (roots.size === 1) {
+        const base = match.find((n) => !n.copyOf || n.id === Array.from(roots)[0]);
+        if (base) return { note: base };
+      }
+    }
     if (match.length === 1) return { note: match[0] };
     if (match.length > 1) {
       return {
-        why: `"${want}" is the name of ${match.length} sheets, say which by id: ` +
-          match.slice(0, 6).map((n) => `${n.name}, the ${whatItIs(n.type)} (${n.id})`).join("; "),
+        why: `"${want}" is the name of ${match.length} sheets, say which by id, or whose it is: ` +
+          match.slice(0, 6).map((n) => {
+            const where = holdersOf(store, n).map((h) => h.name).join(", ");
+            return `${n.name}, the ${whatItIs(n.type)}${where ? ` on ${where}` : ""} (${n.id})`;
+          }).join("; "),
       };
     }
   }
   const near = real.filter((n) => loose(n.name).includes(loose(want))).slice(0, 4);
   return { why: `there is no sheet called "${want}"${near.length ? `. Did you mean: ${near.map((n) => n.name).join(", ")}?` : ""}` };
+}
+
+/** The characters (or other sheets) a sheet is on: an item in Candace's inventory is on Candace. */
+export function holdersOf(store: ScopeStore, note: AgNote): AgNote[] {
+  const out = new Map<string, AgNote>();
+  for (const l of store.linksOf(note.id)) {
+    const other = store.notes.get(l.fromNoteId === note.id ? l.toNoteId : l.fromNoteId);
+    if (other && !other.isTemplate && TAKES_SHEETS.has(other.type)) out.set(other.id, other);
+  }
+  return Array.from(out.values());
+}
+
+/** The item a copy was made from, or the sheet itself when it isn't a copy (or was copied from a template). */
+export function baseOf(store: ScopeStore, note: AgNote): AgNote {
+  const base = note.copyOf ? store.notes.get(note.copyOf) : undefined;
+  return base && !base.isTemplate ? base : note;
+}
+
+/**
+ * Every sheet one change to `note` reaches.
+ *
+ * A change to the copy on a character is a change to that item: the copy
+ * and the item it was copied from, so the next one handed out matches. With
+ * `everyCopy` ("all the players' daggers"), every other copy of it too.
+ * Never a template.
+ */
+export function reachOf(store: ScopeStore, note: AgNote, everyCopy = false): AgNote[] {
+  const base = baseOf(store, note);
+  const out = new Map<string, AgNote>([[note.id, note], [base.id, base]]);
+  if (everyCopy) for (const c of copiesOfDraft(store, base.id)) out.set(c.id, c);
+  return Array.from(out.values());
+}
+
+/** "true" from the PC, true from the API: either asks for every copy. */
+const yes = (v: unknown) => v === true || /^(true|yes|1)$/i.test(String(v ?? "").trim());
+
+/** How a change that reached more than one sheet reads to the GM. */
+function reachNote(store: ScopeStore, note: AgNote, reached: AgNote[]): string {
+  const others = reached.filter((n) => n.id !== note.id);
+  if (!others.length) return "";
+  const base = baseOf(store, note);
+  const copies = others.filter((n) => n.id !== base.id).length;
+  const where = holdersOf(store, note).map((h) => h.name).join(", ");
+  const also = [
+    base.id !== note.id ? "the item it was copied from" : "",
+    copies ? `${copies} ${base.id !== note.id ? "other " : ""}cop${copies === 1 ? "y" : "ies"} of it` : "",
+  ].filter(Boolean);
+  return ` (${[where ? `on ${where}` : "", also.length ? `also changed ${also.join(" and ")}` : ""].filter(Boolean).join(", ")})`;
 }
 
 /** Hand sheets over. Only ever called when the caller passed someone to act as. */
@@ -959,6 +1068,38 @@ function receiversText(store: ScopeStore): string {
   ].filter(Boolean).join("\n");
 }
 
+/**
+ * What each character is carrying, with the dice its rolls use, so "the bow
+ * Candace has" and "every player's dagger" name things that are there. Out of
+ * the cached blocks like the list of what is waiting: it changes as people
+ * pick things up.
+ */
+export function carriedText(store: ScopeStore): string {
+  const people = Array.from(store.notes.values())
+    .filter((n) => !n.isTemplate && !isDraft(n) && (n.type === "character" || n.type === "npc"))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, 40);
+  const lines: string[] = [];
+  for (const who of people) {
+    const things = new Map<string, AgNote>();
+    for (const l of store.linksOf(who.id)) {
+      const other = store.notes.get(l.fromNoteId === who.id ? l.toNoteId : l.fromNoteId);
+      if (other && !other.isTemplate && other.type === "item") things.set(other.id, other);
+    }
+    if (!things.size) continue;
+    const said = Array.from(things.values()).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 30).map((n) => {
+      const qty = store.fieldsByNote.get(n.id)?.get("qty")?.value;
+      const rolls = store.actionsOf(n.id).filter((a) => a.options?.roll)
+        .map((a) => { const r = a.options!.roll!; return `${a.name} ${r.count === "1" ? "" : r.count}d${r.die}`; });
+      return `${n.name}${typeof qty === "number" && qty !== 1 ? ` x${qty}` : ""}${rolls.length ? ` (${rolls.join(", ")})` : ""}`;
+    });
+    lines.push(`- ${who.name}: ${said.join("; ")}`);
+  }
+  return lines.length
+    ? ["What each character carries (item, then its rolls). Each is a copy of the item it was handed out from:", ...lines].join("\n")
+    : "Nobody is carrying anything yet.";
+}
+
 /** The kinds of sheet that hold other sheets. */
 const TAKES_SHEETS = new Set(["character", "npc", "beast", "species"]);
 
@@ -1006,7 +1147,9 @@ markdown fence. This exact shape:
   ],
   "change": [
     {
-      "id": "the id of a sheet that is waiting for review",
+      "id": "the exact name (or id) of the sheet",
+      "on": "whose: the character it is on, when the GM means one person's copy (\"the bow Candace has\"), or \"\"",
+      "every_copy": "true to change every copy people carry too (\"all the players' daggers\"), or \"false\"",
       "name": "a new name, or the current one to leave it",
       "values": [ { "key": "weight", "value": "3" } ],
       "note": "one short line on what you changed"
@@ -1014,7 +1157,9 @@ markdown fence. This exact shape:
   ],
   "tune": [
     {
-      "sheet": "the exact name (or id) of a sheet still waiting for review",
+      "sheet": "the exact name (or id) of the sheet",
+      "on": "whose: the character it is on, when the GM means one person's copy (\"the bow Candace has\"), or \"\"",
+      "every_copy": "true to change every copy people carry too (\"all the players' daggers\"), or \"false\"",
       "roll": "which roll, by the name on the button: Damage, Attack, Use",
       "die": "6",
       "count": "1",
@@ -1038,7 +1183,9 @@ markdown fence. This exact shape:
   ],
   "strip": [
     {
-      "sheet": "the exact name (or id) of a sheet waiting for review",
+      "sheet": "the exact name (or id) of the sheet",
+      "on": "whose: the character it is on, when the GM means one person's copy (\"the bow Candace has\"), or \"\"",
+      "every_copy": "true to change every copy people carry too (\"all the players' daggers\"), or \"false\"",
       "button": "the name of a button the template brought that this thing shouldn't have",
       "note": "one short line on why it came off"
     }
@@ -1060,8 +1207,12 @@ Rules:
   you need to ask the GM something first. Ask in "reply" and leave the rest
   empty.
 - Put EVERY sheet the GM asked for in the one "make" list.
-- "change" is only ever for sheets already waiting for review. You cannot
-  touch anything else, and trying is dropped.
+- "change", "tune" and "strip" work on ANY sheet, waiting for review or
+  already in play. Never tell the GM a sheet is out of reach because it was
+  approved. A change to the copy on a character ("the bow Candace has": put
+  the sheet's name in "sheet" or "id" and Candace in "on") also changes the
+  item it was copied from, so the next one handed out matches. "every_copy"
+  "true" changes every copy people carry as well: "all the players' daggers".
 - "picture" finds a picture in the GM's library and puts it on a sheet. Say
   what the picture should be OF, in plain words, never a filename. The files
   are not reliably named and you have not seen them; every picture has been
@@ -1071,8 +1222,8 @@ Rules:
   bonus, and what it costs. A weapon's damage die and an aspect's energy cost
   live there, not among the values, so setting a value cannot reach them.
   Leave "die", "count" or "bonus" as "" to leave that part alone, and leave
-  "costs" out entirely to leave the cost alone. Like "change", it only works
-  on a sheet still waiting for review, so tune BEFORE you give.
+  "costs" out entirely to leave the cost alone. On something you are making
+  in this answer, tune it BEFORE you give it, so the copy handed over has it.
 - "give" puts a sheet onto another sheet: an item into a character's
   inventory, an ability onto a character, a trait onto a species. Use it
   whenever the GM asks for something to be added to, given to or put on a
@@ -1088,7 +1239,7 @@ Rules:
 - "give" is what puts something on a character. Use it whenever the GM asks
   for that, including when the asking is one line at the end of a long
   list, and never ask whether to.
-- "strip" takes a button off a draft. A template brings its buttons with
+- "strip" takes a button off a sheet. A template brings its buttons with
   it, and the template nearest to what the GM asked for is often not an
   exact fit: the healing consumable template is the consumable template,
   so a potion that silences footsteps arrives with Heal HP and Heal a
@@ -1118,6 +1269,7 @@ function askText(store: ScopeStore, history: TurnInput["history"], message: stri
     : "# The conversation so far\n\n(this is the first thing said)";
   return [
     receiversText(store),
+    carriedText(store),
     waitingText(store),
     said,
     `# The GM has just said\n\n${message}`,
@@ -1148,8 +1300,8 @@ async function runBoth(
   const s0 = await runScrap(store, Array.isArray(scraps) ? scraps : [], act);
   const a = await runDraft(store, { sheets: make });
   const b = await runRevise(store, { sheets: change });
-  // Before giving, not after: handing a sheet over approves it, and an
-  // approved sheet's rolls are out of reach.
+  // Before giving, not after: a copy handed over is made from the sheet as it
+  // is then, and changing the sheet afterwards doesn't reach that copy.
   const t = await runTune(store, Array.isArray(tunings) ? tunings : []);
   const x = await runStrip(store, Array.isArray(strips) ? strips : []);
   // Every sheet it just made gets a picture looked for, not only the ones
@@ -1280,7 +1432,7 @@ export async function runApiTurn({ smith, store, history, message, act }: TurnIn
   // Everything that changes goes here, after the last cached block.
   const messages: Anthropic.MessageParam[] = [
     ...history.map((h) => ({ role: h.role, content: h.text } as Anthropic.MessageParam)),
-    { role: "user", content: `${receiversText(store)}\n\n${waitingText(store)}\n\n---\n\n${message}` },
+    { role: "user", content: `${receiversText(store)}\n\n${carriedText(store)}\n\n${waitingText(store)}\n\n---\n\n${message}` },
   ];
 
   const drafted: DraftResult[] = [];

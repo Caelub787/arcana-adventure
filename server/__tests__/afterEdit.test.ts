@@ -35,6 +35,7 @@ function world() {
       fieldsByNote.get(f.noteId)!.set(f.key, f);
     },
     run: async (fn: any) => fn({}),
+    actionsOf: () => [],
   };
   const note = (id: string, type: string, extra: any = {}) => {
     const n = { id, type, name: id, isTemplate: false, ...extra };

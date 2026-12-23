@@ -39,7 +39,7 @@ import {
   ATTR_BUDGET_FORMULA, SKILL_BUDGET_FORMULA, ATTR_BUDGET_NOTE, SKILL_BUDGET_NOTE,
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
-  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
+  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, AMMO_HELP_28, RANGED_HELP_28, AMMO_BREAK_CHANCE, AMMO_BREAK_HELP, AMMO_DAMAGE_HELP, RANGED_AMMO_TIP, RANGED_ATTACK_USES, RANGED_DAMAGE_USES, ammoStatsLine, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
   languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE, LANGUAGE_ON_HELP, LANGUAGE_TRACE_HELP,
   skillTemplateSnapshot, skillSheetValues, SKILL_TEMPLATES_FOLDER, SKILL_SHEETS_FOLDER, SHEET_SUMMARY_HELP,
   INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
@@ -67,7 +67,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 77;
+export const CA_KIT_LEVEL = 78;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -169,6 +169,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 75) await upgrade75(store);
   if (level < 76) await upgrade76(store);
   if (level < 77) await upgrade77(store);
+  if (level < 78) await upgrade78(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3830,5 +3831,68 @@ async function upgrade77(store: ScopeStore) {
   for (const note of Array.from(store.notes.values())) {
     if (note.type !== "character" && note.type !== "beast") continue;
     await languagesOntoTheChip(note);
+  }
+}
+
+// --------------------------------------------------------------------------- level 78
+// Ammunition has a Break chance (10%) and a Damage bonus (0). A ranged weapon's Attack only loses the piece it fires
+// when that piece breaks, and its Damage needs the right ammunition equipped and adds the ammunition's bonus.
+const OLD_RANGED_AMMO_TIP = "Each Attack uses up one equipped ammunition of this category from its owner's inventory.";
+async function upgrade78(store: ScopeStore) {
+  const pages = new Set<string>();
+  const num = (x: string) => { const v = Number(x); return Number.isFinite(v) ? v : 1; };
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      const fields = store.fieldsByNote.get(n.id);
+      if (!fields?.get("ammo_type")) continue;
+      const actions = store.actionsOf(n.id);
+      const fires = actions.filter((a) => a.options?.roll?.uses?.match === "ammo_type");
+      if (fires.length) {
+        // A ranged weapon: the roll that fires may break what it fires.
+        pages.add(n.id);
+        for (const a of fires) {
+          const u = a.options!.roll!.uses!;
+          if (u.breaks || u.ready || num(u.qty) <= 0) continue;
+          await store.putAction({ ...a, options: { ...a.options, roll: { ...a.options!.roll!, uses: { ...u, breaks: RANGED_ATTACK_USES.breaks } } } }, cs);
+        }
+        // Its Damage needs that ammunition equipped, and adds what the ammunition adds.
+        const list = fires[0].options!.roll!.uses!.list;
+        for (const a of actions) {
+          const r = a.options?.roll;
+          if (!r || r.uses || !(r.scale || /damage/i.test(a.name))) continue;
+          await store.putAction({ ...a, options: { ...a.options, roll: { ...r, uses: { ...RANGED_DAMAGE_USES, list } } } }, cs);
+        }
+        const box = fields.get("ammo_type")!;
+        if (box.options.tooltip === OLD_RANGED_AMMO_TIP) await store.putField({ ...box, options: { ...box.options, tooltip: RANGED_AMMO_TIP } }, cs);
+        continue;
+      }
+      // Ammunition: its break chance and damage bonus, where it hasn't got them.
+      pages.add(n.id);
+      let order = Math.max(0, ...Array.from(fields.values()).map((f) => f.sortOrder)) + 1;
+      const add = async (key: string, label: string, value: number, options: AgField["options"]) => {
+        if (fields.get(key)) return;
+        await store.putField({ id: randomUUID(), noteId: n.id, key, label, type: "number", value, formula: null, options, acl: { view: "inherit", edit: "inherit" }, sortOrder: order++, templateFieldId: null }, cs);
+      };
+      await add("break_chance", "Break chance", AMMO_BREAK_CHANCE, { min: 0, max: 100, tooltip: AMMO_BREAK_HELP });
+      await add("damage_bonus", "Damage bonus", 0, { tooltip: AMMO_DAMAGE_HELP });
+    }
+  });
+  // Their pages: the help says how it works now, and ammunition shows its two new values under its type.
+  for (const id of Array.from(pages)) {
+    const n = store.notes.get(id);
+    if (!n) continue;
+    const isAmmo = !store.actionsOf(id).some((a) => a.options?.roll?.uses?.match === "ammo_type");
+    await editPage(n, (_doc, frag) => {
+      for (const tipEl of findAll(frag, (e) => e.nodeName === "agTip")) {
+        const text = String(tipEl.getAttribute("text") ?? "");
+        if (text === RANGED_HELP_28) tipEl.setAttribute("text", RANGED_HELP);
+        if (text === AMMO_HELP_28) tipEl.setAttribute("text", AMMO_HELP);
+      }
+      if (!isAmmo || findAll(frag, (e) => e.nodeName === "agField" && e.getAttribute("ref") === "break_chance").length) return;
+      const type = findAll(frag, (e) => e.nodeName === "paragraph" && findAll(e, (x) => x.nodeName === "agField" && x.getAttribute("ref") === "ammo_type").length > 0)[0];
+      if (!type) return;
+      const parent = (type.parent ?? frag) as Y.XmlElement | Y.XmlFragment;
+      insertNodes(parent, parent.toArray().indexOf(type) + 1, [ammoStatsLine()]);
+    });
   }
 }
