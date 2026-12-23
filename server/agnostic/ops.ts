@@ -16,7 +16,7 @@ import type { AgOp, AgOpResult } from "@shared/agnostic/protocol";
 import { getStore, type ChangeSet, type ScopeStore } from "./store";
 import { resolveScopeAccess } from "./access";
 import { asPlayable, formsOfNote, shiftIndexOf, shiftWorld } from "./shift";
-import { carryPool, sameCreature, SHIFT_POOLS } from "@shared/agnostic/shapeshift";
+import { sameCreature, shiftCarries, shiftSettings } from "@shared/agnostic/shapeshift";
 import * as snap from "./snapshot";
 import * as docs from "./docs";
 import { copySheet, markAsCopy, syncCopyOwners, syncCopiesOn } from "./copies";
@@ -44,7 +44,7 @@ export interface HostHooks {
    * A creature changed shape: its tokens on the map, and its place in the
    * fight, now stand for the new sheet (see note.shift).
    */
-  swapNoteTokens?(campaignId: string, fromNoteId: string, toNoteId: string, portrait: string | null, name: string): Promise<void>;
+  swapNoteTokens?(campaignId: string, fromNoteId: string, toNoteId: string, portrait: string | null, name: string, sizes?: { from: string | null; to: string | null }): Promise<void>;
   /** Put a sheet into the campaign's initiative order (or update its place). */
   joinInitiative?(campaignId: string, sheet: { noteId: string; name: string; portrait: string | null }, value: number): Promise<void>;
   /** A line in the campaign's chat — for everyone, or only the GMs (who can act on it there). */
@@ -70,12 +70,6 @@ function noteOf(store: ScopeStore, id: string): AgNote {
  */
 function playable(store: ScopeStore, note: AgNote): AgNote {
   return asPlayable(store, note) ?? note;
-}
-/** What a value actually comes to right now (a maximum is usually a formula). */
-function numberOf(f: AgField | undefined): number {
-  if (!f) return 0;
-  const n = asNumber(f.eff ?? f.value);
-  return Number.isFinite(n) ? n : 0;
 }
 function fieldOf(store: ScopeStore, id: string): AgField {
   return store.fields.get(id) ?? fail("That field no longer exists");
@@ -564,13 +558,11 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
       return store.run(async (cs) => {
         // The share of each pool, not the number in it: at 1 of 10 health you
         // come out of a bigger shape at 10 of 100, hurt exactly as badly.
-        for (const pool of SHIFT_POOLS) {
-          const cur = store.fieldsByNote.get(from.id)?.get(pool.value);
-          const next = store.fieldsByNote.get(to.id)?.get(pool.value);
-          if (!cur || !next || next.type !== "number") continue;
-          const fromMax = numberOf(store.fieldsByNote.get(from.id)?.get(pool.max)) || numberOf(cur);
-          const toMax = numberOf(store.fieldsByNote.get(to.id)?.get(pool.max)) || numberOf(next);
-          await store.putField({ ...next, value: carryPool(numberOf(cur), fromMax, toMax) }, cs);
+        // Temporary health and energy come along as they are.
+        const toFields = store.fieldsByNote.get(to.id);
+        for (const c of shiftCarries(store.fieldsByNote.get(from.id), toFields)) {
+          const f = toFields?.get(c.key);
+          if (f) await store.putField({ ...f, value: c.value }, cs);
         }
         // Whoever was playing the old shape plays the new one, and isn't left
         // holding the old: the creature is in one place at a time.
@@ -582,17 +574,17 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
           // and their aspects follow the sheet's owners, both ways.
           for (const id of [to.id, from.id]) await syncCopiesOn(store, id, cs);
         }
-        // Its card on the player tracker is the creature's place, not the shape's.
+        // Its card on the player tracker is the creature's place, not the
+        // shape's, and whoever was playing it is playing the new shape.
         if (store.settings) {
-          const t = store.settings.tracker;
-          if (t.pinned.includes(from.id)) {
-            const pinned = t.pinned.map((id) => (id === from.id ? to.id : id)).filter((id, i, a) => a.indexOf(id) === i);
-            await store.putSettings({ ...store.settings, tracker: { ...t, pinned } }, cs);
-          }
+          const next = shiftSettings(store.settings, from.id, to.id);
+          if (next) await store.putSettings(next, cs);
         }
         if (store.scope.kind === "campaign") {
           const cid = store.scope.id;
-          void ctx.host.swapNoteTokens?.(cid, from.id, to.id, to.portrait ?? null, to.name).catch(() => {});
+          // Each shape's Size, so the token can stay centred where it stood.
+          const sizeOf = (id: string) => { const f = store.fieldsByNote.get(id)?.get("size"); const v = f ? (f.eff ?? f.value) : null; return v == null ? null : String(v); };
+          void ctx.host.swapNoteTokens?.(cid, from.id, to.id, to.portrait ?? null, to.name, { from: sizeOf(from.id), to: sizeOf(to.id) }).catch((e) => console.error("[agnostic] shift: map tokens didn't follow", e));
           void ctx.host.postChat?.(cid, { sender: from.name || "Someone", text: `${from.name || "Someone"} shifts into ${to.name || "another shape"}.`, audience: "everyone" }).catch(() => {});
         }
         return { noteId: to.id };

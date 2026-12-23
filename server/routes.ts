@@ -32,7 +32,7 @@ import { deleteAgnosticCampaignData } from "./agnostic/repo";
 import { resolveScopeAccessCached as resolveAgnosticScopeAccess } from "./agnostic/access";
 import { parseScopeKey as parseAgScope } from "@shared/agnostic/types";
 import { inFolder as inAgFolder } from "@shared/agnostic/folders";
-import { tokenGridSpan } from "@shared/tokenSize";
+import { tokenGridSpan, respotForSize } from "@shared/tokenSize";
 import { getStore as getAgnosticStore } from "./agnostic/store";
 import { itemSmith, isSmithOwner, MODEL_FOR_SMITH } from "./itemSmith";
 import * as smithChat from "./itemSmithChat";
@@ -535,15 +535,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
     // A shapeshifter changed form: every token that stood for the old sheet now
     // stands for the new one, wearing its face, and its place in the fight
     // follows it. Both land on every screen at once.
-    swapNoteTokens: async (campaignId, fromNoteId, toNoteId, portrait, name) => {
-      const patch: Record<string, unknown> = { agnosticNoteId: toNoteId };
-      if (portrait) patch.image = portrait;
-      const moved = await db.update(tokensTable).set(patch as any)
-        .where(and(eq(tokensTable.campaignId, campaignId), eq(tokensTable.agnosticNoteId, fromNoteId))).returning();
-      for (const t of moved) broadcastToCampaign(campaignId, { type: "token_updated", token: { ...t, ...(portrait ? { tokenImage: portrait } : {}) } });
-      const inFight = await db.update(initiativeEntries).set({ agnosticNoteId: toNoteId, agnosticName: name, agnosticPortrait: portrait })
-        .where(and(eq(initiativeEntries.campaignId, campaignId), eq(initiativeEntries.agnosticNoteId, fromNoteId))).returning({ id: initiativeEntries.id });
-      if (inFight.length) broadcastToCampaign(campaignId, { type: "initiative_update", campaignId });
+    //
+    // Where it stood is where it stands: the same token, so the same map, the
+    // same height and the same square, with its middle kept on that spot if
+    // the new shape is bigger or smaller (see respotForSize).
+    swapNoteTokens: async (campaignId, fromNoteId, toNoteId, portrait, name, sizes) => {
+      const mine = await db.select().from(tokensTable)
+        .where(and(eq(tokensTable.campaignId, campaignId), eq(tokensTable.agnosticNoteId, fromNoteId)));
+      if (mine.length) {
+        // The shape being taken may already have a token of its own on the
+        // same map (put out earlier, say). It is the same creature, and that
+        // can't stand in two places: left there, there would be two bears
+        // now, and two of the person once they shifted back.
+        const maps = new Set(mine.map((t) => t.sceneId ?? ""));
+        const theirs = await db.select({ id: tokensTable.id, sceneId: tokensTable.sceneId }).from(tokensTable)
+          .where(and(eq(tokensTable.campaignId, campaignId), eq(tokensTable.agnosticNoteId, toNoteId)));
+        for (const t of theirs) {
+          if (!maps.has(t.sceneId ?? "")) continue;
+          await db.delete(tokensTable).where(eq(tokensTable.id, t.id));
+          broadcastToCampaign(campaignId, { type: "token_deleted", tokenId: t.id });
+        }
+      }
+      // Each map's squares are its own size, and a token's place is in pixels.
+      const squareOf = new Map<string, number>();
+      for (const id of Array.from(new Set(mine.map((t) => t.sceneId).filter(Boolean)))) {
+        squareOf.set(id as string, (await storage.getScene(id as string))?.gridSize || 50);
+      }
+      for (const t of mine) {
+        const at = respotForSize(t.x, t.y, sizes?.from, sizes?.to, (t.sceneId && squareOf.get(t.sceneId)) || 50);
+        const patch: Record<string, unknown> = { agnosticNoteId: toNoteId, x: at.x, y: at.y };
+        if (portrait) patch.image = portrait;
+        const [moved] = await db.update(tokensTable).set(patch as any).where(eq(tokensTable.id, t.id)).returning();
+        if (moved) broadcastToCampaign(campaignId, { type: "token_updated", token: { ...moved, ...(portrait ? { tokenImage: portrait } : {}) } });
+      }
+      // The turn order holds one entry per sheet. If the new shape had its own
+      // (it rolled in once), moving the creature's onto it was refused and the
+      // order kept the old shape: the creature's own place is the one that
+      // counts, so the shape's goes first.
+      const inOrder = await db.select({ id: initiativeEntries.id }).from(initiativeEntries)
+        .where(and(eq(initiativeEntries.campaignId, campaignId), eq(initiativeEntries.agnosticNoteId, fromNoteId))).limit(1);
+      if (inOrder.length) {
+        await db.delete(initiativeEntries).where(and(eq(initiativeEntries.campaignId, campaignId), eq(initiativeEntries.agnosticNoteId, toNoteId)));
+        await db.update(initiativeEntries).set({ agnosticNoteId: toNoteId, agnosticName: name, agnosticPortrait: portrait })
+          .where(and(eq(initiativeEntries.campaignId, campaignId), eq(initiativeEntries.agnosticNoteId, fromNoteId)));
+        broadcastToCampaign(campaignId, { type: "initiative_update", campaignId });
+      }
     },
     // A whole image from the image library (or pasted) becomes a saved file.
     // Kept in the database: the server's disk doesn't survive a redeploy.

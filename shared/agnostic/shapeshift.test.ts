@@ -5,7 +5,8 @@
  */
 import { describe, it, expect } from "vitest";
 import {
-  abilitiesOf, abilityGroup, carryPool, formsOf, groupOf, groupOfSheet, sameCreature, type ShiftWorld,
+  abilitiesOf, abilityGroup, carryPool, formsOf, groupOf, groupOfSheet, sameCreature, shiftCarries, shiftSettings,
+  type ShiftField, type ShiftWorld,
 } from "./shapeshift";
 
 /** A little table: sheets, their values, and what's connected to what. */
@@ -141,5 +142,90 @@ describe("what a shift carries over", () => {
   it("copes with a form that has no maximum to speak of", () => {
     expect(carryPool(7, 0, 0)).toBe(7);
     expect(carryPool(7, 0, 5)).toBe(5);
+  });
+});
+
+/** A sheet's fields as the server holds them: a C.A. character's pools and their shields. */
+function sheet(v: { hp: number; hp_max: number; temp_hp?: number; energy?: number; usable_energy?: number; temp_energy?: number; focus?: number; focus_max?: number }) {
+  const m = new Map<string, ShiftField>();
+  m.set("hp", { type: "number", value: v.hp, options: { shield: "temp_hp" } });
+  m.set("hp_max", { type: "formula", value: null, eff: v.hp_max });
+  if (v.temp_hp !== undefined) m.set("temp_hp", { type: "number", value: v.temp_hp });
+  if (v.energy !== undefined) m.set("energy", { type: "number", value: v.energy, options: { shield: "temp_energy" } });
+  if (v.usable_energy !== undefined) m.set("usable_energy", { type: "formula", value: null, eff: v.usable_energy });
+  if (v.temp_energy !== undefined) m.set("temp_energy", { type: "number", value: v.temp_energy });
+  if (v.focus !== undefined) m.set("focus", { type: "number", value: v.focus });
+  if (v.focus_max !== undefined) m.set("focus_max", { type: "formula", value: null, eff: v.focus_max });
+  return m;
+}
+const asObject = (list: Array<{ key: string; value: number }>) => Object.fromEntries(list.map((c) => [c.key, c.value]));
+
+describe("everything a shift writes on the new shape", () => {
+  it("keeps the share of each pool (a quarter of 50 health is a quarter of 500)", () => {
+    const rowan = sheet({ hp: 13, hp_max: 50, energy: 40, usable_energy: 80, focus: 3, focus_max: 6 });
+    const bear = sheet({ hp: 470, hp_max: 500, energy: 5000, usable_energy: 5000, focus: 36, focus_max: 36 });
+    const got = asObject(shiftCarries(rowan, bear));
+    expect(got.hp).toBe(130);
+    expect(got.energy).toBe(2500);
+    expect(got.focus).toBe(18);
+  });
+
+  it("brings temporary health and energy across as they are, not as a share", () => {
+    const rowan = sheet({ hp: 50, hp_max: 50, temp_hp: 10, energy: 80, usable_energy: 80, temp_energy: 7 });
+    const bear = sheet({ hp: 500, hp_max: 500, temp_hp: 0, energy: 5000, usable_energy: 5000, temp_energy: 0 });
+    const got = asObject(shiftCarries(rowan, bear));
+    expect(got.temp_hp).toBe(10);
+    expect(got.temp_energy).toBe(7);
+  });
+
+  it("clears the new shape's temporary health when the old one had none left", () => {
+    // Otherwise a bear's old shield would still be sitting there from last time.
+    const rowan = sheet({ hp: 50, hp_max: 50, temp_hp: 0 });
+    const bear = sheet({ hp: 500, hp_max: 500, temp_hp: 25 });
+    expect(asObject(shiftCarries(rowan, bear)).temp_hp).toBe(0);
+  });
+
+  it("writes nothing to a shape that hasn't got the field", () => {
+    const rowan = sheet({ hp: 50, hp_max: 50, temp_hp: 10 });
+    const bear = sheet({ hp: 500, hp_max: 500 });
+    expect(shiftCarries(rowan, bear).map((c) => c.key)).toEqual(["hp"]);
+  });
+});
+
+describe("the campaign's settings after a shift", () => {
+  const settings = () => ({
+    tracker: { placement: "left", pinned: ["austin", "rowan", "candace"] },
+    assigned: { alice: "austin", bob: "rowan" } as Record<string, string>,
+  });
+
+  it("puts the new shape in the same tracker spot", () => {
+    expect(shiftSettings(settings(), "rowan", "bear")!.tracker.pinned).toEqual(["austin", "bear", "candace"]);
+  });
+
+  it("makes whoever played the old shape the one playing the new", () => {
+    const next = shiftSettings(settings(), "rowan", "bear")!;
+    expect(next.assigned).toEqual({ alice: "austin", bob: "bear" });
+    expect(next.tracker.placement).toBe("left");
+  });
+
+  it("shifting back puts both back as they were", () => {
+    const there = shiftSettings(settings(), "rowan", "bear")!;
+    expect(shiftSettings(there, "bear", "rowan")).toEqual(settings());
+  });
+
+  it("moves the player even when the shape isn't on the tracker", () => {
+    const s = { ...settings(), tracker: { placement: "left", pinned: ["austin"] } };
+    const next = shiftSettings(s, "rowan", "bear")!;
+    expect(next.assigned!.bob).toBe("bear");
+    expect(next.tracker.pinned).toEqual(["austin"]);
+  });
+
+  it("says nothing changed when neither the tracker nor any player had the old shape", () => {
+    expect(shiftSettings({ tracker: { pinned: ["austin"] }, assigned: { alice: "austin" } }, "rowan", "bear")).toBeNull();
+  });
+
+  it("doesn't leave the creature on the tracker twice if the new shape was already pinned", () => {
+    const s = { ...settings(), tracker: { placement: "left", pinned: ["austin", "rowan", "bear"] } };
+    expect(shiftSettings(s, "rowan", "bear")!.tracker.pinned).toEqual(["austin", "bear"]);
   });
 });

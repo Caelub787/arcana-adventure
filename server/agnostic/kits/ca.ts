@@ -912,7 +912,7 @@ export function attackAspectTemplateSnapshot(): AgSnapshot { return attackAspect
 export const ABILITY_ASPECTS_HELP = "Each aspect is one use of this ability, with its own rolls and Energy / Focus costs. Press Add to make one (or drag one here from the sidebar); open it to set its rolls up. The character who has this ability rolls and pays.";
 /** An ability's tag colour (its ? explains it). */
 export const tagColourLine = (): DocNode => p(muted("Tag colour "), val("tag_color", { display: "input" }));
-export const SHIFT_HELP = "One creature, several sheets. Tick this on, give the creature a number, and every character or beast holding an ability with the same number is a shape it can take. Press **Shift** on one to become it: the share of each pool carries across (1 of 10 health arrives as 10 of 100), the token on the map and the place in the turn order change with you, and the new sheet is yours to play.";
+export const SHIFT_HELP = "One creature, several sheets. Tick this on, give the creature a number, and every character or beast holding an ability with the same number is a shape it can take. Press **Shift** on one to become it: the share of each pool carries across (1 of 10 health arrives as 10 of 100), temporary health and energy come along as they are, the token on the map turns into the new shape where you stood, your place in the turn order and on the player tracker go with you, and the new sheet is yours to play.";
 /** Shapeshifting: the shapes of this creature, and the button that becomes one. */
 export const shiftNodes = (): DocNode[] => [
   h(3, icon("Shuffle", "#a78bfa", 16), " Shapeshifting ", tip(SHIFT_HELP)),

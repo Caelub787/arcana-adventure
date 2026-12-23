@@ -8,7 +8,7 @@
  * nothing contradicted anything. It was only wrong against the rules.
  */
 import { describe, it, expect } from "vitest";
-import { tokenGridSpan, tokenGridArea, TOKEN_SPANS, footprintAt, nearestCellOf } from "../tokenSize";
+import { tokenGridSpan, tokenGridArea, TOKEN_SPANS, footprintAt, nearestCellOf, respotForSize } from "../tokenSize";
 
 describe("the sizes", () => {
   it("is one square up to Medium", () => {
@@ -137,5 +137,54 @@ describe("measuring from the nearest part of a big creature", () => {
   it("works below and left of the origin", () => {
     const huge = footprintAt(-4, -4, "Huge");
     expect(nearestCellOf(huge, 0, 0)).toEqual({ col: -2, row: -2 });
+  });
+});
+
+describe("where a token stands after its creature changes size (a shapeshift)", () => {
+  // A token's place is the pixel corner of its top left square. On a 50px
+  // grid, square (5, 7) is at 250, 350.
+  const G = 50;
+  const at = (col: number, row: number) => ({ x: col * G, y: row * G });
+  /** The middle of a token, in pixels. */
+  const middle = (p: { x: number; y: number }, size: string) => { const n = tokenGridSpan(size) * G; return { x: p.x + n / 2, y: p.y + n / 2 }; };
+
+  it("stays put when the size doesn't change", () => {
+    expect(respotForSize(250, 350, "Medium", "Medium", G)).toEqual(at(5, 7));
+    expect(respotForSize(250, 350, "Medium", "Small", G)).toEqual(at(5, 7));
+  });
+
+  it("keeps a Huge bear centred on the square the person stood on", () => {
+    const p = respotForSize(250, 350, "Medium", "Huge", G);
+    expect(p).toEqual(at(4, 6));
+    expect(middle(p, "Huge")).toEqual(middle(at(5, 7), "Medium"));
+  });
+
+  it("moves by whole squares of the map's own size", () => {
+    expect(respotForSize(5 * 70, 7 * 70, "Medium", "Huge", 70)).toEqual({ x: 4 * 70, y: 6 * 70 });
+    // A grid nudged off zero stays lined up: still a whole square across.
+    expect(respotForSize(260, 365, "Medium", "Huge", G)).toEqual({ x: 210, y: 315 });
+  });
+
+  it("keeps the person's square inside a Large shape (one square can't centre in two)", () => {
+    const p = respotForSize(250, 350, "Medium", "Large", G);
+    expect(p).toEqual(at(5, 7));
+    const f = footprintAt(p.x / G, p.y / G, "Large");
+    expect(5 >= f.minCol && 5 <= f.maxCol && 7 >= f.minRow && 7 <= f.maxRow).toBe(true);
+  });
+
+  it("shifting back lands on the very spot it started on", () => {
+    for (const size of ["Small", "Large", "Huge", "Gargantuan"]) {
+      const there = respotForSize(250, 350, "Medium", size, G);
+      expect(respotForSize(there.x, there.y, size, "Medium", G)).toEqual(at(5, 7));
+    }
+  });
+
+  it("never puts a token off the map's edge", () => {
+    expect(respotForSize(0, 0, "Medium", "Huge", G)).toEqual({ x: 0, y: 0 });
+  });
+
+  it("treats a sheet with no Size as one square, and a map with no square size as 50px", () => {
+    expect(respotForSize(250, 350, null, "Huge", G)).toEqual(at(4, 6));
+    expect(respotForSize(200, 300, "Huge", undefined, 0)).toEqual(at(5, 7));
   });
 });

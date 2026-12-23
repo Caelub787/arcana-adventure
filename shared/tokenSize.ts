@@ -34,6 +34,30 @@ export function tokenGridSpan(size: string | null | undefined): number {
   return TOKEN_SPANS[String(size ?? "").trim().toLowerCase()] ?? 1;
 }
 
+/**
+ * Where a token stands once its creature changes size where it is (a
+ * shapeshift): its middle stays on the same spot. A token's place is the
+ * corner of its top left square, in map pixels, and it grows right and down
+ * from there, so a person turning into a Huge bear would otherwise end up off
+ * to one side of where they stood.
+ *
+ * It moves by whole squares (gridSize pixels each), so it stays lined up with
+ * the grid whatever the grid's offset. One square into two can't be centred,
+ * so the top left stays put there. And the way back is the same rule run the
+ * other way, so shifting back lands on the very square the creature started
+ * on (unless the map's edge got in the way: nothing stands off the map).
+ */
+export function respotForSize(
+  x: number, y: number,
+  fromSize: string | null | undefined, toSize: string | null | undefined,
+  gridSize: number,
+): { x: number; y: number } {
+  const squares = Math.trunc((tokenGridSpan(toSize) - tokenGridSpan(fromSize)) / 2);
+  const step = squares * (gridSize > 0 ? gridSize : 50);
+  if (!step) return { x, y };
+  return { x: Math.max(0, x - step), y: Math.max(0, y - step) };
+}
+
 /** How many squares it covers altogether — 4 for Large, 9 for Huge. */
 export const tokenGridArea = (size: string | null | undefined) => tokenGridSpan(size) ** 2;
 

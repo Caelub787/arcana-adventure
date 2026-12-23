@@ -44,6 +44,71 @@ export function carryPool(current: number, fromMax: number, toMax: number): numb
   return Math.max(1, Math.min(Math.round(toMax), Math.round(toMax * share)));
 }
 
+/** As much of a field as a shift needs to read. */
+export interface ShiftField {
+  type: string;
+  value: unknown;
+  eff?: unknown;
+  options?: { shield?: string } | null;
+}
+
+/**
+ * Every value a shift writes on the new shape, by key.
+ *
+ * The pools go by share (see carryPool). A pool's shield, the temporary
+ * health or energy spent before it, goes across as it is: ten temporary
+ * health is ten wherever you are, and it would otherwise be left lying on
+ * the old sheet.
+ */
+export function shiftCarries(
+  from: Map<string, ShiftField> | undefined,
+  to: Map<string, ShiftField> | undefined,
+): Array<{ key: string; value: number }> {
+  const out: Array<{ key: string; value: number }> = [];
+  if (!from || !to) return out;
+  const n = (f: ShiftField | undefined) => (f ? num(f.eff ?? f.value) : 0);
+  for (const pool of SHIFT_POOLS) {
+    const cur = from.get(pool.value), next = to.get(pool.value);
+    if (!cur || !next || next.type !== "number") continue;
+    const fromMax = n(from.get(pool.max)) || n(cur);
+    const toMax = n(to.get(pool.max)) || n(next);
+    out.push({ key: pool.value, value: carryPool(n(cur), fromMax, toMax) });
+    const shieldFrom = cur.options?.shield, shieldTo = next.options?.shield;
+    const had = shieldFrom ? from.get(shieldFrom) : undefined, gets = shieldTo ? to.get(shieldTo) : undefined;
+    if (had && gets && gets.type === "number") out.push({ key: shieldTo!, value: Math.max(0, Math.round(n(had))) });
+  }
+  return out;
+}
+
+/** The parts of the campaign's settings a shift touches. */
+export interface ShiftSettings {
+  tracker: { pinned: string[] };
+  assigned?: Record<string, string>;
+}
+
+/**
+ * The campaign's settings once a creature has changed shape, or null if
+ * nothing in them changes. Its card on the player tracker stays in the same
+ * place with the new shape in it, and whoever was playing the old shape is
+ * playing the new one: that is what the table seat, the speech over the token
+ * and the tracker's roll popups all go by.
+ */
+export function shiftSettings<T extends ShiftSettings>(settings: T, fromId: string, toId: string): T | null {
+  let changed = false;
+  let tracker = settings.tracker;
+  if (tracker.pinned.includes(fromId)) {
+    const pinned = tracker.pinned.map((id) => (id === fromId ? toId : id)).filter((id, i, a) => a.indexOf(id) === i);
+    tracker = { ...tracker, pinned };
+    changed = true;
+  }
+  let assigned = settings.assigned;
+  if (assigned && Object.values(assigned).includes(fromId)) {
+    assigned = Object.fromEntries(Object.entries(assigned).map(([u, id]) => [u, id === fromId ? toId : id]));
+    changed = true;
+  }
+  return changed ? { ...settings, tracker, ...(assigned ? { assigned } : {}) } : null;
+}
+
 /** Everything the rules need to know about a scope, from either side of the wire. */
 export interface ShiftWorld {
   /** Every sheet, in no particular order. */

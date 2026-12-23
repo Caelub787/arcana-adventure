@@ -172,7 +172,7 @@ export function ShiftBlock({ noteId }: { noteId: string }) {
             </div>
           )}
           <div className="text-[10px] text-stone-500 pt-0.5">
-            Shifting carries the share of {SHIFT_POOLS.map((p) => p.label.toLowerCase()).join(", ")} across, at 1 of 10 health you arrive at 10 of 100, and the token, the turn order and the tracker card change with you.
+            Shifting carries the share of {SHIFT_POOLS.map((p) => p.label.toLowerCase()).join(", ")} across, at 1 of 10 health you arrive at 10 of 100. Temporary health and energy come along as they are. Your token turns into the new shape right where you stood, and your place in the turn order and on the tracker go with you.
           </div>
         </div>
       )}
