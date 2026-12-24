@@ -46,7 +46,7 @@ import {
   languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE, LANGUAGE_ON_HELP, LANGUAGE_TRACE_HELP,
   skillTemplateSnapshot, skillSheetValues, SKILL_TEMPLATES_FOLDER, SKILL_SHEETS_FOLDER, SHEET_SUMMARY_HELP,
   INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
-  RANK_HELP, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
+  RANK_HELP, RANK_HELP_START, RANK_TOOLTIP_STARTS, LEGACY_RANK_HELP, HEALTH_HELP, LEGACY_HEALTH_HELP, ENERGY_HELP, LEGACY_ENERGY_HELP, LEGACY_FOCUS_NOTE,
   LEGACY_FOCUS_COSTS_NOTE,
   craftingSkillNodes, craftingTabContent, craftBenchNode, scrollNodes, runeSlotNodes, DURABILITY_HELP, SELL_HELP, ITEM_RANKS, ITEM_RANK_COLORS, RUNE_SOCKETS_HELP, RUNE_SPACE_HELP, LEGACY_RUNE_SPACE_HELP, RUNEABLE_KINDS, TOOL_HELP, TOOL_SKILL_HELP, TOOL_MIN_RUNE_HELP, LEGACY_CRAFTING_HELP, LEGACY_CRAFTING_HELP_2, itemRankOf, CRAFT_SKILL_HELP, HEAL_VALUE, POTENCY_HELP, ITEM_TYPES, ITEM_TYPE_COLORS,
   vitalsNodes, identityChips, traitsNodes, budgetNodes, itemsHeading, tagColourLine, consumableLine, traitRollsNodes,
@@ -70,7 +70,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 84;
+export const CA_KIT_LEVEL = 85;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -179,6 +179,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 82) await upgrade82(store);
   if (level < 83) await upgrade83(store);
   if (level < 84) await upgrade84(store);
+  if (level < 85) await upgrade85(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -4225,4 +4226,46 @@ async function upgrade84(store: ScopeStore) {
     }
   });
   if (added) console.log(`[agnostic] CA kit: ${added} abilit${added === 1 ? "y" : "ies"} can now share values between shapes`);
+}
+
+// --------------------------------------------------------------------------- level 85
+/**
+ * Level 85: the rank ladder says what ranking up really does now.
+ *
+ * The ladder behind the ? by Rank was last written onto sheets at level 30,
+ * when skill and attribute points still rose with rank, so older sheets
+ * still listed them. It is written again everywhere the ladder is the kit's
+ * own (the sheet's Rank step reads the kit's thresholds, and the text is one
+ * the kit wrote), and the Rank help on each page is put right too.
+ */
+async function upgrade85(store: ScopeStore) {
+  const flat = (x: string | null | undefined) => (x ?? "").replace(/\s+/g, "");
+  const kitLadder = flat(RANK_FORMULAS.rank_index);
+  const tip = rankTooltip();
+  const pages: AgNote[] = [];
+  let ladders = 0;
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      const fields = store.fieldsByNote.get(n.id);
+      const rank = fields?.get("rank");
+      const ri = fields?.get("rank_index");
+      if (!rank || !ri) continue;
+      pages.push(n);
+      if (flat(ri.formula) !== kitLadder) continue;
+      const had = String(rank.options?.tooltip ?? "");
+      const kits = !had.trim() || RANK_TOOLTIP_STARTS.some((x) => had.startsWith(x)) || had.includes("| Energy Pool |");
+      if (!kits || had === tip) continue;
+      await store.putField({ ...rank, options: { ...rank.options, tooltip: tip } }, cs);
+      ladders++;
+    }
+  });
+  for (const n of pages) {
+    await editPage(n, (_doc, frag) => {
+      for (const el of findAll(frag, (e) => e.nodeName === "agTip")) {
+        const text = String(el.getAttribute("text") ?? "");
+        if (text.startsWith(RANK_HELP_START) && text !== RANK_HELP) el.setAttribute("text", RANK_HELP);
+      }
+    });
+  }
+  if (ladders) console.log(`[agnostic] CA kit: the rank ladder is up to date on ${ladders} sheet(s)`);
 }

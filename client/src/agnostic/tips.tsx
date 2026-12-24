@@ -9,7 +9,9 @@
 //   **bold**                  bold
 //   a blank line              a gap
 // A table row whose first cell is the value's current text is highlighted
-// (e.g. your current rank in a rank ladder).
+// (e.g. your current rank in a rank ladder), and scrolled to. The heading
+// above a table counts as part of its rows' names: "Pillar 3" under
+// "## Awakened" is the row for Awakened Pillar 3.
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { HelpCircle } from "lucide-react";
@@ -24,6 +26,25 @@ export function TipContent({ text, current }: { text: string; current?: string |
   const out: React.ReactNode[] = [];
   let i = 0;
   const here = (current ?? "").trim().toLowerCase();
+  // The title of the last heading, for rows named under it.
+  let section = "";
+  const isCurrent = (cell: string | undefined) => {
+    const c = (cell ?? "").trim().toLowerCase();
+    if (!here || !c) return false;
+    return c === here || (!!section && (`${section} ${c}` === here || `${section} pillar ${c}` === here));
+  };
+  // A long ladder opens on the row you're on, not at the top.
+  const nowRef = useRef<HTMLTableRowElement | null>(null);
+  useEffect(() => {
+    const row = nowRef.current;
+    const box = row?.closest("[role=tooltip]") as HTMLElement | null;
+    if (!row || !box) return;
+    const id = requestAnimationFrame(() => {
+      const at = row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+      box.scrollTop = Math.max(0, at - box.clientHeight / 2);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [here, text]);
   while (i < lines.length) {
     const line = lines[i];
     if (line.includes("|")) {
@@ -38,9 +59,9 @@ export function TipContent({ text, current }: { text: string; current?: string |
           <thead><tr className="text-stone-500 text-left">{head.map((c, k) => <th key={k} className={`font-medium pb-0.5 ${k ? "text-right" : ""}`}>{inline(c)}</th>)}</tr></thead>
           <tbody>
             {body.map((r, ri) => {
-              const isHere = !!here && r[0]?.toLowerCase() === here;
+              const isHere = isCurrent(r[0]);
               return (
-                <tr key={ri} className={isHere ? "text-amber-300 font-semibold" : "text-stone-300"}>
+                <tr key={ri} ref={isHere ? nowRef : undefined} className={isHere ? "text-amber-300 font-semibold" : "text-stone-300"}>
                   {r.map((c, k) => <td key={k} className={`py-0.5 ${k ? "text-right tabular-nums" : ""}`}>{inline(c)}{isHere && k === 0 && <span className="ml-1 text-[10px] text-amber-500">now</span>}</td>)}
                 </tr>
               );
@@ -53,6 +74,7 @@ export function TipContent({ text, current }: { text: string; current?: string |
     if (line.startsWith("## ") || line.startsWith("# ")) {
       const t = line.replace(/^#+\s*/, "");
       const [title, ...rest] = t.split(" · ");
+      section = title.replace(/\*\*/g, "").trim().toLowerCase();
       out.push(
         <div key={i} className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-stone-700 pb-0.5 mt-2 first:mt-0">
           <span className="text-sm font-bold text-stone-100">{inline(title)}</span>

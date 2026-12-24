@@ -411,19 +411,39 @@ export const USABLE_NOTE = ": the floor of your Pillar; it goes up when you brea
 /** The rank ladder as a tooltip: every rung and what it's worth (shown behind the ? by Rank). */
 export function rankTooltip(): string {
   const n = (x: number) => x.toLocaleString("en-US");
-  const out = ["Your rank is read from your **Energy Pool**, it isn't set by hand. Each rank has nine **Pillars**. **Usable Energy** is what you spend: the floor of the Pillar you're on, so it only goes up when you break through to the next Pillar. Each rank up adds 1 Focus, and within a rank Focus rises on Pillars 3, 5, 7 and 9. Attributes and skills don't move with rank at all.", ""];
+  const out = [
+    "Your rank comes from your **Energy Pool**, it isn't set by hand: nine ranks, each of nine **Pillars**. Reaching the next Pillar or rank:",
+    "- **Usable Energy** becomes the Energy Pool that Pillar starts at, and your Energy goes up by the same amount.",
+    "- **Max Focus** goes up by 1 on Pillars 3, 5, 7 and 9, and by 1 on each rank up. Your Focus goes up with it.",
+    "- **Max Health**, **Lifespan** and **Absorption limit** come with the rank, so they only change on a rank up. A rank up adds its extra Max Health to your Health.",
+    "- Attributes, saving throws and skills never change with rank. Only items, wounds and traits move them.",
+    "",
+  ];
   RANKS.forEach((r, ri) => {
-    out.push(`## ${r.name} · Health ${n(r.hp)} · Lifespan ${n(RANK_LIFESPAN[ri])} yrs · Absorbs ${n(RANK_ABSORB[ri])}`);
-    out.push("Pillar | Energy Pool | Usable | Max Focus");
+    out.push(`## ${r.name} · Max Health ${n(r.hp)} · Lifespan ${n(RANK_LIFESPAN[ri])} yrs · Absorption limit ${n(RANK_ABSORB[ri])}`);
+    if (ri > 0) {
+      // What this rank up itself brings, next to the Pillar's own gains.
+      const was = RANKS[ri - 1];
+      const gains = [
+        `Max Health +${n(r.hp - was.hp)}`,
+        `Max Focus +${focusAt(ri * PILLARS) - focusAt(ri * PILLARS - 1)}`,
+        `Lifespan +${n(RANK_LIFESPAN[ri] - RANK_LIFESPAN[ri - 1])} yrs`,
+        ...(RANK_ABSORB[ri] !== RANK_ABSORB[ri - 1] ? [`Absorption limit +${n(RANK_ABSORB[ri] - RANK_ABSORB[ri - 1])}`] : []),
+      ];
+      out.push(`Rank up at ${n(THRESHOLDS[ri * PILLARS])} Energy Pool: ${gains.join(", ")}.`);
+    }
+    out.push("Pillar | Energy Pool | Usable Energy | Max Focus");
     for (let k = 0; k < PILLARS; k++) {
       const idx = ri * PILLARS + k;
       const top = idx + 1 < THRESHOLDS.length ? n(THRESHOLDS[idx + 1] - 1) : "+";
-      out.push(`${k + 1} | ${n(THRESHOLDS[idx])}${top === "+" ? "+" : `–${top}`} | ${n(USABLE_LADDER[idx])} | ${focusAt(idx)}`);
+      out.push(`Pillar ${k + 1} | ${n(THRESHOLDS[idx])}${top === "+" ? "+" : ` to ${top}`} | ${n(USABLE_LADDER[idx])} | ${focusAt(idx)}`);
     }
     out.push("");
   });
   return out.join("\n").trim();
 }
+/** The ladder's opening words, in every version the kit has written, to tell its own ladder from a GM's. */
+export const RANK_TOOLTIP_STARTS = ["Your rank is read from your", "Your rank comes from your"];
 
 // ---- The ladder before Pillars (six ranks of five stars), for bringing old campaigns up to date step by step.
 export const LEGACY_RANK_NAMES = ["Bronze", "Silver", "Gold", "Obsidian", "Terran", "Livelihood"];
@@ -711,7 +731,9 @@ export function runeSlotNodes(): DocNode[] {
 
 // ---- The Overview's parts (also used to bring existing characters up to date)
 export const LEGACY_RANK_HELP_2 = "Read off the Energy Pool: nine ranks, Mortal to Paragon, of nine Pillars each. Health and Lifespan come with the rank. Each rank up adds 1 Focus, 1 skill point and 1 attribute point; within a rank, Focus rises on Pillars 3, 5, 7 and 9 and skill points on Pillars 2, 4, 6 and 8. The ? beside your rank shows the whole ladder.";
-export const RANK_HELP = "Read off the Energy Pool: nine ranks, Mortal to Paragon, of nine Pillars each. Health and Lifespan come with the rank, and each rank up adds 1 Focus (and more on Pillars 3, 5, 7 and 9). Attributes and skills stay as they were made, only items and wounds move them. The ? beside your rank shows the whole ladder.";
+export const RANK_HELP = "Read off the Energy Pool: nine ranks, Mortal to Paragon, of nine Pillars each. Every Pillar raises Usable Energy; Max Focus goes up on Pillars 3, 5, 7 and 9 and on each rank up; Max Health, Lifespan and the Absorption limit change only on a rank up. Attributes, saving throws and skills never change with rank. The ? beside your rank shows the whole ladder, with what each step gives.";
+/** How every version of the Rank help began, to find it on a page and put the current one in. */
+export const RANK_HELP_START = "Read off the Energy Pool";
 /** The texts before Pillars, to find and replace on existing sheets. */
 export const LEGACY_RANK_HELP = "Read off the Energy Pool. Bronze 1 starts at 0; each star and rank above raises Health and Focus. The ? beside your rank shows the whole ladder.";
 export const DC_HELP = "Your defence: an attack has to beat it. It is your Might Saving Throw, unless a trait hands it to another one. Equipped armor and other effects move that saving throw as usual. Beating it by 5 or more wounds you (see Wounds).";

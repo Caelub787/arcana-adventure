@@ -502,7 +502,7 @@ const TOPICS: Topic[] = [
           <li><Code>rank_index</Code> and <Code>usable_energy</Code>: add the new rank's nine Pillars' Energy Pool to the end of their lists (<Code>tier(energy_pool, 0, 10, …)</Code>, <Code>choose(rank_index, 0, 10, …)</Code>).</li>
           <li><Code>rank</Code>: add the new rank's name to the end of its <Code>choose(…, "Mortal", …, "Paragon")</Code> list.</li>
           <li><Code>to_next_rank</Code>: add the same nine numbers to its list. <Code>hp_max</Code>, <Code>lifespan</Code> and <Code>absorption_limit</Code>: one number per new rank.</li>
-          <li>Rank's <Ui>Tooltip</Ui> (same row): add a <Code>## Name · Health … · Lifespan … · Absorbs …</Code> heading and a table line per Pillar, like the ones above it. Items' <Code>rank_tag</Code>: add the name to its choices.</li>
+          <li>Rank's <Ui>Tooltip</Ui> (same row): add a <Code>## Name · Max Health … · Lifespan … · Absorption limit …</Code> heading, a <Code>Rank up at …</Code> line, and a table line per Pillar (<Code>Pillar 1 | 20,000 to 20,499 | 20,000 | 46</Code>), like the ones above it. Items' <Code>rank_tag</Code>: add the name to its choices.</li>
           <li><Ui>Settings → Save as new version</Ui>, then apply it to the sheets that use the template. Rank, Max HP, Focus and Lifespan follow on every sheet.</li>
         </Steps>
         <Tip>The example character, “Example Cultivator”, shows everything working: open it, its abilities, trait and wounds. Items, blueprints and recipes start empty, make them from the templates (CA Weapon, CA Ranged Weapon, CA Ammunition, CA Forge, CA Blueprint…).</Tip>
