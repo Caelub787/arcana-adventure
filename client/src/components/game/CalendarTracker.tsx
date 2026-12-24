@@ -66,7 +66,7 @@ export interface Anchor { x: number; y: number; width: number }
 export function CalendarTracker({ campaignId, isGM, hidden }: {
   campaignId: string | undefined;
   isGM: boolean;
-  /** Spectator view: no chrome of any kind. */
+  /** Spectator view (no chrome of any kind), or a phone's side panel filling the screen. */
   hidden?: boolean;
 }) {
   const [open, setOpen] = useState(false);

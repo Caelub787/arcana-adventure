@@ -15045,7 +15045,9 @@ export default function Campaign() {
       {/* The week, top-centre, where the Soundscape tab used to be. What day
           it is gets looked at every few minutes of play; the music mixer gets
           opened about once an evening, so it gave up the spot. */}
-      {campaignId && <CalendarTracker campaignId={campaignId} isGM={role === 'gm'} hidden={spectatorMode} />}
+      {/* On a phone an open side panel fills the screen, and the calendar
+          would sit over its header, so it steps aside until the panel closes. */}
+      {campaignId && <CalendarTracker campaignId={campaignId} isGM={role === 'gm'} hidden={spectatorMode || (isMobile && !!activeSidePanel && !sidePanelMinimized)} />}
 
       {/* Soundscape: the GM's shared music/ambience/effects mixer. Everyone
           mounts it (it's what plays the audio); spectator/cast views hear the
