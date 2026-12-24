@@ -308,10 +308,10 @@ export function RollEditor({ action, attrs, first, last, neighbours, index, limi
               </div>
               <Check1 on={spec.uses.only === "equipped"} onChange={(on) => save({ roll: { uses: { ...spec.uses!, only: on ? "equipped" : undefined } } })} label="Only ones they have equipped" testId="ag-roll-uses-equipped" />
               <Check1 on={!!spec.uses.breaks} onChange={(on) => save({ roll: { uses: { ...spec.uses!, breaks: on ? BREAK_KEY : undefined } } })} label="Only lost when it breaks (the item's Break chance %)" testId="ag-roll-uses-breaks" />
-              <Check1 on={!!spec.uses.ready} onChange={(on) => save({ roll: { uses: { ...spec.uses!, ready: on ? true : undefined } } })} label="Needs one there even if it uses none (a bow's Damage)" testId="ag-roll-uses-ready" />
+              <Check1 on={!!spec.uses.ready} onChange={(on) => save({ roll: { uses: { ...spec.uses!, ready: on ? true : undefined } } })} label="Needs one there even if it uses none (a bow's Attack)" testId="ag-roll-uses-ready" />
               <Check1 on={!!spec.uses.add} onChange={(on) => save({ roll: { uses: { ...spec.uses!, add: on ? ADD_KEY : undefined } } })} label="Adds the item's Damage bonus to the roll" testId="ag-roll-uses-add" />
               <div className="text-[10px] text-stone-500">{spec.uses.breaks
-                ? <>Each one fired has its own chance to break, and only the ones that break come off; when the last one breaks the empty stack stays, so the shot's damage can still be rolled.</>
+                ? <>Each one fired has its own chance to break, rolled after this roll; only the ones that break come off, and the stack goes when the last one breaks. Chat says whether it broke; the roll itself doesn't.</>
                 : <>Rolling takes that many off a matching item they carry{spec.uses.only ? ` (${spec.uses.only.replace(/_/g, " ")})` : ""}, and removes it from their inventory when none are left.</>} Without enough, nothing is rolled or spent and they're told why.</div>
             </>
           )}

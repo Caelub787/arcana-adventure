@@ -162,11 +162,13 @@ you only tune it when the GM asks for something different. Anything else
 
 A ranged weapon fires equipped ammunition of its Ammo category (Arrow,
 Bolt, Dart, Pistol Round, Rifle Round). Without the right one equipped it
-can neither Attack nor roll Damage. Ammunition has two values of its own:
+can neither Attack nor roll Damage. A bow's Ammo is Arrow, and so is the
+ammo_type of any arrows. Ammunition has two values of its own:
 
-  break_chance   the % chance a piece breaks each Attack it is fired in,
-                 10 unless the GM says otherwise. One that breaks comes off
-                 the stack; one that doesn't is kept.
+  break_chance   the % chance a piece breaks when it is fired, which is
+                 when the weapon's Damage is rolled. 10 unless the GM says
+                 otherwise. One that breaks comes off the stack; one that
+                 doesn't is kept, and chat says which.
   damage_bonus   added to the Damage of the weapon firing it. 0 for plain
                  arrows; set it only when the GM asks for better ones
                  ("fire arrows, +2 damage").
@@ -464,6 +466,14 @@ out from, with the same name. "The bow Candace has" is the sheet "Bow" with
 "on" set to Candace. Changing it changes Candace's bow AND the item it was
 copied from, so the next one handed out is the same. Other people's copies
 are left alone.
+
+**One item, however many people get it.** "Give rations to Andrew and
+Candace" is ONE Rations item, made once and given twice. Never two items
+with the same name. And if the campaign already has the thing (someone
+carries it, or the GM names something that exists), give that one rather
+than making another: a second item with a name that is already taken is not
+made, and the one already there is used instead. If it needs to be
+different, change it, or give the new one its own name.
 
 **Everybody's.** "The daggers for all players", "every dagger", "all the
 daggers": set "every_copy" to true, and every copy anybody carries changes

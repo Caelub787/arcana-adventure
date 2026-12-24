@@ -215,6 +215,32 @@ describe("a whole turn on the owner's computer", () => {
     expect(w.store.actions.has("bow-atk")).toBe(false);
   });
 
+  it("makes one item for two people, not one each", async () => {
+    const w = campaign();
+    const snap = await import("../agnostic/snapshot");
+    vi.mocked(snap.takeSnapshot).mockResolvedValue({} as any);
+    vi.mocked(snap.createFromSnapshot).mockImplementation(async (store: any, _s: any, opts: any) => {
+      const id = `made-${store.notes.size}`;
+      store.notes.set(id, { id, name: opts.name, type: "item", folder: opts.folder, isTemplate: false, ownerIds: [] });
+      store.fieldsByNote.set(id, new Map());
+      return store.notes.get(id);
+    });
+    w.store.notes.get("tpl").type = "item";
+    const out = await answer(w.store, {
+      reply: "ok",
+      make: [
+        { template: "CA Weapon", type: "item", name: "Rations", values: [], note: "" },
+        { template: "CA Weapon", type: "item", name: "rations", values: [], note: "" },
+        { template: "CA Weapon", type: "item", name: "Bow", values: [], note: "" },
+      ],
+    });
+    const named = (n: string) => Array.from(w.store.notes.values()).filter((x: any) => !x.isTemplate && x.name.toLowerCase() === n && !x.copyOf);
+    expect(named("rations")).toHaveLength(1);
+    // A bow already exists (and Candace has a copy): that one is used, not a third.
+    expect(Array.from(w.store.notes.values()).filter((x: any) => !x.isTemplate && x.name === "Bow")).toHaveLength(2);
+    expect(out.reply, out.reply).toMatch(/already an item called "Bow"/);
+  });
+
   it("tells the computer what each character is carrying", () => {
     const w = campaign();
     const said = carriedText(w.store);

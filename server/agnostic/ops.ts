@@ -214,6 +214,9 @@ function cleanSteps(raw: unknown): AgActionStep[] {
   return steps;
 }
 
+/** How long after a roll its chat lines (an arrow breaking) are posted, so they land under the roll itself. */
+export const CHAT_AFTER_ROLL_MS = 1500;
+
 /** A button's look and its simple roll, bounded and checked like everything else. */
 function cleanActionOptions(raw: unknown): AgActionOptions | undefined {
   if (!raw || typeof raw !== "object") return undefined;
@@ -1096,6 +1099,12 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         // character it hangs off (a sword's owner, an ability's holder) — so the roll
         // lands under that character's player tracker card.
         const roller = personOf(store, note);
+        // Lines that aren't rolls (an arrow breaking) go to chat on their own. A moment later, so they land under
+        // the roll they came from: that one is posted by the browser once this answer reaches it.
+        if (result.chat?.length && store.scope.kind === "campaign") {
+          const cid = store.scope.id, lines = result.chat.slice(0, 10), sender = roller?.name ?? note.name;
+          setTimeout(() => { for (const text of lines) void ctx.host.postChat?.(cid, { sender, text, audience: "everyone" }).catch(() => {}); }, CHAT_AFTER_ROLL_MS);
+        }
         return { result, noteName: note.name, rollerName: roller?.name ?? note.name };
       });
     }
@@ -1512,9 +1521,8 @@ async function runRollSpec(store: ScopeStore, action: AgAction, spec: AgRollSpec
     usedName = (own ? String(comp.effOf(own).eff ?? own.value ?? "") : "") || (matches[0] ? store.notes.get(matches[0])!.name : "ammunition");
     const ready = spec.uses.only ? ` ${spec.uses.only.replace(/_/g, " ")}` : "";
     if (need > 0 && have < need) { result.messages.push(have ? `${roller.name} has only ${have} ${usedName}${ready}, ${me.name}'s ${action.name} needs ${need}.` : `${roller.name} has no ${usedName}${ready}${ready ? "" : " left"} for ${me.name}'s ${action.name}.`); return false; }
-    // Takes none but needs one there: a bow's Damage needs the right arrow equipped. An empty stack counts, which is
-    // what's left when the arrow just fired was the last one and broke.
-    if (spec.uses.ready && !matches.length) { result.messages.push(`${roller.name} has no ${usedName}${ready} for ${me.name}'s ${action.name}.`); return false; }
+    // Takes none but needs one there: a bow's Attack needs the right arrow equipped.
+    if (spec.uses.ready && !have) { result.messages.push(`${roller.name} has no ${usedName}${ready}${ready ? "" : " left"} for ${me.name}'s ${action.name}.`); return false; }
     firedWith = matches.find((id) => qtyOf(id) > 0) ?? matches[0] ?? null;
     let left = need;
     for (const id of matches) { if (left <= 0) break; const take = Math.min(left, qtyOf(id)); if (take > 0) useUp.push({ id, take }); left -= take; }
@@ -1536,24 +1544,34 @@ async function runRollSpec(store: ScopeStore, action: AgAction, spec: AgRollSpec
     result.changes.push({ noteId: rollerId, key: cur.key, from, to });
   }
 
-  // Ammunition that can break: each piece fired is only lost when it breaks (its % chance, rolled per piece).
-  const broke: string[] = [];
+  // Ammunition that can break: each piece fired is only lost when it breaks (its % chance, a d100 rolled per
+  // piece). What happened goes to chat as its own line, not into the roll.
   if (spec.uses?.breaks) {
     useUp = useUp.map(({ id, take }) => {
       const f = store.fieldsByNote.get(id)?.get(spec.uses!.breaks!);
       const chance = Math.max(0, Math.min(100, f ? asNumber((comp.effOf(f).eff as any) ?? f.value ?? 0) : 0));
+      const name = store.notes.get(id)?.name ?? usedName;
+      const q = store.fieldsByNote.get(id)?.get("qty");
+      const had = q ? Math.max(0, Math.floor(asNumber((q.value as any) ?? 0))) : 1;
       let lost = 0;
-      for (let i = 0; i < take; i++) if (chance > 0 && rollDie(100) <= chance) lost++;
-      broke.push(lost ? `${lost} ${store.notes.get(id)?.name ?? usedName} broke` : `the ${store.notes.get(id)?.name ?? usedName} held`);
+      for (let i = 0; i < take; i++) {
+        const d = rollDie(100);
+        const breaks = chance > 0 && d <= chance;
+        if (breaks) lost++;
+        const left = had - lost;
+        (result.chat ??= []).push(
+          `${roller.name}'s ${name} ${breaks ? "broke" : "held"} (d100: ${d}, breaks on ${round2(chance)} or less). ` +
+          `${breaks ? (left > 0 ? `${left} left.` : `That was the last one.`) : `${left} left.`}`,
+        );
+      }
       return { id, take: lost };
     }).filter((u) => u.take > 0);
   }
-  // Used up: each item's quantity goes down, and it leaves the inventory when none are left. One that broke leaves
-  // an empty stack instead, so the shot it was fired in can still roll its damage.
+  // Used up: each item's quantity goes down, and it leaves the inventory when none are left.
   for (const { id, take } of useUp) {
     const q = store.fieldsByNote.get(id)?.get("qty");
     const rest = (q ? asNumber((q.value as any) ?? 0) : 1) - take;
-    if (q && (rest > 0 || spec.uses?.breaks)) { const to = Math.max(0, rest); await store.putField({ ...q, value: to }, cs); result.changes.push({ noteId: id, key: "qty", from: q.value, to }); }
+    if (q && rest > 0) { await store.putField({ ...q, value: rest }, cs); result.changes.push({ noteId: id, key: "qty", from: q.value, to: rest }); }
     else { const was = store.linksOf(id).filter((l) => l.toNoteId === id).map((l) => l.fromNoteId); await store.removeNote(id, cs); for (const o of was) await syncCopyOwners(store, o, cs); }
   }
   const usedTotal = spec.uses?.breaks ? 0 : useUp.reduce((s, u) => s + u.take, 0);
@@ -1578,7 +1596,7 @@ async function runRollSpec(store: ScopeStore, action: AgAction, spec: AgRollSpec
   if (mods.bonus) { total += mods.bonus; breakdown += ` ${signed(mods.bonus)} temp`; }
   const spent = [costs.map(({ f, amount }) => `${round2(amount)} ${f!.label}`).join(", ") + (extra ? ` (${extra} extra ${extra === 1 ? "die" : "dice"})` : ""), usedTotal ? `${usedTotal} ${usedName}` : ""].filter(Boolean).join(", ");
   locals.roll = total;
-  result.rolls.push({ name: "roll", label: action.name, expr: `${count}d${die}`, total, breakdown: `${breakdown} = ${round2(total)}${spent ? `  · spent ${spent}` : ""}${broke.length ? `  · ${broke.join(", ")}` : ""}` });
+  result.rolls.push({ name: "roll", label: action.name, expr: `${count}d${die}`, total, breakdown: `${breakdown} = ${round2(total)}${spent ? `  · spent ${spent}` : ""}` });
   return true;
 }
 

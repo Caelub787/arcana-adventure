@@ -467,11 +467,11 @@ export interface AgRollUses {
   only?: string;
   /**
    * Value key on the item: the % chance each one used breaks ("break_chance"). With it, a piece is only taken
-   * when it breaks (rolled after the shot); the rest are kept. When the last one breaks the empty stack stays,
-   * so the shot's damage can still be rolled and new ones stack onto it.
+   * when it breaks (rolled after the roll, a d100 each); the rest are kept. The result goes to chat on its own,
+   * not into the roll.
    */
   breaks?: string;
-  /** Needs a matching item there to roll, even if it takes none (a bow's Damage needs its arrow equipped). */
+  /** Needs a matching item there to roll, even if it takes none (a bow's Attack needs its arrow equipped). */
   ready?: boolean;
   /** Value key on the item added to the roll (an arrow's "damage_bonus"). */
   add?: string;
@@ -588,6 +588,8 @@ export interface AgActionResult {
   messages: string[];
   /** An initiative step put this sheet into the order. */
   initiative?: { noteId: string; name: string; total: number };
+  /** Lines for the campaign's chat, posted after the rolls: whether the arrow fired broke. Not part of any roll. */
+  chat?: string[];
 }
 
 // ---------------------------------------------------------------------------

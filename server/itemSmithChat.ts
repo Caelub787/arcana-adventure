@@ -216,6 +216,20 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
     const template = pickTemplate(store, templateName, s?.type);
     if (!template) { failed.push(`No template called "${templateName}": nothing made for "${name}".`); continue; }
     if (!name) { failed.push(`A sheet from "${templateName}" had no name, so it was skipped.`); continue; }
+    // One item for several people is one item, given to each of them. Making a
+    // second with the same name is what turned Andrew's rations and Candace's
+    // into two different things, so a change to one missed the other. The one
+    // already there is used: the gives and tunes that name it reach it.
+    if (template.type === "item") {
+      // The item itself, not somebody's copy of it: giving a copy would move it
+      // off the person carrying it.
+      const there = Array.from(store.notes.values()).find((n) => !n.isTemplate && n.type === "item" && sameName(n.name, name)
+        && baseOf(store, n).id === n.id && !holdersOf(store, n).length);
+      if (there) {
+        failed.push(`There's already an item called "${there.name}", so a second one wasn't made: that one is used as it is. To make it different, change it instead, or give the new one its own name.`);
+        continue;
+      }
+    }
 
     const pairs: { key: string; value: string }[] = Array.isArray(s?.values) ? s.values : [];
     const ignored: string[] = [];
@@ -906,6 +920,9 @@ export function findSheet(
   const near = real.filter((n) => loose(n.name).includes(loose(want))).slice(0, 4);
   return { why: `there is no sheet called "${want}"${near.length ? `. Did you mean: ${near.map((n) => n.name).join(", ")}?` : ""}` };
 }
+
+/** The same name, however it was typed: case and spacing don't make two things different. */
+const sameName = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, " ").trim() === b.toLowerCase().replace(/\s+/g, " ").trim();
 
 /** The characters (or other sheets) a sheet is on: an item in Candace's inventory is on Candace. */
 export function holdersOf(store: ScopeStore, note: AgNote): AgNote[] {

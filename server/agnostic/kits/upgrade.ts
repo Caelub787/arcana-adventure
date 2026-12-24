@@ -17,6 +17,7 @@ import { homeFolderFor } from "@shared/agnostic/homeFolders";
 import { refreshSpeciesChoices } from "../species";
 import { applyWeaponType, refreshWeaponTypeChoices } from "../weaponTypes";
 import { syncCopyOwners } from "../copies";
+import { fixArrowsAndBows, mergeDuplicateItems } from "../itemCleanup";
 import { appendNodes, insertNodes, readNodeBack, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, block, isSummaryBlock, type DocNode } from "./doc";
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
 import { ensureCraftGuide } from "./caGuide";
@@ -39,7 +40,7 @@ import {
   ATTR_BUDGET_FORMULA, SKILL_BUDGET_FORMULA, ATTR_BUDGET_NOTE, SKILL_BUDGET_NOTE,
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
-  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, AMMO_HELP_28, RANGED_HELP_28, AMMO_BREAK_CHANCE, AMMO_BREAK_HELP, AMMO_DAMAGE_HELP, RANGED_AMMO_TIP, RANGED_ATTACK_USES, RANGED_DAMAGE_USES, ammoStatsLine, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
+  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, AMMO_HELP_28, RANGED_HELP_28, AMMO_BREAK_CHANCE, AMMO_BREAK_HELP, AMMO_DAMAGE_HELP, RANGED_AMMO_TIP, RANGED_ATTACK_USES, RANGED_DAMAGE_USES, ammoStatsLine, RANGED_HELP_78, AMMO_HELP_78, AMMO_BREAK_HELP_78, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
   languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE, LANGUAGE_ON_HELP, LANGUAGE_TRACE_HELP,
   skillTemplateSnapshot, skillSheetValues, SKILL_TEMPLATES_FOLDER, SKILL_SHEETS_FOLDER, SHEET_SUMMARY_HELP,
   INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
@@ -67,7 +68,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 78;
+export const CA_KIT_LEVEL = 79;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -170,6 +171,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 76) await upgrade76(store);
   if (level < 77) await upgrade77(store);
   if (level < 78) await upgrade78(store);
+  if (level < 79) await upgrade79(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3838,6 +3840,9 @@ async function upgrade77(store: ScopeStore) {
 // Ammunition has a Break chance (10%) and a Damage bonus (0). A ranged weapon's Attack only loses the piece it fires
 // when that piece breaks, and its Damage needs the right ammunition equipped and adds the ammunition's bonus.
 const OLD_RANGED_AMMO_TIP = "Each Attack uses up one equipped ammunition of this category from its owner's inventory.";
+/** A ranged weapon's two rolls as level 78 left them. Level 79 moves the break roll from the Attack to the Damage. */
+const ATTACK_USES_78 = { list: "items", match: "ammo_type", qty: "1", only: "equipped", breaks: "break_chance" };
+const DAMAGE_USES_78 = { list: "items", match: "ammo_type", qty: "0", only: "equipped", ready: true, add: "damage_bonus" };
 async function upgrade78(store: ScopeStore) {
   const pages = new Set<string>();
   const num = (x: string) => { const v = Number(x); return Number.isFinite(v) ? v : 1; };
@@ -3853,14 +3858,14 @@ async function upgrade78(store: ScopeStore) {
         for (const a of fires) {
           const u = a.options!.roll!.uses!;
           if (u.breaks || u.ready || num(u.qty) <= 0) continue;
-          await store.putAction({ ...a, options: { ...a.options, roll: { ...a.options!.roll!, uses: { ...u, breaks: RANGED_ATTACK_USES.breaks } } } }, cs);
+          await store.putAction({ ...a, options: { ...a.options, roll: { ...a.options!.roll!, uses: { ...u, breaks: ATTACK_USES_78.breaks } } } }, cs);
         }
         // Its Damage needs that ammunition equipped, and adds what the ammunition adds.
         const list = fires[0].options!.roll!.uses!.list;
         for (const a of actions) {
           const r = a.options?.roll;
           if (!r || r.uses || !(r.scale || /damage/i.test(a.name))) continue;
-          await store.putAction({ ...a, options: { ...a.options, roll: { ...r, uses: { ...RANGED_DAMAGE_USES, list } } } }, cs);
+          await store.putAction({ ...a, options: { ...a.options, roll: { ...r, uses: { ...DAMAGE_USES_78, list } } } }, cs);
         }
         const box = fields.get("ammo_type")!;
         if (box.options.tooltip === OLD_RANGED_AMMO_TIP) await store.putField({ ...box, options: { ...box.options, tooltip: RANGED_AMMO_TIP } }, cs);
@@ -3893,6 +3898,59 @@ async function upgrade78(store: ScopeStore) {
       if (!type) return;
       const parent = (type.parent ?? frag) as Y.XmlElement | Y.XmlFragment;
       insertNodes(parent, parent.toArray().indexOf(type) + 1, [ammoStatsLine()]);
+    });
+  }
+}
+
+// --------------------------------------------------------------------------- level 79
+// The arrow's break chance is rolled when the bow's Damage is rolled, not its Attack, and the result goes to chat on
+// its own. So the Attack only needs the right ammunition equipped, and the Damage fires one.
+async function upgrade79(store: ScopeStore) {
+  const pages = new Set<string>();
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      const fields = store.fieldsByNote.get(n.id);
+      if (!fields?.get("ammo_type")) continue;
+      for (const a of store.actionsOf(n.id)) {
+        const r = a.options?.roll;
+        const u = r?.uses;
+        if (!r || !u || u.match !== "ammo_type") continue;
+        // Level 78's Attack: fired one and rolled whether it broke.
+        if (u.breaks && !u.ready && !u.add) {
+          const { breaks: _b, ...rest } = u;
+          await store.putAction({ ...a, options: { ...a.options, roll: { ...r, uses: { ...rest, qty: RANGED_ATTACK_USES.qty, ready: true } } } }, cs);
+          pages.add(n.id);
+        }
+        // Level 78's Damage: needed one there, took none, added its bonus.
+        else if (u.ready && u.add && !u.breaks && Number(u.qty) === 0) {
+          const { ready: _r, ...rest } = u;
+          await store.putAction({ ...a, options: { ...a.options, roll: { ...r, uses: { ...rest, qty: RANGED_DAMAGE_USES.qty, breaks: RANGED_DAMAGE_USES.breaks } } } }, cs);
+          pages.add(n.id);
+        }
+      }
+      // Ammunition: its Break chance says when it is rolled now.
+      const bc = fields.get("break_chance");
+      if (bc && bc.options.tooltip === AMMO_BREAK_HELP_78) { await store.putField({ ...bc, options: { ...bc.options, tooltip: AMMO_BREAK_HELP } }, cs); pages.add(n.id); }
+    }
+  });
+  // Every arrow is Arrow ammunition that breaks 10% of the time, every bow fires Arrows, and items given to several
+  // people that were made once per person become one item (see ../itemCleanup).
+  await store.run(async (cs) => {
+    const fixed = await fixArrowsAndBows(store, cs, AMMO_BREAK_HELP);
+    const merged = await mergeDuplicateItems(store, cs);
+    if (fixed.arrows || fixed.bows || merged.length) {
+      console.log(`[agnostic] ${store.scope.kind}:${store.scope.id}: ${fixed.arrows} arrows and ${fixed.bows} bows set to Arrow; ${merged.length} duplicate items swapped${merged.length ? `: ${merged.join("; ")}` : ""}`);
+    }
+  });
+  for (const id of Array.from(pages)) {
+    const n = store.notes.get(id);
+    if (!n) continue;
+    await editPage(n, (_doc, frag) => {
+      for (const tipEl of findAll(frag, (e) => e.nodeName === "agTip")) {
+        const text = String(tipEl.getAttribute("text") ?? "");
+        if (text === RANGED_HELP_78) tipEl.setAttribute("text", RANGED_HELP);
+        if (text === AMMO_HELP_78) tipEl.setAttribute("text", AMMO_HELP);
+      }
     });
   }
 }
