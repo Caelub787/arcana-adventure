@@ -307,8 +307,8 @@ function Dial({ field, maxField, color = "#38bdf8", size = 56, look }: { field: 
 export function EditOnDoubleClick({ field, children, empty }: { field?: AgField; children: React.ReactNode; empty?: boolean }) {
   const { canEditField, isGM } = usePerms(field?.noteId);
   const panel = useAgPanel("value");
-  // Was the press that's ending a finger (or a pen) rather than a mouse?
-  const touched = useRef(false);
+  // Where a finger came down, and whether it has since moved off (scrolling).
+  const touch = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   // A worked-out value can open too, when it says what it's made of: a skill's
   // bonus opens its attribute and its pick (see `reads` / `opens`).
   const parts = (field?.options.reads?.length ?? 0) + (field?.options.opens?.length ?? 0) > 0;
@@ -320,15 +320,18 @@ export function EditOnDoubleClick({ field, children, empty }: { field?: AgField;
       {/* On a phone or tablet one tap opens it. A double tap zooms there, and a
           long press picks out the text around it (the whole table, often) and
           then gives up, so neither worked: players couldn't change their
-          attributes or skills at all. The tap is read on its click, once the
-          finger is up, so the box opens into a screen that has stopped moving.
-          A double-click with a mouse no longer picks out the number either. */}
+          attributes or skills at all. It opens as the finger lifts, and the
+          click that would follow is called off: inside a GM's page that click
+          never came, and on a phone the box would open under it. A double-click
+          with a mouse no longer picks out the number either. */}
       <span className="cursor-pointer select-none" title="Double-click (or tap, on a phone) to change" data-dblclick-edit
         style={{ WebkitTouchCallout: "none" } as React.CSSProperties}
-        onPointerDown={(e) => { touched.current = e.pointerType !== "mouse"; }}
+        onTouchStart={(e) => { const t = e.touches[0]; touch.current = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, moved: false } : null; }}
+        onTouchMove={(e) => { const t = e.touches[0], d = touch.current; if (d && t && Math.hypot(t.clientX - d.x, t.clientY - d.y) > 10) d.moved = true; }}
+        onTouchCancel={() => { touch.current = null; }}
+        onTouchEnd={(e) => { const d = touch.current; touch.current = null; if (!d || d.moved) return; e.preventDefault(); e.stopPropagation(); panel.show(); }}
         onMouseDown={(e) => { if (e.detail > 1) e.preventDefault(); }}
-        onClick={(e) => { if (!touched.current) return; touched.current = false; e.stopPropagation(); panel.show(); }}
-        onContextMenu={(e) => { if (touched.current) e.preventDefault(); }}
+        onContextMenu={(e) => { if (touch.current) e.preventDefault(); }}
         onDoubleClick={(e) => { e.stopPropagation(); panel.show(); }}
         data-testid={`ag-dbledit-${field!.key}`}>{children}</span>
       {panel.open && (

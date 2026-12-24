@@ -1002,9 +1002,21 @@ function TabView(p: NodeViewProps) {
   }
   const active = useActiveTab(ctx?.noteId ?? "", tabsId);
   const shown = Math.min(active, Math.max(0, ((typeof pos === "number" ? p.editor.state.doc.resolve(pos).parent.childCount : 1)) - 1)) === index;
+  // The Skills tab is all things to press: attributes, skills, Roll buttons.
+  // On a phone or tablet a press there, or a long press, picked out the words
+  // around it instead (the heading, the picks line, the whole tab at once), so
+  // nothing in it can be picked out. Elsewhere, and for a GM writing the page
+  // with a mouse, text stays as it was.
+  const title = String(p.node.attrs.title ?? "");
+  const touch = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+  const noPick = /^skills?$/i.test(title.trim()) && (touch || !p.editor.isEditable);
+  // A GM's page can be written in, and writable text is always pickable, so on
+  // a touch screen the Skills tab is left out of the writing there too.
+  const frozen = noPick && touch && p.editor.isEditable;
   return (
-    <NodeViewWrapper data-ag-tab="" style={shown ? undefined : { display: "none" }}>
-      <NodeViewContent />
+    <NodeViewWrapper data-ag-tab="" className={noPick ? "select-none" : undefined}
+      style={{ ...(shown ? {} : { display: "none" }), ...(noPick ? { WebkitTouchCallout: "none" } : {}) } as React.CSSProperties}>
+      <NodeViewContent {...(frozen ? { contentEditable: false } : {})} />
     </NodeViewWrapper>
   );
 }

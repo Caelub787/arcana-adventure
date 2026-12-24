@@ -241,6 +241,9 @@
   }
   html {
     height: 100%;
+    /* iOS flashes a grey box over whatever is tapped, a whole sheet section
+       at a time where that section listens for presses. */
+    -webkit-tap-highlight-color: transparent;
   }
 
   /* A button's label is something to press, not text to pick out: pressing
