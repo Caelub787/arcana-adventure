@@ -307,20 +307,29 @@ function Dial({ field, maxField, color = "#38bdf8", size = 56, look }: { field: 
 export function EditOnDoubleClick({ field, children, empty }: { field?: AgField; children: React.ReactNode; empty?: boolean }) {
   const { canEditField, isGM } = usePerms(field?.noteId);
   const panel = useAgPanel("value");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Was the press that's ending a finger (or a pen) rather than a mouse?
+  const touched = useRef(false);
   // A worked-out value can open too, when it says what it's made of: a skill's
   // bonus opens its attribute and its pick (see `reads` / `opens`).
   const parts = (field?.options.reads?.length ?? 0) + (field?.options.opens?.length ?? 0) > 0;
   const editable = !!field && (field.type === "formula" ? parts : field.type === "dice" ? isGM : canEditField(field));
   if (!editable) return <>{children}</>;
-  if (empty) children = <span className="inline-block min-w-[1.5em] text-stone-500 font-normal border-b border-dashed border-stone-600" title="Empty: double-click to fill in">None</span>;
-  const cancel = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; } };
+  if (empty) children = <span className="inline-block min-w-[1.5em] text-stone-500 font-normal border-b border-dashed border-stone-600" title="Empty: double-click (or tap, on a phone) to fill in">None</span>;
   return (
     <>
-      <span className="cursor-pointer" title="Double-click (or long-press) to change" data-dblclick-edit
+      {/* On a phone or tablet one tap opens it. A double tap zooms there, and a
+          long press picks out the text around it (the whole table, often) and
+          then gives up, so neither worked: players couldn't change their
+          attributes or skills at all. The tap is read on its click, once the
+          finger is up, so the box opens into a screen that has stopped moving.
+          A double-click with a mouse no longer picks out the number either. */}
+      <span className="cursor-pointer select-none" title="Double-click (or tap, on a phone) to change" data-dblclick-edit
+        style={{ WebkitTouchCallout: "none" } as React.CSSProperties}
+        onPointerDown={(e) => { touched.current = e.pointerType !== "mouse"; }}
+        onMouseDown={(e) => { if (e.detail > 1) e.preventDefault(); }}
+        onClick={(e) => { if (!touched.current) return; touched.current = false; e.stopPropagation(); panel.show(); }}
+        onContextMenu={(e) => { if (touched.current) e.preventDefault(); }}
         onDoubleClick={(e) => { e.stopPropagation(); panel.show(); }}
-        onTouchStart={() => { cancel(); timer.current = setTimeout(panel.show, 500); }}
-        onTouchEnd={cancel} onTouchMove={cancel} onTouchCancel={cancel}
         data-testid={`ag-dbledit-${field!.key}`}>{children}</span>
       {panel.open && (
         <AgPanel title={field!.label} onClose={panel.hide} panelKey={panel.panelKey}

@@ -58,7 +58,8 @@ export function SkillsBlock({ noteId }: { noteId: string }) {
   if (!rows.length && !mayAdd) return null;
   return (
     <div className="my-2">
-      <table className="w-full border-collapse text-sm sm:table-fixed">
+      {/* Pressing a skill's number to change it picked out the whole table. */}
+      <table className="w-full border-collapse text-sm sm:table-fixed select-none" style={{ WebkitTouchCallout: "none" } as React.CSSProperties}>
         <thead>
           <tr className="text-left text-stone-400 border-b border-stone-700">
             <th className="py-1.5 pr-2 font-semibold sm:w-[22%]">Skill</th>
@@ -111,7 +112,7 @@ function SkillRow({ row, noteId, actionId, mayEdit }: { row: Row; noteId: string
       <td className="py-1 px-2 text-stone-400 text-[12px] leading-snug hidden sm:table-cell">{about}</td>
       <td className="py-1 px-1 sm:px-2 text-center align-top sm:align-middle">
         <EditOnDoubleClick field={shown}>
-          <span className="font-mono font-bold tabular-nums" style={{ color: GILT }} title="Double-click (or long-press) for the attribute and your pick">
+          <span className="font-mono font-bold tabular-nums" style={{ color: GILT }} title="Double-click (or tap, on a phone) for the attribute and your pick">
             {formatValue(effOf(shown), shown.options.decimals)}
           </span>
         </EditOnDoubleClick>

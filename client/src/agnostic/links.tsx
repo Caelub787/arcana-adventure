@@ -214,14 +214,24 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
   const removeMode = config.remove ?? "none";
   // Hidden until the lock at the top of the sheet is opened (see safety.tsx).
   const removingShown = useRemovingShown();
-  const canRemove = (id: string) => {
-    if (removeMode === "none" || !removingShown) return false;
-    if (viewer.isGM) return true;
+  // May this person take it out at all? The padlock only hides the buttons.
+  const mayRemove = (id: string) => {
+    if (removeMode === "none") return false;
+    // The GM, Player view or not: looking at a sheet the way a player does
+    // shouldn't stop the GM taking a wound off it.
+    if (viewer.isGM || realViewer.isGM) return true;
     // Some lists hold things that are not the holder's to take out again.
     if (config.removeGm) return false;
     const n = state.notes.get(id);
-    return !!n && n.ownerIds.includes(viewer.userId);
+    if (!n) return false;
+    if (n.ownerIds.includes(viewer.userId)) return true;
+    // A wound on your own character is yours to take off, whoever wrote it up
+    // and whenever: one from before the character was yours, say. The server
+    // decides which kinds of sheet a player may delete.
+    const holder = state.notes.get(parents.get(id) ?? noteId);
+    return removeMode === "delete" && !!holder && holder.ownerIds.includes(viewer.userId);
   };
+  const canRemove = (id: string) => removingShown && mayRemove(id);
 
   const lastLabel = label.split(".").filter(Boolean).pop() ?? label;
   /** Who a copy is on now ("Aria, Bren"). */
@@ -415,7 +425,9 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
     <MenuAt at={rowMenu} title={state.notes.get(rowMenu.id)?.name || "Untitled"} testId="ag-links-menu" onClose={() => setRowMenu(null)} items={[
       { icon: <ExternalLink className="h-4 w-4" />, label: "Open", run: () => openNote(rowMenu.id), testId: "open" },
       ...(mayMove(rowMenu.id) ? [{ icon: <ArrowRightLeft className="h-4 w-4" />, label: "Move to…", run: () => openMove(rowMenu.id), testId: "move" } as MenuItem] : []),
-      ...(canRemove(rowMenu.id) ? [{
+      // The row's own menu offers it even with the padlock shut: it asks first
+      // anyway, and nobody hunting for how to take a wound off finds the lock.
+      ...(mayRemove(rowMenu.id) ? [{
         icon: removeMode === "delete" ? <Trash2 className="h-4 w-4" /> : <Unlink className="h-4 w-4" />,
         label: removeMode === "delete" ? "Delete" : "Remove from this list",
         danger: removeMode === "delete", run: () => remove(rowMenu.id), testId: "remove",

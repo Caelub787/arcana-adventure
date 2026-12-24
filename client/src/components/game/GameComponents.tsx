@@ -1851,16 +1851,34 @@ export function BattleMap({ tokens, onMoveToken, tokenMovePathsRef, onTokenClick
         // reconstructed shortest-path guess, so every viewer sees the same
         // literal path the token was actually dragged along.
         const recordedPath = tokenMovePathsRef?.current?.get(token.id);
-        const waypoints = recordedPath && recordedPath.length > 1
+        let waypoints = recordedPath && recordedPath.length > 1
           ? recordedPath.map(p => ({ x: p.x * effectiveGridSize, y: p.y * effectiveGridSize }))
           : calculateWaypoints(prevPos.x, prevPos.y, currPos.x, currPos.y, effectiveGridSize);
         if (recordedPath) tokenMovePathsRef?.current?.delete(token.id);
 
+        // Moved again while still sliding from the last move: carry on from
+        // where it is on screen. Starting from the end of the last slide made
+        // it jump there first, and tokens moved quickly or several at once
+        // flickered about on everyone's screen.
+        let from = prevPos;
+        if (existingAnim) {
+          const elapsed = performance.now() - existingAnim.startTime;
+          const legs = existingAnim.waypoints.length - 1;
+          if (legs > 0 && elapsed < legs * ANIMATION_SPEED_MS_PER_CELL) {
+            const progress = elapsed / ANIMATION_SPEED_MS_PER_CELL;
+            const i = Math.min(Math.floor(progress), legs - 1);
+            const a = existingAnim.waypoints[i], b = existingAnim.waypoints[i + 1];
+            const k = Math.min(progress - i, 1);
+            from = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+            waypoints = [from, ...waypoints.slice(1)];
+          }
+        }
+
         if (waypoints.length > 1) {
           animatingTokensRef.current.set(token.id, {
             id: token.id,
-            fromX: prevPos.x,
-            fromY: prevPos.y,
+            fromX: from.x,
+            fromY: from.y,
             toX: currPos.x,
             toY: currPos.y,
             waypoints,

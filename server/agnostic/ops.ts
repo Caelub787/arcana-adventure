@@ -792,7 +792,10 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
       const n = noteOf(store, body.noteId);
       if (!viewer.isGM) {
         const t = n.templateId ? store.notes.get(n.templateId) : undefined;
-        if (!t?.templateMeta?.playersCanCreate || !n.ownerIds.includes(viewer.userId)) fail("Only the GM can remove that");
+        // Theirs, or on a sheet of theirs: a wound on their own character
+        // written up before it was theirs is still theirs to take off.
+        const onTheirs = host.ownerIds.includes(viewer.userId) && store.linksOf(n.id).some((l) => l.fromNoteId === host.id || l.toNoteId === host.id);
+        if (!t?.templateMeta?.playersCanCreate || !(n.ownerIds.includes(viewer.userId) || onTheirs)) fail("Only the GM can remove that");
         if (!canEditBody(playable(store, host), viewer) && !playable(store, host).ownerIds.includes(viewer.userId)) fail("You can't change that sheet");
       }
       return store.run(async (cs) => {

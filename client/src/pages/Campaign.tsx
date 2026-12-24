@@ -9740,6 +9740,11 @@ export default function Campaign() {
           if (data.userId === userIdRef.current) {
             return;
           }
+          // Someone else's move counts as fresh too. The server saves a move a
+          // moment after it's sent, so a token list loaded in between still
+          // has the old square, and taking that pulled the token back to where
+          // it started on this screen until the next refresh.
+          localTokenMoveTimesRef.current.set(data.tokenId, Date.now());
           if (Array.isArray(data.path) && data.path.length > 1) {
             tokenMovePathsRef.current.set(data.tokenId, data.path);
           }
@@ -9761,6 +9766,8 @@ export default function Campaign() {
         if (data.type === 'token_move_rollback') {
           // Server rejected the move - revert token to original position
           if (data.x !== undefined && data.y !== undefined) {
+            // Where the server put it is the word on it now, not the move it refused.
+            localTokenMoveTimesRef.current.delete(data.tokenId);
             setTokens(prev => prev.map(t => 
               t.id === data.tokenId ? { ...t, x: data.x, y: data.y } : t
             ));
@@ -10140,10 +10147,19 @@ export default function Campaign() {
         }
         if (data.type === 'token_updated' && data.token) {
           if (data.token.sceneId === currentSceneId || !data.token.sceneId) {
+            // A token that has just moved keeps its new square: this copy of it
+            // may have been read before the move was saved. A change of shape
+            // (a new sheet behind it) puts it where the server says.
+            const movedAt = localTokenMoveTimesRef.current.get(data.token.id);
+            const fresh = !!movedAt && Date.now() - movedAt < 3000;
             setTokens(prev => {
               const exists = prev.some(t => t.id === data.token.id);
               if (exists) {
-                return prev.map(t => t.id === data.token.id ? { ...t, ...data.token } : t);
+                return prev.map(t => {
+                  if (t.id !== data.token.id) return t;
+                  const keep = fresh && (t as any).agnosticNoteId === data.token.agnosticNoteId;
+                  return keep ? { ...t, ...data.token, x: t.x, y: t.y } : { ...t, ...data.token };
+                });
               } else {
                 return [...prev, data.token];
               }

@@ -725,6 +725,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Scoping by actor (not just token) means another user's stray token_move
   // cannot invalidate this user's pending persist.
   const tokenMoveEpoch = new Map<string, number>();
+  // Where each token is headed, as whoever moved it last said, until that is
+  // saved. A group of tokens dragged together arrives as one move each, and
+  // each is checked for landing on another token. Checked against where the
+  // others were last saved, every token in a line stepping into the square the
+  // one ahead of it had just left was "occupied", and was sent back on every
+  // screen: only the front one of the group ever moved. The same went for
+  // moving one token into a square another had left a moment before.
+  const tokenHeadingTo = new Map<string, { x: number; y: number; at: number }>();
+  const HEADING_FRESH_MS = 10_000;
+  const whereTokenIs = (t: { id: string; x: number; y: number }) => {
+    const h = tokenHeadingTo.get(t.id);
+    return h && Date.now() - h.at < HEADING_FRESH_MS ? h : t;
+  };
+  // Once a move is settled, saved or sent back, the saved place is the word on it again.
+  const settleHeading = (tokenId: string, x: number, y: number) => {
+    const h = tokenHeadingTo.get(tokenId);
+    if (h && h.x === x && h.y === y) tokenHeadingTo.delete(tokenId);
+  };
 
   // Validate and persist a token's final settled position. Mirrors the
   // pre-debounce inline logic: ownership / role / combat-turn checks,
@@ -736,6 +754,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const epochKey = `${campaignId}:${tokenId}:${authenticatedUserId}`;
     const room = campaignRooms.get(campaignId);
     const sendRollback = (payload: any) => {
+      settleHeading(tokenId, x, y);
       if (room) {
         const msg = JSON.stringify({ type: "token_move_rollback", tokenId, ...payload });
         room.forEach((client) => { if (client.readyState === 1) client.send(msg); });
@@ -836,8 +855,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       for (const other of allTokens) {
         if (other.id === tokenId) continue;
         const otherSpan = getGridSpan(getSize(other));
-        const oMinX = Math.round(other.x / gridSize);
-        const oMinY = Math.round(other.y / gridSize);
+        // Where it's going if it's on its way, not the square it's leaving.
+        const otherAt = whereTokenIs(other);
+        const oMinX = Math.round(otherAt.x / gridSize);
+        const oMinY = Math.round(otherAt.y / gridSize);
         const oMaxX = oMinX + otherSpan - 1;
         const oMaxY = oMinY + otherSpan - 1;
         if (minGX <= oMaxX && maxGX >= oMinX && minGY <= oMaxY && maxGY >= oMinY) {
@@ -856,6 +877,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // validation reads above.
       if ((tokenMoveEpoch.get(epochKey) || 0) !== epoch) return;
       await storage.updateToken(tokenId, { x, y });
+      settleHeading(tokenId, x, y);
     } catch (err) {
       console.error('[WebSocket] Token move validation/save error:', err);
     }
@@ -1056,16 +1078,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const rateLimits = new Map<string, { count: number; resetTime: number }>();
   
   // Rate limit check: 10 messages per second per user
-  function checkRateLimit(userId: string): boolean {
+  // Moving things about on the map sends many small messages a second by
+  // design: every token in a group drag is a move of its own, and the GM's view
+  // and cursors stream as they go. Counted with everything else against 10 a
+  // second, a group of tokens moved, or one moved quickly, went over, and the
+  // moves past the limit were simply dropped: every other screen kept those
+  // tokens where they were, or halfway, until it was refreshed. These get an
+  // allowance of their own, big enough for any drag, and chat, rolls and the
+  // rest keep theirs.
+  const LIVE_MESSAGE_TYPES = new Set([
+    "token_move", "viewport_update", "viewport_visibility", "cursor_update", "world_cursor",
+    "ruler", "token_targeting", "aoe_targeting", "ping", "pong",
+  ]);
+  const LIVE_MESSAGES_PER_SECOND = 300;
+  function checkRateLimit(userId: string, type?: string): boolean {
     const now = Date.now();
-    const limit = rateLimits.get(userId);
+    const live = !!type && LIVE_MESSAGE_TYPES.has(type);
+    const key = live ? `${userId}:live` : userId;
+    const cap = live ? LIVE_MESSAGES_PER_SECOND : 10;
+    const limit = rateLimits.get(key);
     
     if (!limit || now > limit.resetTime) {
-      rateLimits.set(userId, { count: 1, resetTime: now + 1000 });
+      rateLimits.set(key, { count: 1, resetTime: now + 1000 });
       return true;
     }
     
-    if (limit.count >= 10) {
+    if (limit.count >= cap) {
       return false;
     }
     
@@ -1471,7 +1509,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
 
         // Rate limiting check
-        if (authenticatedUserId && !checkRateLimit(authenticatedUserId)) {
+        if (authenticatedUserId && !checkRateLimit(authenticatedUserId, message.type)) {
           ws.send(JSON.stringify({
             type: "error",
             message: "Rate limit exceeded. Please slow down."
@@ -1868,6 +1906,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // mid-drag; same user's drag-stream still coalesces to one persist.
           // We also bump a per-token epoch so concurrent persists across
           // overlapping debounce windows skip stale writes.
+          if (Number.isFinite(x) && Number.isFinite(y)) tokenHeadingTo.set(tokenId, { x, y, at: Date.now() });
           const pendingKey = `${campaignId}:${tokenId}:${authenticatedUserId}`;
           const existing = pendingTokenMoves.get(pendingKey);
           if (existing) {

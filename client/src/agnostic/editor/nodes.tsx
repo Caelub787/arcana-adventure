@@ -422,7 +422,9 @@ function CanvasView(p: NodeViewProps) {
       <ConfigPopover title="Canvas" look={{ value: look, onChange: (l) => p.updateAttributes({ look: l }), kind: "canvas" }} />
       <ToolButton title="Remove canvas" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
     </>}>
-      <div contentEditable={false} className={`w-full ${designing && editable ? "pt-6" : ""}`} data-testid="ag-canvas">
+      {/* Tapping a box (an attribute, say) is a press, not picking out words:
+          pressing one picked out every name in the canvas. */}
+      <div contentEditable={false} className={`w-full ${designing && editable ? "pt-6" : "select-none"}`} style={designing && editable ? undefined : { WebkitTouchCallout: "none" } as React.CSSProperties} data-testid="ag-canvas">
         {designing && editable ? (
           <LayoutEditor
             layout={layout}
