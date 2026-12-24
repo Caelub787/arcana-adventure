@@ -280,6 +280,8 @@ const FUNCS: Record<string, (args: FValue[]) => FValue> = {
   if: (a) => (truthy(a[0]) ? a[1] : a[2] ?? null),
   /** choose(i, a, b, c…): the i-th (0-based) of the options; past the end → the last one. */
   choose: (a) => { const opts = a.slice(1); if (!opts.length) return null; const i = Math.max(0, Math.min(opts.length - 1, Math.floor(num(a[0])))); return opts[i]; },
+  /** countof(list, v): how many entries in the list are v, e.g. countof(all_skill_picks, 2). */
+  countof: (a) => { if (a.length < 2) return 0; const want = a[a.length - 1]; return flat(a.slice(0, -1)).filter((x) => (typeof want === "number" ? num(x) === want : x === want)).length; },
   /** tier(x, t0, t1, …): how many thresholds x has reached, minus one (a ladder position). */
   tier: (a) => { const x = num(a[0]); let i = 0; for (let k = 1; k < a.length; k++) if (x >= num(a[k])) i = k - 1; return i; },
   // roll() is special-cased in evaluate(): it needs the dice roller.

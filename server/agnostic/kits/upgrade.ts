@@ -52,7 +52,7 @@ import {
   shiftNodes, SHIFT_HELP,
   // Level 38: one array of attributes, picked skills, every roll a d20.
   ATTRS, SKILLS, ATTR_MIN, ATTR_MAX, ATTR_ARRAY_NOTE, signed,
-  SKILL_PICKS, SKILL_PICK_NOTE, attrCanvasItems, skillsTabContent,
+  SKILL_PICKS, SKILL_PICK_NOTE, attrCanvasItems, skillsTabContent, picked, pickedByName,
   // Level 39: the two lines above the attributes, in words.
   ATTR_ARRAY_FORMULA, SKILL_PICKS_FORMULA, skillOptions, bonusOptions, EXTRA_SKILLS, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, skillsBlock,
   // Level 41: a saving throw per attribute, and a DC that is one of them.
@@ -68,7 +68,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 80;
+export const CA_KIT_LEVEL = 81;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -173,6 +173,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 78) await upgrade78(store);
   if (level < 79) await upgrade79(store);
   if (level < 80) await upgrade80(store);
+  if (level < 81) await upgrade81(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3986,4 +3987,29 @@ async function upgrade80(store: ScopeStore) {
       }
     });
   }
+}
+
+/**
+ * Level 81: skills added to a sheet count toward its picks.
+ *
+ * The three counts behind the picks line (how many skills sit at +2, at +4 and
+ * at -2) named the ready-made skills one by one, so Alchemy, Orb Hunting,
+ * Blacksmithing, Rune Making and any skill of the GM's own never counted: a
+ * player who put Alchemy at +2 was still told to pick five at +2. They count
+ * every skill on the sheet now, whenever it was added.
+ */
+async function upgrade81(store: ScopeStore) {
+  const squash = (f: string | null | undefined) => String(f ?? "").replace(/\s+/g, "");
+  const { plus, best, worst } = SKILL_PICKS;
+  const counts: Array<[string, number]> = [["skill_plus", plus.value], ["skill_best", best.value], ["skill_worst", worst.value]];
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      const fields = store.fieldsByNote.get(n.id);
+      if (!fields) continue;
+      for (const [key, v] of counts) {
+        const f = fields.get(key);
+        if (f && f.type === "formula" && squash(f.formula) === squash(pickedByName(v))) await store.putField({ ...f, formula: picked(v) }, cs);
+      }
+    }
+  });
 }

@@ -290,6 +290,14 @@ const SKILL_PARTS = (() => {
   return { done, spare, left, over, both };
 })();
 export const SKILL_DONE = SKILL_PARTS.done;
+/**
+ * How many of a sheet's skills sit on this pick: every skill, added ones too.
+ * It used to name the ready-made skills one by one, so Alchemy, Orb Hunting
+ * and the rest never counted toward the picks line.
+ */
+export const picked = (v: number) => `countof(all_skill_picks, ${v})`;
+/** The old way, by name (kit levels up to 80): an upgrade swaps it out. */
+export const pickedByName = (v: number) => SKILLS.map((k) => `if(base(${k.key}) == ${v}, 1, 0)`).join(" + ");
 export const SKILL_PICKS_FORMULA =
   `if(${SKILL_PARTS.done}, "${SKILL_DONE_TEXT}", if(${SKILL_PARTS.spare}, concat("Too many picked: ", ${SKILL_PARTS.over}), concat("Still to pick: ", ${SKILL_PARTS.left})))`;
 /**
@@ -585,7 +593,6 @@ function characterTemplate(beast = false): AgSnapshot {
     s.num(k.key, `${k.name} pick`, 0, { ...skillOptions(k), tooltip: `${k.desc}\n\n${SKILL_PICK_NOTE}` });
     s.calc(`${k.key}_bonus`, k.name, `${k.parent} + ${k.key}`, "number", bonusOptions(k));
   }
-  const picked = (v: number) => SKILLS.map((k) => `if(base(${k.key}) == ${v}, 1, 0)`).join(" + ");
   const { plus, best, worst } = SKILL_PICKS;
   s.calc("skill_plus", `+${plus.value} skills`, picked(plus.value))
     .calc("skill_best", `+${best.value} skills`, picked(best.value))

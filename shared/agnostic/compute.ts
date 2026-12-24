@@ -5,6 +5,9 @@
 import type { AgField, AgLink, AgModifier, AgNote, AgValue } from "./types";
 import { evaluate, FormulaError, parseCached, toFieldValue, asNumber, isTruthy, type FValue } from "./formula";
 
+/** A list of every skill pick on a sheet, as written: see resolve(). */
+export const ALL_SKILL_PICKS = "all_skill_picks";
+
 export interface ComputeData {
   notes: Map<string, AgNote>;
   /** noteId → key → field */
@@ -150,6 +153,17 @@ export class AgComputer {
             continue;
           }
           if (seg === "name") { found = true; values.push(this.data.notes.get(id)?.name ?? ""); continue; }
+          // Every skill on the sheet, its pick as written: the ready-made ones
+          // and any added since (Alchemy, Orb Hunting, one of the GM's own).
+          // Listing the skills by name in a formula left out every one added
+          // later, so the picks line never counted them.
+          if (seg === ALL_SKILL_PICKS) {
+            found = true; multi = true;
+            for (const f of Array.from(this.data.fieldsByNote.get(id)?.values() ?? [])) {
+              if (f.type === "number" && typeof f.options?.skillOf === "string") values.push(asNumber(f.value as FValue));
+            }
+            continue;
+          }
           // Path ends at a connection: the list of connected sheets' names.
           const linked = this.follow(id, seg);
           if (linked.length || this.out.get(id)?.has(seg)) {
