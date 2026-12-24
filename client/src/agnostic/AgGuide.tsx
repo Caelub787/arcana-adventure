@@ -424,7 +424,7 @@ const TOPICS: Topic[] = [
     ),
   },
   {
-    id: "inventory", title: "Inventory & lists", icon: <Backpack className="h-4 w-4" />, words: "inventory items list cards table equip qty quantity add remove filter search sort wounds traits",
+    id: "inventory", title: "Inventory & lists", icon: <Backpack className="h-4 w-4" />, words: "inventory items list cards table equip qty quantity add remove filter search sort wounds traits container backpack bag pouch move drag",
     body: (
       <>
         <P>A connections table shows every sheet connected to this one: items it owns, wounds it carries, party members. Set it up as an inventory and it works like a game's inventory screen.</P>
@@ -436,6 +436,13 @@ const TOPICS: Topic[] = [
           <li><b>Add button</b>: which templates it offers (e.g. only <Code>item</Code> sheets), what the new sheet calls this one (<Code>owner</Code>) and whether existing sheets can be picked too.</li>
           <li><b>Remove</b>: disconnect only, delete the sheet, or no remove button.</li>
         </Steps>
+        <H>Containers</H>
+        <Bullets>
+          <li>A Backpack, pouch or ring in an inventory has an arrow on its row: tap it to open it and see what's inside, right there in the list. Tap again to close it. Each person's choice, kept on their device.</li>
+          <li>A container weighs its own weight plus everything in it, and all of that counts toward its owner's Weight carried. Its row shows the whole weight, with what it weighs empty under it.</li>
+          <li>To move an item, press the <Ui>⇄</Ui> button on its row and pick where it goes: into a container, back out of one, or to another character. On a computer you can also drag it onto a container in the list, or onto another open sheet.</li>
+          <li>Players can move their own character's things in and out of their own bags. Giving something to another character is the GM's call.</li>
+        </Bullets>
         <H>Through other sheets</H>
         <Bullets>
           <li>A connection can be a <b>path</b>: <Code>abilities.aspects</Code> lists every aspect of every ability this sheet has. Its <Ui>Add</Ui> asks which ability first; remove takes a row off the sheet it hangs from.</li>

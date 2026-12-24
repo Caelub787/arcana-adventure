@@ -42,20 +42,42 @@ export function AgSheet({ noteId, onClose }: { noteId: string; onClose?: () => v
   // into the inventory, an ability into the abilities, an aspect into an ability).
   const [dropping, setDropping] = useState(false);
   const isSheetDrag = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("application/character-id");
-  const onDragOver = (e: React.DragEvent) => { if (!isSheetDrag(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "copy"; if (!dropping) setDropping(true); };
+  // Something on this sheet that takes drops of its own: a container in the
+  // inventory list, so an item dropped on the Backpack goes in the Backpack
+  // rather than onto the character.
+  const overBox = useRef<HTMLElement | null>(null);
+  const boxAt = (e: React.DragEvent): HTMLElement | null => {
+    const el = (e.target as HTMLElement | null)?.closest?.("[data-ag-drop-host]") as HTMLElement | null;
+    return el && rootRef.current?.contains(el) ? el : null;
+  };
+  const lightBox = (el: HTMLElement | null) => {
+    if (overBox.current === el) return;
+    if (overBox.current) { overBox.current.style.outline = ""; overBox.current.style.outlineOffset = ""; }
+    overBox.current = el;
+    if (el) { el.style.outline = "2px solid #f59e0b"; el.style.outlineOffset = "2px"; }
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (!isSheetDrag(e)) return;
+    e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "copy";
+    const box = boxAt(e);
+    lightBox(box);
+    if (dropping !== !box) setDropping(!box);
+  };
   const onDrop = (e: React.DragEvent) => {
     if (!isSheetDrag(e)) return;
     e.preventDefault(); e.stopPropagation(); setDropping(false);
+    const hostId = boxAt(e)?.dataset.agDropHost || noteId;
+    lightBox(null);
     const raw = e.dataTransfer.getData("application/character-id");
     if (!raw.startsWith("ag:")) return;
     const id = raw.slice(3);
     const dropped = state.notes.get(id);
     // Dragged off another sheet (its inventory card…): it moves from there to here.
     const from = e.dataTransfer.getData("application/ag-from") || undefined;
-    if (!dropped || id === noteId || from === noteId) return;
-    request<{ label?: string; already?: boolean; how?: "linked" | "copied" | "moved" }>({ op: "note.attach", hostNoteId: noteId, noteId: id, fromNoteId: from })
+    if (!dropped || id === hostId || from === hostId) return;
+    request<{ label?: string; already?: boolean; how?: "linked" | "copied" | "moved" }>({ op: "note.attach", hostNoteId: hostId, noteId: id, fromNoteId: from })
       .then((r) => {
-        const host = state.notes.get(noteId)?.name ?? "this sheet";
+        const host = state.notes.get(hostId)?.name ?? "this sheet";
         const where = r?.label ? `${host}'s ${r.label.replace(/_/g, " ")}` : host;
         toast({
           title: r?.already ? `${dropped.name} is already there` : r?.how === "copied" ? `Gave ${host} a copy of ${dropped.name}` : r?.how === "moved" ? `Moved ${dropped.name} to ${host}` : `Added ${dropped.name}`,
@@ -94,7 +116,7 @@ export function AgSheet({ noteId, onClose }: { noteId: string; onClose?: () => v
   return (
     <ActiveEditorProvider noteId={noteId}><RemoveGuard>
       <div ref={rootRef} tabIndex={-1} className={`h-full flex flex-col bg-stone-950 text-stone-200 outline-none select-text ${dropping ? "ring-2 ring-inset ring-amber-500" : ""}`} data-testid={`ag-sheet-${noteId}`}
-        onDragOverCapture={onDragOver} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false); }} onDropCapture={onDrop}>
+        onDragOverCapture={onDragOver} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setDropping(false); lightBox(null); } }} onDropCapture={onDrop}>
         <SheetHeader noteId={noteId} />
         <div className="flex items-center gap-1 px-2 border-b border-stone-800 shrink-0 overflow-x-auto no-scrollbar">
           {tabs.map(([t, label, icon]) => (

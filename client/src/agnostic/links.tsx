@@ -5,7 +5,7 @@
 // full), their values are live, and equipped items' modifiers reach the owner.
 import React, { useMemo, useState } from "react";
 import { useRemovingShown } from "./safety";
-import { Plus, Search, X, Trash2, Unlink, ArrowUp, ArrowDown, Package, LayoutList, Table as TableIcon, ExternalLink, Maximize2, Minimize2, Grid3x3 } from "lucide-react";
+import { Plus, Search, X, Trash2, Unlink, ArrowUp, ArrowDown, Package, LayoutList, Table as TableIcon, ExternalLink, Maximize2, Minimize2, Grid3x3, ArrowRightLeft, ChevronRight } from "lucide-react";
 import type { AgField, AgLinkColumn, AgLinksConfig, AgLook, AgNote } from "@shared/agnostic/types";
 import { AG_BUILTIN_TYPES, agTypeLabel, noteDocName } from "@shared/agnostic/types";
 import { formatValue, asNumber } from "@shared/agnostic/formula";
@@ -48,6 +48,66 @@ export function stackTotals(qty: number, cols: { ref: string; label: string; val
     .filter((x): x is NonNullable<typeof x> => !!x);
 }
 
+/** The list a container keeps what it holds in, and the one a character carries things in. */
+export const CONTENTS = "contents";
+const CARRIED = "items";
+/** The kinds of sheet that carry things. A character always; the others when they already have something. */
+const CARRIERS = ["character", "npc", "beast"];
+
+/**
+ * Whether a sheet is a container: it holds other items, or is made to (a
+ * Backpack with nothing in it yet is still a Backpack).
+ */
+export function isContainer(state: State, id: string): boolean {
+  return follow(state, id, CONTENTS).length > 0 || !!resolveRef(state, id, "container_kind")[0];
+}
+
+/** Who has it, at the top: the character whose bag a pouch is in. */
+export function carrierOf(state: State, id: string): string {
+  let at = id;
+  for (let i = 0; i < 20; i++) {
+    const n = state.notes.get(at);
+    if (!n || CARRIERS.includes(n.type)) return at;
+    const up = Array.from(state.links.values()).find((l) => l.fromNoteId === at && (l.label === "owner" || l.label === "container"));
+    if (!up) return at;
+    at = up.toNoteId;
+  }
+  return at;
+}
+
+/**
+ * Everywhere an item can be moved to: each character the viewer may use, and
+ * every container they carry, bags in bags included. Not the item itself,
+ * nor anything inside it (a backpack can't go in its own pouch), nor where it
+ * is now. Who has it now comes first.
+ */
+export function moveTargets(state: State, itemId: string, fromId: string, mayUse: (n: AgNote) => boolean): SelItem[] {
+  const inside = new Set<string>([itemId]);
+  const walkIn = (x: string) => { for (const c of follow(state, x, CONTENTS)) if (!inside.has(c)) { inside.add(c); walkIn(c); } };
+  walkIn(itemId);
+  const here = carrierOf(state, fromId);
+  const carriers = Array.from(state.notes.values())
+    .filter((n) => !n.isTemplate && CARRIERS.includes(n.type) && mayUse(n) && (n.type === "character" || follow(state, n.id, CARRIED).length > 0))
+    .sort((a, b) => (a.id === here ? -1 : b.id === here ? 1 : 0) || (a.type === "character" ? 0 : 1) - (b.type === "character" ? 0 : 1) || a.name.localeCompare(b.name));
+  const out: SelItem[] = [];
+  for (const who of carriers) {
+    const group = who.name || "Untitled";
+    if (who.id !== fromId) out.push({ id: who.id, name: who.name || "Untitled", image: who.portrait, group, sub: "Inventory, not in a container" });
+    const seen = new Set<string>();
+    const visit = (boxId: string, path: string[]) => {
+      if (seen.has(boxId)) return;
+      seen.add(boxId);
+      const box = state.notes.get(boxId);
+      if (!box) return;
+      if (!inside.has(boxId) && boxId !== fromId) out.push({ id: boxId, name: box.name || "Untitled", image: box.portrait, group, sub: path.length ? `In ${who.name}'s ${path.join(", in the ")}` : `Carried by ${who.name}` });
+      if (inside.has(boxId)) return;
+      for (const c of follow(state, boxId, CONTENTS)) if (isContainer(state, c)) visit(c, [...path, box.name]);
+    };
+    for (const it of follow(state, who.id, CARRIED)) if (isContainer(state, it)) visit(it, []);
+  }
+  return out;
+}
+
 function colLabel(c: AgLinkColumn, sample?: AgField) {
   return c.label || sample?.label || c.ref.replace(/_/g, " ");
 }
@@ -82,8 +142,10 @@ function ConnectionTags({ noteId, label, color }: { noteId: string; label: strin
   );
 }
 
-export function LinksTable({ noteId, label, columns: rawColumns, config = {}, look }: {
+export function LinksTable({ noteId, label, columns: rawColumns, config = {}, look, inside = false }: {
   noteId: string; label: string; columns: Array<string | AgLinkColumn>; config?: AgLinksConfig; look?: AgLook;
+  /** Shown opened up under a container's row in another list: no toolbar of its own. */
+  inside?: boolean;
 }) {
   const { state, openNote, request, viewer, realViewer } = useAg();
   const { canEditBody } = usePerms(noteId);
@@ -220,6 +282,41 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
       .then((ok) => ok && request({ op: "note.removeLinked", hostNoteId: parents.get(id) ?? noteId, noteId: id, mode: del ? "delete" : "disconnect" }).catch((e: any) => toast({ title: "Couldn't remove it", description: e.message, variant: "destructive" })));
   };
 
+  // Moving an item somewhere else: into a container, out of one, or to someone
+  // else. A button on the row, because on an iPad a sheet fills the screen and
+  // there is no second sheet to drag it to.
+  const [moving, setMoving] = useState<null | { id: string; from: string; items: SelItem[] }>(null);
+  const movable = lastLabel === CARRIED || lastLabel === CONTENTS;
+  const mayUse = (n: AgNote) => viewer.isGM || n.ownerIds.includes(viewer.userId) || (n.userIds ?? []).includes(viewer.userId);
+  const mayMove = (id: string) => {
+    const n = state.notes.get(id);
+    return movable && !!n && n.type === "item" && !n.isTemplate && mayUse(n);
+  };
+  const openMove = (id: string) => {
+    const from = parents.get(id) ?? noteId;
+    setMoving({ id, from, items: moveTargets(state, id, from, mayUse) });
+  };
+  const moveTo = (id: string, from: string, to: string) => {
+    const n = state.notes.get(id), dest = state.notes.get(to);
+    request<{ already?: boolean }>({ op: "note.attach", hostNoteId: to, noteId: id, fromNoteId: from })
+      .then((r) => toast({ title: r?.already ? `${n?.name} is already there` : `Moved ${n?.name} to ${dest?.type === "item" ? `${state.notes.get(carrierOf(state, to))?.name ?? ""}'s ${dest?.name}`.replace(/^'s /, "") : dest?.name}` }))
+      .catch((e: any) => toast({ title: "Couldn't move it", description: e.message, variant: "destructive" }));
+  };
+  const moveBtn = (id: string) => mayMove(id) && (
+    <button type="button" onClick={(e) => { e.stopPropagation(); openMove(id); }} className="h-8 w-8 grid place-items-center rounded text-stone-500 hover:text-amber-300 hover:bg-stone-800 shrink-0" title="Move: into a container, out of one, or to someone else" data-testid={`ag-links-move-${state.notes.get(id)?.name}`}>
+      <ArrowRightLeft className="h-4 w-4" />
+    </button>
+  );
+  const moveUi = moving && (
+    <AgSelector title={`Move ${state.notes.get(moving.id)?.name ?? "it"} to…`} items={moving.items} onPick={(to) => moveTo(moving.id, moving.from, to)} onClose={() => setMoving(null)}
+      emptyText="There's nowhere else to put it yet. Give someone a container first." testId="ag-links-move-to" />
+  );
+
+  // Containers open up in place to show what's in them, each viewer's own choice, remembered on their device.
+  useExpandTick();
+  const boxKey = (id: string) => `ag-box-open:${id}`;
+  const innerColumns = columns.filter((c) => c.ref !== EQUIPPED && c.display !== "rolls");
+
   // Rows can be dragged onto another sheet (moves it there, off the sheet it hangs from) or onto the map.
   const dragRow = (id: string) => (e: React.DragEvent) => {
     if ((e.target as HTMLElement).closest?.("input, textarea, select")) { e.preventDefault(); return; }
@@ -229,7 +326,7 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
     e.dataTransfer.effectAllowed = "copyMove";
   };
   const fontStyle: React.CSSProperties = { fontSize: look?.fontSize, color: look?.textColor };
-  const toolbar = (config.search || config.filterBy || mayAdd || columns.length > 0) && (
+  const toolbar = !inside && (config.search || config.filterBy || mayAdd || columns.length > 0) && (
     <div className="flex flex-wrap items-center gap-1.5">
       {config.search && (
         <div className="relative flex-1 min-w-[140px]">
@@ -317,6 +414,7 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
   const rowMenuEl = rowMenu && (
     <MenuAt at={rowMenu} title={state.notes.get(rowMenu.id)?.name || "Untitled"} testId="ag-links-menu" onClose={() => setRowMenu(null)} items={[
       { icon: <ExternalLink className="h-4 w-4" />, label: "Open", run: () => openNote(rowMenu.id), testId: "open" },
+      ...(mayMove(rowMenu.id) ? [{ icon: <ArrowRightLeft className="h-4 w-4" />, label: "Move to…", run: () => openMove(rowMenu.id), testId: "move" } as MenuItem] : []),
       ...(canRemove(rowMenu.id) ? [{
         icon: removeMode === "delete" ? <Trash2 className="h-4 w-4" /> : <Unlink className="h-4 w-4" />,
         label: removeMode === "delete" ? "Delete" : "Remove from this list",
@@ -409,22 +507,51 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
           const n = state.notes.get(id)!;
           const accent = accentOf(id);
           const totals = stackTotalsOf(id, stats);
-          return (
+          const box = isContainer(state, id);
+          const open = box && getExpanded(boxKey(id));
+          const held = box ? follow(state, id, CONTENTS).length : 0;
+          // A container's weight is everything in it too: that's the number, with
+          // what it weighs empty under it, the way a stack shows what one weighs.
+          const boxWeight = (c: AgLinkColumn) => {
+            if (!box || !held || !/^(weight|wt)$/i.test(c.ref)) return null;
+            const total = fieldOf(id, "total_weight");
+            if (!total) return null;
+            return { text: formatValue(effOf(total) as any, total.options.decimals ?? fieldOf(id, c.ref)?.options.decimals), suffix: c.suffix, each: stackOf(id) > 1 };
+          };
+          const row = (
             <div key={id} role="button" tabIndex={0} draggable onDragStart={dragRow(id)} onClick={(e) => { if (!(e.target as HTMLElement).closest("button, input, select, a, [data-no-open]")) openNote(id); }} onKeyDown={(e) => { if (e.key === "Enter") openNote(id); }}
               {...rowMenuProps(id)}
               className="flex items-center gap-3 p-2.5 rounded-lg bg-stone-900/80 border hover:brightness-110 cursor-pointer" style={{ borderColor: accent ?? look?.border ?? "#44403c" }} data-testid={`ag-links-row-${n.name}`}>
+              {box && (
+                <button type="button" onClick={(e) => { e.stopPropagation(); setExpanded(boxKey(id), !open); }}
+                  className="-mr-1.5 h-9 w-7 grid place-items-center rounded text-stone-400 hover:text-amber-300 hover:bg-stone-800 shrink-0"
+                  title={open ? "Close it" : "Open it: see what's inside"} aria-expanded={open} data-testid={`ag-links-open-${n.name}`}>
+                  <ChevronRight className={`h-4 w-4 transition-transform ${open ? "rotate-90" : ""}`} />
+                </button>
+              )}
               <Portrait note={n} size={44} radius={8} className="shrink-0" />
               <div className="flex-1 min-w-0 space-y-1">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <RowName note={n} />
                   {badges.map((c) => <React.Fragment key={c.ref}>{cell(id, c)}</React.Fragment>)}
                   {connCols.map((c) => <React.Fragment key={`c-${c.ref}`}>{cell(id, c)}</React.Fragment>)}
+                  {box && <span className="text-[10.5px] text-stone-500" data-testid={`ag-links-held-${n.name}`}>{held ? `${held} inside` : "empty"}</span>}
                 </div>
                 {(stats.length > 0 || bars.length > 0) && (
                   <div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px] text-stone-400" data-no-open>
                     {stats.map((c) => {
                       const f = fieldOf(id, c.ref);
                       const tip = f?.options.tooltip && <TipIcon text={f.options.tooltip} current={formatValue(effOf(f))} size={11} />;
+                      const bw = boxWeight(c);
+                      if (bw) return (
+                        <span key={c.ref} className="inline-flex items-baseline gap-1" data-testid={`ag-links-box-${c.ref}`}>
+                          <span className="text-stone-500">{colLabel(c, f)}</span>
+                          <span className="inline-flex flex-col leading-tight">
+                            <span className="inline-flex items-center gap-1"><span className="text-stone-200">{bw.text}{bw.suffix ? <span className="text-stone-500"> {bw.suffix}</span> : null}</span>{tip}</span>
+                            <span className="text-[10px] text-stone-500 whitespace-nowrap">{cell(id, c, true, true)}{bw.each ? " each" : ""} empty</span>
+                          </span>
+                        </span>
+                      );
                       const t = totals.get(c.ref);
                       if (t) return (
                         <span key={c.ref} className="inline-flex items-baseline gap-1" data-testid={`ag-links-stack-${c.ref}`}>
@@ -446,11 +573,26 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
               </div>
               {buttons.length > 0 && <div className="flex flex-col sm:flex-row gap-1 shrink-0" data-no-open>{buttons.map((c) => <React.Fragment key={c.ref}>{cell(id, c, true)}</React.Fragment>)}</div>}
               {toggles.map((c) => <span key={c.ref} data-no-open>{cell(id, c)}</span>)}
+              {moveBtn(id)}
               {removeBtn(id)}
+            </div>
+          );
+          if (!box) return row;
+          // Drop something on a container, its row or what's open under it, and it goes in.
+          return (
+            <div key={id} className="space-y-2 rounded-lg" data-ag-drop-host={id} data-testid={`ag-links-box-${n.name}`}>
+              {row}
+              {open && (
+                <div className="ml-4 pl-3 border-l-2 border-amber-700/40" data-testid={`ag-links-inside-${n.name}`}>
+                  <LinksTable noteId={id} label={CONTENTS} columns={innerColumns} look={look} inside
+                    config={{ layout: "cards", remove: config.remove, emptyText: "Empty. Use Move on an item to put it in here, or drag it onto this." }} />
+                </div>
+              )}
             </div>
           );
         })}
         {!rows.length && empty}
+        {moveUi}
         {adding && <AgSelector title={`Add to ${viaPath ? state.notes.get(addHost)?.name ?? lastLabel : label.replace(/_/g, " ")}`} items={adding} onPick={(id) => void pick(id)} onHold={config.add?.copy ? (id) => setHowMany(adding.find((i) => i.id === id) ?? null) : undefined} onClose={() => setAdding(null)} keepOpen hint={holdHint} emptyText="Nothing to add yet, the GM makes templates for these." testId="ag-links-add-selector" />}
         {qtyUi}
         {pickingHost && <AgSelector title="Add to which one?" items={pickingHost} onPick={(id) => { setPickingHost(null); setAddHost(id); void openAdd(id); }} onClose={() => setPickingHost(null)} testId="ag-links-add-host" />}
@@ -510,6 +652,11 @@ function setExpanded(k: string, on: boolean) {
   expandedLists.set(k, on);
   try { if (on) localStorage.setItem(k, "1"); else localStorage.removeItem(k); } catch { /* storage blocked */ }
   expandListeners.forEach((l) => l());
+}
+/** Re-render when any list is opened or closed (a container's row opening up). */
+function useExpandTick() {
+  const [, force] = useState(0);
+  React.useEffect(() => { const l = () => force((n) => n + 1); expandListeners.add(l); return () => { expandListeners.delete(l); }; }, []);
 }
 function useExpanded(k: string): [boolean, (on: boolean) => void] {
   const [, force] = useState(0);

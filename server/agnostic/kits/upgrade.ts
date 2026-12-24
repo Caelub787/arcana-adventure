@@ -40,7 +40,7 @@ import {
   ATTR_BUDGET_FORMULA, SKILL_BUDGET_FORMULA, ATTR_BUDGET_NOTE, SKILL_BUDGET_NOTE,
   // Levels before 26 knew the six ranks of five stars; level 26 moves everything onto the Pillars.
   LEGACY_RANK_NAMES as RANK_NAMES, RANK_FORMULAS, LEGACY_LADDER_LABELS as LADDER_LABELS, legacyRankLadder as rankLadder, trainingTemplateSnapshot,
-  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, AMMO_HELP_28, RANGED_HELP_28, AMMO_BREAK_CHANCE, AMMO_BREAK_HELP, AMMO_DAMAGE_HELP, RANGED_AMMO_TIP, RANGED_ATTACK_USES, RANGED_DAMAGE_USES, ammoStatsLine, RANGED_HELP_78, AMMO_HELP_78, AMMO_BREAK_HELP_78, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
+  itemTemplate, tableTokenTemplateSnapshot, addExampleTableToken, addBlankTableToken, tableTemplateSnapshot, addTableSheet, fateBlock, tokensBlock, beastTemplateSnapshot, applyCATrackerSettings, AMMO_TYPES, AMMO_HELP, RANGED_HELP, LEGACY_AMMO, AMMO_HELP_28, RANGED_HELP_28, AMMO_BREAK_CHANCE, AMMO_BREAK_HELP, AMMO_DAMAGE_HELP, RANGED_AMMO_TIP, RANGED_ATTACK_USES, RANGED_DAMAGE_USES, ammoStatsLine, RANGED_HELP_78, AMMO_HELP_78, AMMO_BREAK_HELP_78, CONTAINER_HELP, CONTAINER_HELP_79, CONTAINER_TOTAL_WEIGHT, attackAspectTemplateSnapshot, STATION_HELP, CRAFTING_HELP, speciesTemplateSnapshot, SPECIES_FIELD, NO_SPECIES, SPECIES_FIELD_HELP, weaponTypeTemplateSnapshot,
   languageTemplateSnapshot, LANGUAGE_SHEETS_FOLDER, COMMON_LANGUAGE, LANGUAGE_ON_HELP, LANGUAGE_TRACE_HELP,
   skillTemplateSnapshot, skillSheetValues, SKILL_TEMPLATES_FOLDER, SKILL_SHEETS_FOLDER, SHEET_SUMMARY_HELP,
   INIT_ATTR_LABEL, INIT_ATTR_N_HELP, INIT_ATTR_FORMULA, INITIATIVE_ATTR_HELP, INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_PICK_HELP,
@@ -68,7 +68,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 79;
+export const CA_KIT_LEVEL = 80;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -172,6 +172,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 77) await upgrade77(store);
   if (level < 78) await upgrade78(store);
   if (level < 79) await upgrade79(store);
+  if (level < 80) await upgrade80(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -3950,6 +3951,38 @@ async function upgrade79(store: ScopeStore) {
         const text = String(tipEl.getAttribute("text") ?? "");
         if (text === RANGED_HELP_78) tipEl.setAttribute("text", RANGED_HELP);
         if (text === AMMO_HELP_78) tipEl.setAttribute("text", AMMO_HELP);
+      }
+    });
+  }
+}
+
+/**
+ * Level 80: a container weighs what is in it.
+ *
+ * A Backpack with eight pounds of rope and torches in it weighed its own two
+ * pounds, so nothing in it counted toward its owner's Weight carried. Now
+ * its total weight is itself plus its contents. Its help says so, and how to
+ * open it in an inventory and move things in and out.
+ */
+async function upgrade80(store: ScopeStore) {
+  const pages = new Set<string>();
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      const fields = store.fieldsByNote.get(n.id);
+      const total = fields?.get("total_weight");
+      if (!total || !fields?.get("stored")) continue;
+      if (String(total.formula ?? "").replace(/\s+/g, "") === "weight*qty") {
+        await store.putField({ ...total, formula: CONTAINER_TOTAL_WEIGHT }, cs);
+      }
+      pages.add(n.id);
+    }
+  });
+  for (const id of Array.from(pages)) {
+    const n = store.notes.get(id);
+    if (!n) continue;
+    await editPage(n, (_doc, frag) => {
+      for (const tipEl of findAll(frag, (e) => e.nodeName === "agTip")) {
+        if (String(tipEl.getAttribute("text") ?? "") === CONTAINER_HELP_79) tipEl.setAttribute("text", CONTAINER_HELP);
       }
     });
   }

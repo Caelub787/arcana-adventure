@@ -732,7 +732,12 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
       if (n.isTemplate) fail("Drag a sheet, not a template, make one from it first");
       const fromHost = body.fromNoteId && body.fromNoteId !== host.id ? store.notes.get(body.fromNoteId) : undefined;
       // The GM, or a player putting their own sheet onto their own character (moving it off one of theirs).
-      if (!viewer.isGM && !(n.ownerIds.includes(viewer.userId) && host.ownerIds.includes(viewer.userId) && (!fromHost || fromHost.ownerIds.includes(viewer.userId)))) fail("Only the GM can do that");
+      // "Their own" includes what their character carries: an item given to a
+      // character is a copy the player uses rather than owns, and so is the
+      // backpack it goes into. Without this a player couldn't put their own
+      // torch in their own bag.
+      const theirs = (x: AgNote) => x.ownerIds.includes(viewer.userId) || (x.userIds ?? []).includes(viewer.userId);
+      if (!viewer.isGM && !(theirs(n) && theirs(host) && (!fromHost || theirs(fromHost)))) fail("Only the GM can do that");
       // The host's lists say where that kind of sheet goes (its page, and its sections) — the
       // one named when picked from a list's Add, else the one that takes this kind of sheet.
       const lists = await listsOnSheet(store, host);
@@ -741,7 +746,10 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         : lists.find((l) => !l.label.includes(".") && Array.isArray(l.config?.add?.types) && l.config.add.types.includes(n.type));
       if (!list) fail(`${host.name || "That sheet"} has no list for ${n.type} sheets`);
       const label = labelKey(list!.label), reverse = labelKey(list!.config?.add?.reverse) || "owner";
-      const copies = !!list!.config?.add?.copy;
+      // An item from the library going into an item somebody carries (a backpack
+      // on a character) goes in as a copy, as it would onto the character: the
+      // library keeps the original.
+      const copies = !!list!.config?.add?.copy || (host.type === "item" && n.type === "item" && !!host.copyOf && !n.copyOf && !fromHost);
       return store.run(async (cs) => {
         const already = store.linksOf(n.id).some((l) => (l.fromNoteId === n.id && l.toNoteId === host.id && l.label === reverse) || (l.toNoteId === n.id && l.fromNoteId === host.id && l.label === label));
         if (already) return { ok: true as const, label, already: true };
