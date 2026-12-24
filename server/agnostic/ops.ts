@@ -214,6 +214,23 @@ function cleanSteps(raw: unknown): AgActionStep[] {
   return steps;
 }
 
+/**
+ * The roller's value that a value on this sheet names, by key or by name, and
+ * what it's worth: a weapon's "Attack adds" saying Finesse finds the wielder's
+ * Finesse.
+ */
+function namedRollerField(store: ScopeStore, comp: ReturnType<ScopeStore["computer"]>, noteId: string, rollerId: string, fromKey?: string) {
+  if (!fromKey) return null;
+  const from = store.fieldsByNote.get(noteId)?.get(fromKey);
+  const want = from ? String(comp.effOf(from).eff ?? "").trim() : "";
+  if (!want) return null;
+  const theirs = store.fieldsByNote.get(rollerId);
+  const field = theirs?.get(want) ?? theirs?.get(want.toLowerCase().replace(/\s+/g, "_"))
+    ?? Array.from(theirs?.values() ?? []).find((f) => f.label.trim().toLowerCase() === want.toLowerCase() && f.type !== "text");
+  if (!field) return null;
+  return { field, value: asNumber((comp.effOf(field).eff as any) ?? 0) };
+}
+
 /** How long after a roll its chat lines (an arrow breaking) are posted, so they land under the roll itself. */
 export const CHAT_AFTER_ROLL_MS = 1500;
 
@@ -235,6 +252,7 @@ function cleanActionOptions(raw: unknown): AgActionOptions | undefined {
       die: formula(r.die, "Die", "20"),
       add: typeof r.add === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(r.add) ? r.add : "",
       bonus: formula(r.bonus, "Bonus", "0"),
+      ...(typeof r.addFrom === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(r.addFrom) ? { addFrom: r.addFrom } : {}),
       costs: (Array.isArray(r.costs) ? r.costs : []).slice(0, 8)
         .filter((c: any) => c && typeof c.key === "string" && /^[a-z][a-z0-9_]{0,39}$/.test(c.key))
         .map((c: any) => ({ key: c.key, amount: formula(c.amount, "Cost", "0") })),
@@ -1599,6 +1617,10 @@ async function runRollSpec(store: ScopeStore, action: AgAction, spec: AgRollSpec
   }, { mode: mods.mode });
   let total = r.total, breakdown = r.breakdown;
   if (addField && addVal) { total += addVal; breakdown += ` ${signed(addVal)} ${addField.label}`; }
+  // The roller's value this sheet names: a weapon's Attack adds its wielder's
+  // Finesse, Might or Will, whichever its kind calls for.
+  const named = namedRollerField(store, after, action.noteId, rollerId, spec.addFrom);
+  if (named && named.value) { total += named.value; breakdown += ` ${signed(named.value)} ${named.field.label}`; }
   if (bonus) { total += bonus; breakdown += ` ${signed(bonus)} bonus`; }
   // What the ammunition adds (an arrow's damage bonus), nothing unless it has some.
   const ammoF = spec.uses?.add && firedWith ? store.fieldsByNote.get(firedWith)?.get(spec.uses.add) : undefined;

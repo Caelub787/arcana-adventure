@@ -444,6 +444,12 @@ export interface AgRollSpec {
   add: string;
   /** A flat bonus (formula on this sheet). */
   bonus: string;
+  /**
+   * A value on this sheet naming one of the roller's values to add, by key or
+   * by name: a weapon's "Attack adds" says Finesse, and the wielder's Finesse
+   * is added. "" or missing for none.
+   */
+  addFrom?: string;
   costs: AgRollCost[];
   /** Damage Die: the roller may roll more of the die by spending a value — each extra die costs a step more than the last. */
   scale?: AgRollScale;

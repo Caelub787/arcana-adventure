@@ -106,6 +106,30 @@ export const WEAPON_REACH_HELP = "Whether this kind of weapon is used up close o
 export const WEAPON_HANDS_HELP = "How many hands this kind of weapon takes. A trait can favour every one-handed kind, and this is what says whether this is one.";
 
 /**
+ * The attribute a weapon's Attack roll adds, by how it reaches and how many
+ * hands it takes: one-handed Finesse, two-handed Might, one-handed ranged
+ * Finesse, two-handed ranged Will.
+ */
+export const WEAPON_ATTACK_ATTRS: Record<string, Record<string, string>> = {
+  Melee: { "One-handed": "Finesse", "Two-handed": "Might" },
+  Ranged: { "One-handed": "Finesse", "Two-handed": "Will" },
+};
+export const WEAPON_ATTACK_ATTR_FIELD = "attack_attr";
+export const WEAPON_ATTACK_ATTR_LABEL = "Attack adds";
+export const WEAPON_ATTACK_ATTR_HELP = "The wielder's attribute this weapon's Attack roll adds, from its Weapon Type: one-handed Finesse, two-handed Might, one-handed ranged Finesse, two-handed ranged Will. A weapon with no Weapon Type counts as one-handed melee, or two-handed if it's a ranged weapon.";
+/**
+ * The formula behind it: the kind's reach and hands, or for a weapon of no
+ * kind, what its own type suggests (a ranged weapon is a bow until it says
+ * otherwise).
+ */
+export function weaponAttackAttrFormula(): string {
+  const reach = `if(concat(@weapon_kind.${WEAPON_REACH_FIELD}) != "", concat(@weapon_kind.${WEAPON_REACH_FIELD}), if(item_type == "Ranged Weapon", "Ranged", "Melee"))`;
+  const hands = `if(concat(@weapon_kind.${WEAPON_HANDS_FIELD}) != "", concat(@weapon_kind.${WEAPON_HANDS_FIELD}), if(item_type == "Ranged Weapon", "Two-handed", "One-handed"))`;
+  const { Melee, Ranged } = WEAPON_ATTACK_ATTRS;
+  return `if(${reach} == "Ranged", if(${hands} == "One-handed", "${Ranged["One-handed"]}", "${Ranged["Two-handed"]}"), if(${hands} == "Two-handed", "${Melee["Two-handed"]}", "${Melee["One-handed"]}"))`;
+}
+
+/**
  * The four kinds a weapon used to be, before kinds were sheets.
  *
  * Kept because the Handedness box said these words and the upgrade turns

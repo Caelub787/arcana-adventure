@@ -62,10 +62,16 @@ export function rollSummary(state: State, action: Pick<AgAction, "noteId" | "opt
   const addF = spec.add ? field(spec.add) : undefined;
   const add = addF && roller.id ? asNumber(effOf(addF) as any) : 0;
   const bonus = value(spec.bonus) ?? 0;
+  // The roller's value this sheet names (a weapon's Attack adds Finesse, say).
+  const namedAs = spec.addFrom ? String(effOf(resolveRef(state, action.noteId, spec.addFrom)[0]) ?? "").trim() : "";
+  const namedF = namedAs ? roller.fields.find((f) => f.key === namedAs || f.key === namedAs.toLowerCase().replace(/\s+/g, "_"))
+    ?? roller.fields.find((f) => f.type !== "text" && f.label.trim().toLowerCase() === namedAs.toLowerCase()) : undefined;
+  const named = namedF && roller.id ? asNumber(effOf(namedF) as any) : 0;
   let roll = `${count}d${die}`;
-  const mod = add + bonus;
+  const mod = add + named + bonus;
   if (mod) roll += mod > 0 ? ` + ${mod}` : ` − ${-mod}`;
   else if (addF && !roller.id) roll += ` + ${addF.label}`;
+  else if (namedAs && !roller.id) roll += ` + ${namedAs}`;
   const cost = spec.costs
     .map((c) => ({ c, n: value(c.amount) }))
     .filter(({ n, c }) => n === null ? !!c.amount.trim() : n !== 0)

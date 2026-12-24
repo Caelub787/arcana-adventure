@@ -22,6 +22,7 @@ export {
 import {
   WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE,
   WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD, WEAPON_REACHES, WEAPON_HANDS, WEAPON_REACH_HELP, WEAPON_HANDS_HELP,
+  WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_LABEL, WEAPON_ATTACK_ATTR_HELP, weaponAttackAttrFormula,
   INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_LABEL, INIT_ATTR_FORMULA,
   INIT_ATTR_N_HELP, INIT_ATTR_PICK_HELP, INITIATIVE_ATTR_HELP,
 } from "@shared/agnostic/caSkills";
@@ -496,9 +497,9 @@ export class Sheet {
     return id;
   }
   /** A roll set up with boxes (dice, what's added, costs) — see the Rolls block. */
-  roll(id: string, name: string, roll: { via: string; count?: string; die: string; add?: string; bonus?: string; costs?: Array<{ key: string; amount: string }>; scale?: AgRollScale; uses?: AgRollUses }, icon: string, color: string, sortOrder: number) {
+  roll(id: string, name: string, roll: { via: string; count?: string; die: string; add?: string; bonus?: string; addFrom?: string; costs?: Array<{ key: string; amount: string }>; scale?: AgRollScale; uses?: AgRollUses }, icon: string, color: string, sortOrder: number) {
     return this.action(id, name, [], color, "owners", {
-      roll: { via: roll.via, count: roll.count ?? "1", die: roll.die, add: roll.add ?? "", bonus: roll.bonus ?? "0", costs: roll.costs ?? [], ...(roll.scale ? { scale: roll.scale } : {}), ...(roll.uses ? { uses: roll.uses } : {}) },
+      roll: { via: roll.via, count: roll.count ?? "1", die: roll.die, add: roll.add ?? "", bonus: roll.bonus ?? "0", ...(roll.addFrom ? { addFrom: roll.addFrom } : {}), costs: roll.costs ?? [], ...(roll.scale ? { scale: roll.scale } : {}), ...(roll.uses ? { uses: roll.uses } : {}) },
       icon, showName: true, showIcon: true, listed: true, sortOrder,
     });
   }
@@ -1168,6 +1169,11 @@ export function ammoStatsLine(): DocNode {
   return p(muted("BREAK CHANCE (%) "), val("break_chance", { look: { bold: true } }), "    ", muted("DAMAGE BONUS "), val("damage_bonus", { look: { bold: true } }));
 }
 
+/** Under a weapon's stats: which of the wielder's attributes its Attack adds. */
+export function attackAttrLine(): DocNode {
+  return p(muted("ATTACK ADDS "), val(WEAPON_ATTACK_ATTR_FIELD, { look: { bold: true, color: GILT } }), " ", tip(WEAPON_ATTACK_ATTR_HELP));
+}
+
 /** The chips at the top of an item's bookkeeping: what kind it is, what rank. */
 export function itemChipsLine(): DocNode {
   return p(val("item_type", { display: "badge" }), " ", val("rank_tag", { display: "badge" }));
@@ -1191,10 +1197,12 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
     s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [NO_WEAPON_TYPE], NO_WEAPON_TYPE).tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP);
     // Crafted weapons (and runes) raise these; the rolls add them.
     s.num("damage_bonus", "Damage bonus", 0, { tooltip: "Added to the Damage roll. Forging and runes raise it." }).num("accuracy", "Accuracy", 0, { tooltip: "Added to the Attack roll. A well-forged handle raises it." });
-    s.roll("a_attack", "Attack", { via: "owner", die: "20", bonus: "accuracy" }, "die:d20", "#b45309", 1);
+    s.calc(WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_LABEL, weaponAttackAttrFormula(), "text").tip(WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_HELP);
+    s.roll("a_attack", "Attack", { via: "owner", die: "20", bonus: "accuracy", addFrom: WEAPON_ATTACK_ATTR_FIELD }, "die:d20", "#b45309", 1);
     // Damage Die: the wielder can spend Energy to roll more of the weapon's die.
     s.roll("a_damage", "Damage", { via: "owner", die: "8", bonus: "damage_bonus", scale: { step: String(defaultScaleStep(8)), pay: "energy" } }, "die:d8", "#b91c1c", 2);
-    body.push(p(muted("WEAPON TYPE "), val(WEAPON_TYPE_FIELD, { look: { bold: true } }), "    ", muted("DAMAGE "), val("damage_bonus", { look: { bold: true } }), "    ", muted("ACCURACY "), val("accuracy", { look: { bold: true } })));
+    body.push(p(muted("WEAPON TYPE "), val(WEAPON_TYPE_FIELD, { look: { bold: true } }), "    ", muted("DAMAGE "), val("damage_bonus", { look: { bold: true } }), "    ", muted("ACCURACY "), val("accuracy", { look: { bold: true } })),
+      attackAttrLine());
   }
   if (kind === "Ranged Weapon") {
     s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [NO_WEAPON_TYPE], NO_WEAPON_TYPE).tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP)
@@ -1202,12 +1210,14 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
       .text("range", "Range", "150 ft");
     s.num("damage_bonus", "Damage bonus", 0, { tooltip: "Added to the Damage roll. Crafting and runes raise it." }).num("accuracy", "Accuracy", 0, { tooltip: "Added to the Attack roll." });
     // Attack: d20 + accuracy, with matching ammunition equipped (none: no attack).
-    s.roll("a_attack", "Attack", { via: "owner", die: "20", bonus: "accuracy", uses: { ...RANGED_ATTACK_USES } }, "die:d20", "#b45309", 1);
+    s.calc(WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_LABEL, weaponAttackAttrFormula(), "text").tip(WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_HELP);
+    s.roll("a_attack", "Attack", { via: "owner", die: "20", bonus: "accuracy", addFrom: WEAPON_ATTACK_ATTR_FIELD, uses: { ...RANGED_ATTACK_USES } }, "die:d20", "#b45309", 1);
     // Damage fires one: adds what it adds, then rolls whether it breaks.
     s.roll("a_damage", "Damage", { via: "owner", die: "8", bonus: "damage_bonus", scale: { step: String(defaultScaleStep(8)), pay: "energy" }, uses: { ...RANGED_DAMAGE_USES } }, "die:d8", "#b91c1c", 2);
     body.push(h(3, icon("Target", "#fb7185", 16), " Ranged ", tip(RANGED_HELP)),
       p(muted("WEAPON TYPE "), val(WEAPON_TYPE_FIELD, { look: { bold: true } }), "    ", muted("AMMO "), val("ammo_type", { display: "badge" }), "    ", muted("RANGE "), val("range", { look: { bold: true } })),
-      p(muted("DAMAGE "), val("damage_bonus", { look: { bold: true } }), "    ", muted("ACCURACY "), val("accuracy", { look: { bold: true } })));
+      p(muted("DAMAGE "), val("damage_bonus", { look: { bold: true } }), "    ", muted("ACCURACY "), val("accuracy", { look: { bold: true } })),
+      attackAttrLine());
   }
   if (kind === "Ammunition") {
     s.choice("ammo_type", "Ammo category", AMMO_TYPES, "Arrow");

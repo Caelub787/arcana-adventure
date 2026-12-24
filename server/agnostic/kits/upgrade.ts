@@ -23,7 +23,8 @@ import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, upd
 import { ensureCraftGuide } from "./caGuide";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
 import { shouldBecomeDateField } from "@shared/calendar";
-import { skillRollName, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE, LEGACY_WEAPON_TYPES, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD } from "@shared/agnostic/caSkills";
+import { skillRollName, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE, LEGACY_WEAPON_TYPES, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD,
+  WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_LABEL, WEAPON_ATTACK_ATTR_HELP, weaponAttackAttrFormula } from "@shared/agnostic/caSkills";
 import type { AgField } from "@shared/agnostic/types";
 import {
   CA_KIT_FOLDER, rankTooltip, itemRollsNodes,
@@ -52,7 +53,7 @@ import {
   shiftNodes, SHIFT_HELP,
   // Level 38: one array of attributes, picked skills, every roll a d20.
   ATTRS, SKILLS, ATTR_MIN, ATTR_MAX, ATTR_ARRAY_NOTE, signed,
-  SKILL_PICKS, SKILL_PICK_NOTE, attrCanvasItems, skillsTabContent, picked, pickedByName,
+  SKILL_PICKS, SKILL_PICK_NOTE, attrCanvasItems, skillsTabContent, picked, pickedByName, attackAttrLine,
   // Level 39: the two lines above the attributes, in words.
   ATTR_ARRAY_FORMULA, SKILL_PICKS_FORMULA, skillOptions, bonusOptions, EXTRA_SKILLS, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, skillsBlock,
   // Level 41: a saving throw per attribute, and a DC that is one of them.
@@ -68,7 +69,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 81;
+export const CA_KIT_LEVEL = 82;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -174,6 +175,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 79) await upgrade79(store);
   if (level < 80) await upgrade80(store);
   if (level < 81) await upgrade81(store);
+  if (level < 82) await upgrade82(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -4012,4 +4014,50 @@ async function upgrade81(store: ScopeStore) {
       }
     }
   });
+}
+
+/**
+ * Level 82: a weapon's Attack adds its wielder's attribute.
+ *
+ * Which one is read off the weapon's kind: one-handed Finesse, two-handed
+ * Might, one-handed ranged Finesse, two-handed ranged Will. Every weapon gets
+ * an "Attack adds" value saying which (shown under its stats), its Attack roll
+ * adds that attribute of whoever holds it, and every weapon is tied to the kind
+ * its box names, which is what the value reads.
+ */
+async function upgrade82(store: ScopeStore) {
+  const weapons = Array.from(store.notes.values())
+    .filter((n) => n.type === "item" && store.fieldsByNote.get(n.id)?.get(WEAPON_TYPE_FIELD))
+    // Templates first, so a weapon made from one can point at the template's value.
+    .sort((a, b) => Number(b.isTemplate) - Number(a.isTemplate));
+  await store.run(async (cs) => {
+    for (const n of weapons) {
+      const fields = store.fieldsByNote.get(n.id)!;
+      if (!fields.get(WEAPON_ATTACK_ATTR_FIELD)) {
+        const order = Math.max(0, ...Array.from(fields.values()).map((f) => f.sortOrder)) + 1;
+        const fromTemplate = n.templateId ? store.fieldsByNote.get(n.templateId)?.get(WEAPON_ATTACK_ATTR_FIELD) : undefined;
+        await store.putField({
+          id: randomUUID(), noteId: n.id, key: WEAPON_ATTACK_ATTR_FIELD, label: WEAPON_ATTACK_ATTR_LABEL, type: "formula", value: null,
+          formula: weaponAttackAttrFormula(), options: { resultType: "text", tooltip: WEAPON_ATTACK_ATTR_HELP },
+          acl: { view: "inherit", edit: "inherit" }, sortOrder: order, templateFieldId: fromTemplate?.id ?? null,
+        }, cs);
+      }
+      const attack = store.actionsOf(n.id).find((a) => a.options?.roll && /^attack$/i.test(a.name.trim()));
+      const roll = attack?.options?.roll;
+      if (attack && roll && !roll.addFrom) {
+        await store.putAction({ ...attack, options: { ...attack.options, roll: { ...roll, addFrom: WEAPON_ATTACK_ATTR_FIELD } } }, cs);
+      }
+      if (!n.isTemplate) await applyWeaponType(store, n.id, cs);
+    }
+  });
+  // The line under the weapon's stats saying which attribute it adds.
+  for (const n of weapons) {
+    await editPage(n, (_doc, frag) => {
+      if (findAll(frag, (e) => e.nodeName === "paragraph" && textOf(e).includes("ATTACK ADDS")).length) return;
+      const stats = findAll(frag, (e) => e.nodeName === "paragraph" && textOf(e).includes("ACCURACY"))[0];
+      if (!stats) return;
+      const parent = stats.parent as Y.XmlElement | Y.XmlFragment;
+      insertNodes(parent, parent.toArray().indexOf(stats) + 1, [attackAttrLine()]);
+    });
+  }
 }
