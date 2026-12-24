@@ -23,6 +23,7 @@ import {
   WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE,
   WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD, WEAPON_REACHES, WEAPON_HANDS, WEAPON_REACH_HELP, WEAPON_HANDS_HELP,
   WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_LABEL, WEAPON_ATTACK_ATTR_HELP, weaponAttackAttrFormula,
+  WEAPON_HANDEDNESS_FIELD, WEAPON_HANDEDNESS_LABEL, WEAPON_HANDEDNESS, WEAPON_HANDEDNESS_HELP,
   INIT_ATTR_NONE, INIT_ATTR_CHOICES, INIT_ATTR_PICK, INIT_ATTR_LABEL, INIT_ATTR_FORMULA,
   INIT_ATTR_N_HELP, INIT_ATTR_PICK_HELP, INITIATIVE_ATTR_HELP,
 } from "@shared/agnostic/caSkills";
@@ -1169,9 +1170,11 @@ export function ammoStatsLine(): DocNode {
   return p(muted("BREAK CHANCE (%) "), val("break_chance", { look: { bold: true } }), "    ", muted("DAMAGE BONUS "), val("damage_bonus", { look: { bold: true } }));
 }
 
-/** Under a weapon's stats: which of the wielder's attributes its Attack adds. */
+/** Under a weapon's stats: how it's held, and which of the wielder's attributes its Attack adds. */
 export function attackAttrLine(): DocNode {
-  return p(muted("ATTACK ADDS "), val(WEAPON_ATTACK_ATTR_FIELD, { look: { bold: true, color: GILT } }), " ", tip(WEAPON_ATTACK_ATTR_HELP));
+  // Each value brings its own ? (its tooltip), so no second one is added here.
+  return p(muted("HANDEDNESS "), val(WEAPON_HANDEDNESS_FIELD, { look: { bold: true } }),
+    "    ", muted("ATTACK ADDS "), val(WEAPON_ATTACK_ATTR_FIELD, { look: { bold: true, color: GILT } }));
 }
 
 /** The chips at the top of an item's bookkeeping: what kind it is, what rank. */
@@ -1194,7 +1197,8 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
   const stats = itemStatsLine();
 
   if (kind === "Weapon") {
-    s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [NO_WEAPON_TYPE], NO_WEAPON_TYPE).tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP);
+    s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [NO_WEAPON_TYPE], NO_WEAPON_TYPE).tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP)
+      .choice(WEAPON_HANDEDNESS_FIELD, WEAPON_HANDEDNESS_LABEL, [...WEAPON_HANDEDNESS], "One-handed").tip(WEAPON_HANDEDNESS_FIELD, WEAPON_HANDEDNESS_HELP);
     // Crafted weapons (and runes) raise these; the rolls add them.
     s.num("damage_bonus", "Damage bonus", 0, { tooltip: "Added to the Damage roll. Forging and runes raise it." }).num("accuracy", "Accuracy", 0, { tooltip: "Added to the Attack roll. A well-forged handle raises it." });
     s.calc(WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_LABEL, weaponAttackAttrFormula(), "text").tip(WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_HELP);
@@ -1206,6 +1210,7 @@ export function itemTemplate(kind: ItemKind): AgSnapshot {
   }
   if (kind === "Ranged Weapon") {
     s.choice(WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, [NO_WEAPON_TYPE], NO_WEAPON_TYPE).tip(WEAPON_TYPE_FIELD, WEAPON_TYPE_HELP)
+      .choice(WEAPON_HANDEDNESS_FIELD, WEAPON_HANDEDNESS_LABEL, [...WEAPON_HANDEDNESS], "Two-handed ranged").tip(WEAPON_HANDEDNESS_FIELD, WEAPON_HANDEDNESS_HELP)
       .choice("ammo_type", "Ammo", AMMO_TYPES, "Arrow").tip("ammo_type", RANGED_AMMO_TIP)
       .text("range", "Range", "150 ft");
     s.num("damage_bonus", "Damage bonus", 0, { tooltip: "Added to the Damage roll. Crafting and runes raise it." }).num("accuracy", "Accuracy", 0, { tooltip: "Added to the Attack roll." });
@@ -1711,7 +1716,7 @@ export function weaponTypeTemplate(): AgSnapshot {
     hr(),
     h(3, icon("Swords", GILT, 16), " What kind it is ", tip(WEAPON_REACH_HELP)),
     p(muted("REACH "), val(WEAPON_REACH_FIELD, { display: "input" }), "    ", muted("HANDS "), val(WEAPON_HANDS_FIELD, { display: "input" })),
-    p(muted("A trait can favour this kind by name, or every kind that reaches and is held the same way.")),
+    p(muted("A weapon of this kind starts with this reach and hands as its Handedness, and changing them here changes every weapon of this kind. A trait can favour this kind by name, or every weapon held the same way.")),
     hr(),
     h(3, icon("Package", GILT, 16), " Weapons of this kind ", tip(WEAPON_TYPE_WEAPONS_HELP)),
     links("weapons_of_kind", [], { layout: "icons", iconSize: 36, add: null, remove: "none", emptyText: "None yet: a weapon names its kind in its own Weapon Type box." }),

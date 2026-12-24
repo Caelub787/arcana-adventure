@@ -25,7 +25,16 @@ import { defaultScaleStep, scaleFollowsDie } from "@shared/agnostic/types";
 import * as agSnap from "./agnostic/snapshot";
 import { afterSheetMade, afterValueSet, kindsFirst } from "./agnostic/afterEdit";
 import { weaponTypeByName } from "./agnostic/weaponTypes";
-import { WEAPON_TYPE_FIELD, WEAPON_REACH_FIELD, NO_WEAPON_TYPE } from "@shared/agnostic/caSkills";
+import { WEAPON_TYPE_FIELD, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD, NO_WEAPON_TYPE, WEAPON_HANDEDNESS_FIELD, guessHandedness, reachAndHandsOf } from "@shared/agnostic/caSkills";
+
+/**
+ * A weapon's kind before its Handedness: picking a kind fills Handedness in,
+ * so a Handedness said in the same breath has to land after it to count.
+ */
+function kindBeforeHands<T extends { key: string }>(pairs: T[]): T[] {
+  const rank = (k: string) => (k === WEAPON_TYPE_FIELD ? 0 : k === WEAPON_HANDEDNESS_FIELD ? 2 : 1);
+  return pairs.map((p, i) => ({ p, i })).sort((a, b) => rank(String(a.p?.key)) - rank(String(b.p?.key)) || a.i - b.i).map((x) => x.p);
+}
 import {
   type Smith, MODEL_FOR_SMITH, EFFORT_FOR_SMITH, MAX_TOKENS, MAX_STEPS,
   SMITH_ROOT, SMITH_WAITING, SMITH_APPROVED, SMITH_TOOLS, coerce, textOf, toolUsesOf,
@@ -174,12 +183,15 @@ async function ensureWeaponKind(store: ScopeStore, weaponId: string, cs: ChangeS
       { name: wanted, folder: pendingFolderFor(template.type), ownerIds: [] },
       cs, { fromTemplateId: template.id },
     );
-    // Ranged weapons are the one thing worth reading off the weapon rather
-    // than leaving at the template's default: the ranged weapon template is
-    // the one carrying an ammunition category.
+    // How it's held, read off the weapon rather than left at the template's
+    // default: its name (a longbow, a halberd) and whether it fires
+    // ammunition, which only the ranged weapon template does.
     const ranged = !!store.fieldsByNote.get(weaponId)?.get("ammo_type");
-    const reach = ranged ? store.fieldsByNote.get(kind.id)?.get(WEAPON_REACH_FIELD) : undefined;
-    if (reach) await store.putField({ ...reach, value: "Ranged" }, cs);
+    const { reach, hands } = reachAndHandsOf(guessHandedness({ names: [weapon.name, wanted], ranged }));
+    for (const [key, value] of [[WEAPON_REACH_FIELD, reach], [WEAPON_HANDS_FIELD, hands]] as const) {
+      const f = store.fieldsByNote.get(kind.id)?.get(key);
+      if (f && f.value !== value) await store.putField({ ...f, value }, cs);
+    }
     await afterSheetMade(store, kind, cs);
     invented = kind;
   }
@@ -232,7 +244,7 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
       }
     }
 
-    const pairs: { key: string; value: string }[] = Array.isArray(s?.values) ? s.values : [];
+    const pairs: { key: string; value: string }[] = kindBeforeHands(Array.isArray(s?.values) ? s.values : []);
     const ignored: string[] = [];
     try {
       await store.run(async (cs) => {
@@ -263,6 +275,11 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
         // A weapon without its kind is half a weapon, so it does not leave
         // here without one.
         const invented = await ensureWeaponKind(store, node.id, cs);
+        // A Handedness the smith said for this one weapon outlasts the kind
+        // that had to be made for it.
+        const saidHands = pairs.find((x) => String(x?.key) === WEAPON_HANDEDNESS_FIELD);
+        const handsBox = saidHands ? store.fieldsByNote.get(node.id)?.get(WEAPON_HANDEDNESS_FIELD) : undefined;
+        if (invented && handsBox) await store.putField(written(handsBox, String(saidHands!.value)), cs);
         if (invented) {
           extra.push({ for: name, kind: invented.name });
           // It is a sheet like any other, so it is in the list of things
@@ -321,7 +338,7 @@ async function runRevise(store: ScopeStore, input: any): Promise<{ made: DraftRe
     const live = !isDraft(note);
     const reached = reachOf(store, note, yes(s?.every_copy));
 
-    const pairs: { key: string; value: string }[] = Array.isArray(s?.values) ? s.values : [];
+    const pairs: { key: string; value: string }[] = kindBeforeHands(Array.isArray(s?.values) ? s.values : []);
     const ignored: string[] = [];
     const newName = String(s?.name ?? "").trim().slice(0, 200);
     try {

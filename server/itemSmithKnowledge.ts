@@ -141,7 +141,16 @@ the GM to set the weapon type themselves after approving.
 
 Which part holds what:
 
-  reach, hands      on the KIND
+  reach, hands      on the KIND, and copied onto each weapon of it as its
+                    \`handedness\` (One-handed, Two-handed, One-handed
+                    ranged, Two-handed ranged) when the weapon names it.
+                    Changing the kind's reach or hands changes every weapon
+                    of that kind.
+  handedness        on the WEAPON. Set it only when this one weapon is held
+                    differently from the rest of its kind ("Andrew's spear is
+                    one-handed"). It decides what the Attack roll adds:
+                    Finesse for One-handed and One-handed ranged, Might for
+                    Two-handed, Will for Two-handed ranged.
   damage die        on the WEAPON, in its roll (see "tune"), not a value
   damage bonus,
   accuracy, weight  on the WEAPON, as values

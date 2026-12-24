@@ -19,7 +19,7 @@
  * still be an Athletics roll.
  */
 import type { AgAction, AgModifier, AgNote, AgRollMods } from "@shared/agnostic/types";
-import { WEAPON_TYPE_FIELD, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD, NO_WEAPON_TYPE } from "@shared/agnostic/caSkills";
+import { WEAPON_TYPE_FIELD, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD, NO_WEAPON_TYPE, WEAPON_HANDEDNESS_FIELD, reachAndHandsOf } from "@shared/agnostic/caSkills";
 import { collectRefs, parseCached } from "@shared/agnostic/formula";
 import { weaponTags, skillTags, saveTags, netMode, isRollRule } from "@shared/agnostic/rollTags";
 import type { ScopeStore } from "./store";
@@ -99,7 +99,15 @@ export function tagsOfAction(store: ScopeStore, action: AgAction): string[] {
   // is a sheet of its own saying how it reaches and how many hands it takes.
   const own = store.fieldsByNote.get(note.id);
   const wt = own?.get(WEAPON_TYPE_FIELD);
-  if (wt) for (const t of weaponTags(weaponKind(store, String(wt.value ?? "")))) tags.add(t);
+  if (wt) {
+    // How it reaches and how many hands it takes are this weapon's own
+    // Handedness, which can differ from the rest of its kind.
+    const kind = weaponKind(store, String(wt.value ?? ""));
+    const held = own?.get(WEAPON_HANDEDNESS_FIELD);
+    const mine = held && String(held.value ?? "").trim() ? reachAndHandsOf(held.value) : null;
+    const read = mine ? { id: kind?.id ?? "", ...mine } : kind;
+    for (const t of weaponTags(read)) if (t !== "weapon:#") tags.add(t);
+  }
 
   // A skill or a saving throw: what the roll adds says which. Read off the
   // roller, since that is whose values a roll adds.

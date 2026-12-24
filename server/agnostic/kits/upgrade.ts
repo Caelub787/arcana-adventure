@@ -15,7 +15,7 @@ import { normalizeFolder, inFolder } from "@shared/agnostic/folders";
 import { SMITH_APPROVED } from "@shared/agnostic/smithFolders";
 import { homeFolderFor } from "@shared/agnostic/homeFolders";
 import { refreshSpeciesChoices } from "../species";
-import { applyWeaponType, refreshWeaponTypeChoices } from "../weaponTypes";
+import { applyWeaponType, refreshWeaponTypeChoices, kindOf, weaponsOfKind } from "../weaponTypes";
 import { syncCopyOwners } from "../copies";
 import { fixArrowsAndBows, mergeDuplicateItems } from "../itemCleanup";
 import { appendNodes, insertNodes, readNodeBack, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, block, isSummaryBlock, type DocNode } from "./doc";
@@ -24,7 +24,8 @@ import { ensureCraftGuide } from "./caGuide";
 import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
 import { shouldBecomeDateField } from "@shared/calendar";
 import { skillRollName, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE, LEGACY_WEAPON_TYPES, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD,
-  WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_LABEL, WEAPON_ATTACK_ATTR_HELP, weaponAttackAttrFormula } from "@shared/agnostic/caSkills";
+  WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_LABEL, WEAPON_ATTACK_ATTR_HELP, weaponAttackAttrFormula,
+  WEAPON_HANDEDNESS_FIELD, WEAPON_HANDEDNESS_LABEL, WEAPON_HANDEDNESS, WEAPON_HANDEDNESS_HELP, guessHandedness, reachAndHandsOf, type WeaponHandedness } from "@shared/agnostic/caSkills";
 import type { AgField } from "@shared/agnostic/types";
 import {
   CA_KIT_FOLDER, rankTooltip, itemRollsNodes,
@@ -69,7 +70,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 82;
+export const CA_KIT_LEVEL = 83;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -176,6 +177,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 80) await upgrade80(store);
   if (level < 81) await upgrade81(store);
   if (level < 82) await upgrade82(store);
+  if (level < 83) await upgrade83(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -4060,4 +4062,142 @@ async function upgrade82(store: ScopeStore) {
       insertNodes(parent, parent.toArray().indexOf(stats) + 1, [attackAttrLine()]);
     });
   }
+}
+
+/**
+ * The GM's word for particular weapons, over whatever the logic would say:
+ * the shield Austin carries is held in two hands, the spear Andrew carries
+ * in one. "Austin" is the character's name or the name of the player whose
+ * character it is.
+ */
+const HANDEDNESS_ASKED: Array<{ who: RegExp; item: RegExp; hands: WeaponHandedness }> = [
+  { who: /\baustin\b/i, item: /shield|buckler/i, hands: "Two-handed" },
+  { who: /\bandrew\b/i, item: /spear/i, hands: "One-handed" },
+];
+
+/** The character (or NPC, or beast) carrying an item, through any bags it's in. */
+function carrierOf(store: ScopeStore, itemId: string, depth = 0): AgNote | null {
+  if (depth > 6) return null;
+  for (const l of store.linksOf(itemId)) {
+    const mine = l.fromNoteId === itemId ? l.label : l.toNoteId === itemId ? l.reverseLabel : "";
+    if (mine !== "owner" && mine !== "container") continue;
+    const other = store.notes.get(l.fromNoteId === itemId ? l.toNoteId : l.fromNoteId);
+    if (!other || other.isTemplate) continue;
+    if (other.type === "character" || other.type === "npc" || other.type === "beast") return other;
+    const up = carrierOf(store, other.id, depth + 1);
+    if (up) return up;
+  }
+  return null;
+}
+
+/**
+ * Level 83: every weapon says how it's held again.
+ *
+ * The Handedness box went when kinds of weapon became sheets of their own,
+ * and with it the one place a weapon said whether it took one hand or two.
+ * It's back on every weapon (One-handed, Two-handed, One-handed ranged,
+ * Two-handed ranged), and it's what the Attack roll reads.
+ *
+ * Filled in by what's known about each weapon (see guessHandedness): the old
+ * handedness words where its kind still carries them, then its name, then
+ * whether it fires ammunition. Kinds that only had the starting values get
+ * the same logic, so picking one later fills a weapon in properly.
+ */
+async function upgrade83(store: ScopeStore) {
+  const fieldsOf = (id: string) => store.fieldsByNote.get(id);
+  const str = (v: unknown) => String(v ?? "").trim();
+  const isWeapon = (n: AgNote) => n.type === "item" && !!fieldsOf(n.id)?.get(WEAPON_TYPE_FIELD);
+  const firesAmmo = (n: AgNote) => !!fieldsOf(n.id)?.get("ammo_type") || str(fieldsOf(n.id)?.get("item_type")?.value).toLowerCase() === "ranged weapon";
+  const kindInfo = (k: AgNote | null) => k ? { name: k.name, reach: fieldsOf(k.id)?.get(WEAPON_REACH_FIELD)?.value, hands: fieldsOf(k.id)?.get(WEAPON_HANDS_FIELD)?.value } : null;
+
+  // Who's who: a character's own name, and its players' names.
+  const users = new Map<string, string>();
+  const people = Array.from(store.notes.values()).filter((n) => !n.isTemplate && (n.type === "character" || n.type === "npc" || n.type === "beast"));
+  const ownerIds = Array.from(new Set(people.flatMap((n) => n.ownerIds ?? [])));
+  if (ownerIds.length) {
+    try {
+      const { storage } = await import("../../storage");
+      for (const id of ownerIds) {
+        const u = await storage.getUser(id).catch(() => undefined);
+        if (u) users.set(id, `${u.name ?? ""} ${u.username ?? ""}`);
+      }
+    } catch { /* no player names: characters' own names still count */ }
+  }
+  const namesOf = (n: AgNote) => [n.name, ...(n.ownerIds ?? []).map((id) => users.get(id) ?? "")].join(" | ");
+
+  // Every weapon's answer, worked out against its kind as it is now.
+  const weapons = Array.from(store.notes.values()).filter(isWeapon)
+    .sort((a, b) => Number(b.isTemplate) - Number(a.isTemplate));
+  const answer = new Map<string, WeaponHandedness>();
+  const asked: string[] = [];
+  for (const w of weapons) {
+    const kind = w.isTemplate ? null : kindOf(store, w.id);
+    let h = guessHandedness({ names: [w.name, kind?.name], ranged: firesAmmo(w), kind: kindInfo(kind) });
+    const carrier = w.isTemplate ? null : carrierOf(store, w.id);
+    if (carrier) {
+      const said = HANDEDNESS_ASKED.find((x) => x.item.test(w.name) && x.who.test(namesOf(carrier)));
+      if (said) { h = said.hands; asked.push(`${carrier.name}'s ${w.name}: ${h}`); }
+    }
+    answer.set(w.id, h);
+  }
+  // Shields and spears asked about that aren't weapon sheets: said, so it's known.
+  for (const n of Array.from(store.notes.values())) {
+    if (n.isTemplate || n.type !== "item" || isWeapon(n)) continue;
+    const carrier = carrierOf(store, n.id);
+    if (carrier && HANDEDNESS_ASKED.some((x) => x.item.test(n.name) && x.who.test(namesOf(carrier)))) {
+      console.log(`[agnostic] CA kit: ${carrier.name}'s ${n.name} isn't a weapon sheet, so it has no Handedness to set`);
+    }
+  }
+
+  await store.run(async (cs) => {
+    // Kinds still on their starting values get the same logic.
+    for (const k of Array.from(store.notes.values()).filter((n) => n.type === "weapon_type" && !n.isTemplate)) {
+      const info = kindInfo(k)!;
+      const ranged = str(info.reach) === "Ranged" || weaponsOfKind(store, k.id).some(firesAmmo);
+      const want = reachAndHandsOf(guessHandedness({ names: [k.name], ranged, kind: info }));
+      for (const [key, value] of [[WEAPON_REACH_FIELD, want.reach], [WEAPON_HANDS_FIELD, want.hands]] as const) {
+        const f = fieldsOf(k.id)?.get(key);
+        if (f && str(f.value) !== value) await store.putField({ ...f, value }, cs);
+      }
+    }
+    // Every weapon: the box, filled in, and the Attack adds reading it.
+    for (const w of weapons) {
+      const fields = fieldsOf(w.id)!;
+      const value = answer.get(w.id)!;
+      const box = fields.get(WEAPON_HANDEDNESS_FIELD);
+      const options = { ...(box?.options ?? {}), choices: [...WEAPON_HANDEDNESS], tooltip: WEAPON_HANDEDNESS_HELP };
+      if (box) {
+        await store.putField({ ...box, type: "select", label: WEAPON_HANDEDNESS_LABEL, value, formula: null, options }, cs);
+      } else {
+        const order = Math.max(0, ...Array.from(fields.values()).map((f) => f.sortOrder)) + 1;
+        const fromTemplate = w.templateId ? fieldsOf(w.templateId)?.get(WEAPON_HANDEDNESS_FIELD) : undefined;
+        await store.putField({
+          id: randomUUID(), noteId: w.id, key: WEAPON_HANDEDNESS_FIELD, label: WEAPON_HANDEDNESS_LABEL, type: "select", value, formula: null,
+          options, acl: { view: "inherit", edit: "inherit" }, sortOrder: Number.isFinite(order) ? order : 0, templateFieldId: fromTemplate?.id ?? null,
+        }, cs);
+      }
+      const attr = fieldsOf(w.id)?.get(WEAPON_ATTACK_ATTR_FIELD);
+      if (attr && attr.formula !== weaponAttackAttrFormula()) await store.putField({ ...attr, formula: weaponAttackAttrFormula() }, cs);
+    }
+  });
+
+  // The page: Handedness beside Attack adds, under the weapon's stats.
+  for (const w of weapons) {
+    await editPage(w, (_doc, frag) => {
+      // The Attack adds line becomes this one (it may already be: it's the same line again).
+      const line = findAll(frag, (e) => e.nodeName === "paragraph" && textOf(e).includes("ATTACK ADDS"))[0];
+      if (line) {
+        const parent = line.parent as Y.XmlElement | Y.XmlFragment;
+        const at = parent.toArray().indexOf(line);
+        parent.delete(at, 1);
+        insertNodes(parent, at, [attackAttrLine()]);
+        return;
+      }
+      const stats = findAll(frag, (e) => e.nodeName === "paragraph" && textOf(e).includes("ACCURACY"))[0];
+      if (!stats) return;
+      const parent = stats.parent as Y.XmlElement | Y.XmlFragment;
+      insertNodes(parent, parent.toArray().indexOf(stats) + 1, [attackAttrLine()]);
+    });
+  }
+  if (weapons.length) console.log(`[agnostic] CA kit: ${weapons.length} weapon(s) say how they're held again${asked.length ? ` (as asked: ${asked.join("; ")})` : ""}`);
 }

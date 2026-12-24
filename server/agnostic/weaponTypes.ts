@@ -19,7 +19,7 @@
 import { randomUUID } from "crypto";
 import type { AgNote } from "@shared/agnostic/types";
 import type { ChangeSet, ScopeStore } from "./store";
-import { WEAPON_TYPE_FIELD, NO_WEAPON_TYPE } from "@shared/agnostic/caSkills";
+import { WEAPON_TYPE_FIELD, NO_WEAPON_TYPE, WEAPON_HANDEDNESS_FIELD, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD, handednessOf } from "@shared/agnostic/caSkills";
 import { defaultWeaponDie, TEMPLATE_WEAPON_DIE } from "@shared/agnostic/weaponDice";
 import { defaultScaleStep, scaleFollowsDie } from "@shared/agnostic/types";
 
@@ -87,7 +87,32 @@ export async function applyWeaponType(store: ScopeStore, weaponId: string, cs: C
       label: WEAPON_KIND_LABEL, reverseLabel: WEAPONS_OF_KIND_LABEL,
       acl: { view: "inherit", edit: "inherit" }, createdAt: Date.now(),
     }, cs);
+    // Picking a kind says how the weapon is held.
+    await holdLikeKind(store, weaponId, want, cs);
   }
+}
+
+/** What a kind of weapon says about how its weapons are held, in the Handedness box's words. */
+export function kindHandedness(store: ScopeStore, kind: AgNote): string {
+  const f = store.fieldsByNote.get(kind.id);
+  return handednessOf(f?.get(WEAPON_REACH_FIELD)?.value, f?.get(WEAPON_HANDS_FIELD)?.value);
+}
+
+/** A weapon's Handedness says what its kind says. */
+async function holdLikeKind(store: ScopeStore, weaponId: string, kind: AgNote, cs: ChangeSet): Promise<void> {
+  const box = store.fieldsByNote.get(weaponId)?.get(WEAPON_HANDEDNESS_FIELD);
+  const want = kindHandedness(store, kind);
+  if (box && String(box.value ?? "") !== want) await store.putField({ ...box, value: want }, cs);
+}
+
+/**
+ * A kind's Reach or Hands changed: every weapon of that kind is held the new
+ * way. A GM fixing "Spear" to two-handed means every spear.
+ */
+export async function followKindHands(store: ScopeStore, kindId: string, cs: ChangeSet): Promise<void> {
+  const kind = store.notes.get(kindId);
+  if (!kind || kind.type !== "weapon_type" || kind.isTemplate) return;
+  for (const w of weaponsOfKind(store, kindId)) await holdLikeKind(store, w.id, kind, cs);
 }
 
 /**

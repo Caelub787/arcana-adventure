@@ -106,27 +106,87 @@ export const WEAPON_REACH_HELP = "Whether this kind of weapon is used up close o
 export const WEAPON_HANDS_HELP = "How many hands this kind of weapon takes. A trait can favour every one-handed kind, and this is what says whether this is one.";
 
 /**
- * The attribute a weapon's Attack roll adds, by how it reaches and how many
- * hands it takes: one-handed Finesse, two-handed Might, one-handed ranged
- * Finesse, two-handed ranged Will.
+ * How a weapon is held, on the weapon itself: one or two hands, up close or
+ * at range. The kind of weapon says it too (its Reach and Hands), and picking
+ * a kind fills this in; this is what counts, so one spear can be held
+ * differently from the rest.
  */
-export const WEAPON_ATTACK_ATTRS: Record<string, Record<string, string>> = {
-  Melee: { "One-handed": "Finesse", "Two-handed": "Might" },
-  Ranged: { "One-handed": "Finesse", "Two-handed": "Will" },
+export const WEAPON_HANDEDNESS_FIELD = "handedness";
+export const WEAPON_HANDEDNESS_LABEL = "Handedness";
+export const WEAPON_HANDEDNESS = ["One-handed", "Two-handed", "One-handed ranged", "Two-handed ranged"] as const;
+export type WeaponHandedness = typeof WEAPON_HANDEDNESS[number];
+export const WEAPON_HANDEDNESS_HELP = "How this weapon is held. Its Attack adds the wielder's Finesse when it's One-handed or One-handed ranged, Might when it's Two-handed, and Will when it's Two-handed ranged. Picking a Weapon Type fills this in from that kind, and it can be changed on any one weapon.";
+
+/** The box's words for a reach and a number of hands. */
+export function handednessOf(reach: unknown, hands: unknown): WeaponHandedness {
+  const ranged = String(reach ?? "").trim().toLowerCase() === "ranged";
+  const two = String(hands ?? "").trim().toLowerCase() === "two-handed";
+  return ranged ? (two ? "Two-handed ranged" : "One-handed ranged") : (two ? "Two-handed" : "One-handed");
+}
+/** And back: what a kind of weapon says for one. */
+export function reachAndHandsOf(h: unknown): { reach: string; hands: string } {
+  const t = String(h ?? "").toLowerCase();
+  return { reach: t.includes("ranged") ? "Ranged" : "Melee", hands: t.startsWith("two") ? "Two-handed" : "One-handed" };
+}
+
+/**
+ * What a weapon's name says about how it's held. Checked in this order, so a
+ * hand crossbow isn't taken for a crossbow and a greatbow is still a bow.
+ * A name that isn't here says nothing: a sword, an axe, a mace, a shield are
+ * held in one hand, which is where everything starts.
+ */
+const HANDEDNESS_BY_NAME: Array<[RegExp, WeaponHandedness]> = [
+  [/hand\s*-?\s*crossbows?/i, "One-handed ranged"],
+  [/crossbows?|arbalests?|\bbows?\b|longbows?|shortbows?|greatbows?|warbows?|rifles?|muskets?|blunderbuss|shotguns?|carbines?|cannons?/i, "Two-handed ranged"],
+  [/pistols?|revolvers?|flintlocks?|\bslings?\b|slingshots?|\bdarts?\b|throwing|javelins?|shuriken|boomerangs?|chakrams?/i, "One-handed ranged"],
+  [/great\s*-?\s*(swords?|axes?|hammers?|clubs?|mauls?|blades?)|zweihanders?|claymores?|flamberge|\bmauls?\b|halberds?|glaives?|\bpikes?\b|polearms?|pole\s*-?\s*axes?|naginatas?|bardiches?|scythes?|quarterstaffs?|\bstaff\b|\bstaves\b|spears?/i, "Two-handed"],
+];
+
+/**
+ * How a weapon is held, worked out from what's known about it. Used to fill
+ * in the box on weapons made before it came back, and for a kind of weapon
+ * the Item Smith had to make up.
+ *
+ *   1. its kind, where the kind clearly says: the old handedness words, or
+ *      Two-handed (one-handed is where every kind starts, so it says little)
+ *   2. its name, then its kind's name
+ *   3. whether it fires ammunition: a bow until it says otherwise
+ */
+export function guessHandedness(o: { names: Array<string | null | undefined>; ranged: boolean; kind?: { name?: string; reach?: unknown; hands?: unknown } | null }): WeaponHandedness {
+  const kind = o.kind;
+  if (kind) {
+    const old = LEGACY_WEAPON_TYPES[String(kind.name ?? "").trim()];
+    if (old && String(kind.name).trim() !== "Melee (one-handed)") return handednessOf(old.reach, old.hands);
+    if (String(kind.hands ?? "").trim().toLowerCase() === "two-handed") {
+      return handednessOf(o.ranged || String(kind.reach ?? "").trim().toLowerCase() === "ranged" ? "Ranged" : "Melee", "Two-handed");
+    }
+  }
+  for (const name of o.names) {
+    const n = String(name ?? "").trim();
+    if (!n) continue;
+    for (const [re, h] of HANDEDNESS_BY_NAME) {
+      // Something that fires ammunition is ranged whatever it's called.
+      if (re.test(n) && (!o.ranged || h.endsWith("ranged"))) return h;
+    }
+  }
+  return o.ranged ? "Two-handed ranged" : "One-handed";
+}
+
+/**
+ * The attribute a weapon's Attack roll adds, by how it's held: one-handed
+ * Finesse, two-handed Might, one-handed ranged Finesse, two-handed ranged
+ * Will.
+ */
+export const WEAPON_ATTACK_ATTRS: Record<WeaponHandedness, string> = {
+  "One-handed": "Finesse", "Two-handed": "Might", "One-handed ranged": "Finesse", "Two-handed ranged": "Will",
 };
 export const WEAPON_ATTACK_ATTR_FIELD = "attack_attr";
 export const WEAPON_ATTACK_ATTR_LABEL = "Attack adds";
-export const WEAPON_ATTACK_ATTR_HELP = "The wielder's attribute this weapon's Attack roll adds, from its Weapon Type: one-handed Finesse, two-handed Might, one-handed ranged Finesse, two-handed ranged Will. A weapon with no Weapon Type counts as one-handed melee, or two-handed if it's a ranged weapon.";
-/**
- * The formula behind it: the kind's reach and hands, or for a weapon of no
- * kind, what its own type suggests (a ranged weapon is a bow until it says
- * otherwise).
- */
+export const WEAPON_ATTACK_ATTR_HELP = "The wielder's attribute this weapon's Attack roll adds, from its Handedness: One-handed Finesse, Two-handed Might, One-handed ranged Finesse, Two-handed ranged Will.";
+/** The formula behind it: read straight off the Handedness box. */
 export function weaponAttackAttrFormula(): string {
-  const reach = `if(concat(@weapon_kind.${WEAPON_REACH_FIELD}) != "", concat(@weapon_kind.${WEAPON_REACH_FIELD}), if(item_type == "Ranged Weapon", "Ranged", "Melee"))`;
-  const hands = `if(concat(@weapon_kind.${WEAPON_HANDS_FIELD}) != "", concat(@weapon_kind.${WEAPON_HANDS_FIELD}), if(item_type == "Ranged Weapon", "Two-handed", "One-handed"))`;
-  const { Melee, Ranged } = WEAPON_ATTACK_ATTRS;
-  return `if(${reach} == "Ranged", if(${hands} == "One-handed", "${Ranged["One-handed"]}", "${Ranged["Two-handed"]}"), if(${hands} == "Two-handed", "${Melee["Two-handed"]}", "${Melee["One-handed"]}"))`;
+  const A = WEAPON_ATTACK_ATTRS;
+  return `if(${WEAPON_HANDEDNESS_FIELD} == "Two-handed ranged", "${A["Two-handed ranged"]}", if(${WEAPON_HANDEDNESS_FIELD} == "Two-handed", "${A["Two-handed"]}", "${A["One-handed"]}"))`;
 }
 
 /**

@@ -19,9 +19,9 @@
  */
 import type { AgField, AgNote } from "@shared/agnostic/types";
 import type { ChangeSet, ScopeStore } from "./store";
-import { applyWeaponType, refreshWeaponTypeChoices } from "./weaponTypes";
+import { applyWeaponType, refreshWeaponTypeChoices, followKindHands } from "./weaponTypes";
 import { syncSkill, syncSkillDefaults } from "./skills";
-import { WEAPON_TYPE_FIELD } from "@shared/agnostic/caSkills";
+import { WEAPON_TYPE_FIELD, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD } from "@shared/agnostic/caSkills";
 
 /**
  * Species and crafting are reached for when they are needed rather than at
@@ -65,6 +65,10 @@ export async function afterValueSet(store: ScopeStore, field: AgField, cs: Chang
   if (field.key === SPECIES_FIELD) await (await speciesLib()).applySpecies(store, field.noteId, cs);
   // The Weapon Type box: the weapon joins that kind's list (see ./weaponTypes).
   if (field.key === WEAPON_TYPE_FIELD) await applyWeaponType(store, field.noteId, cs);
+  // A kind's Reach or Hands: its weapons are held the new way.
+  if ((field.key === WEAPON_REACH_FIELD || field.key === WEAPON_HANDS_FIELD) && store.notes.get(field.noteId)?.type === "weapon_type") {
+    await followKindHands(store, field.noteId, cs);
+  }
   // A skill sheet is the definition of that skill: what it is for and which
   // attribute it hangs off reach every character that has it, and "on by
   // default" reaches the character templates (see ./skills).
