@@ -19,10 +19,41 @@
 export const SHIFT_KEY = "shapeshift";
 /** Which creature: every form with the same number is the same one. 0 = not set. */
 export const SHIFT_GROUP_KEY = "shift_group";
+/**
+ * Tick this on a shape's shapeshifting ability and the shape shares its rank
+ * and resources with the creature's other shared shapes: three beasts on one
+ * Energy Pool, one health, one energy and one focus between them. Off (the
+ * default) the shape keeps its own, and a shift carries the share of each
+ * pool across as usual.
+ */
+export const SHIFT_SHARE_KEY = "shift_shared";
+export const SHIFT_SHARE_LABEL = "Shares values";
+export const SHIFT_SHARE_HELP = "Off (the default): this shape keeps its own rank, health, energy and focus, and a shift carries the share of each pool across (1 of 10 health arrives as 10 of 100). On: this shape shares its Energy Pool (so its rank), health, energy, focus and their temporary amounts with every other shape of the creature that has this on. A change on one is a change on all of them, and shifting between two of them keeps the exact numbers.";
+/** What shared shapes hold alike: the Energy Pool (rank comes from it), each pool and its temporary amount. */
+export const SHIFT_SHARED_KEYS = ["energy_pool", "hp", "temp_hp", "energy", "temp_energy", "focus"];
 /** The kinds of sheet a creature can wear. */
 export const SHIFT_FORM_TYPES = ["character", "npc", "beast"];
 /** How deep a chain of abilities-inside-abilities is followed. */
 const DEPTH = 4;
+
+/** One bar over a token, as the settings keep it (see AgTokenBar). */
+interface TokenBarLike { id: string; value: string; max?: string; color?: string }
+
+/**
+ * The bars over a sheet's token. A shape of a shapeshifting creature shows
+ * the bars a character does, whatever kind of sheet it is: turning into a
+ * bear keeps the health and energy bars over the token, where going by the
+ * sheet's kind alone would drop energy, because beasts only show health.
+ * A sheet's own bars, set on it, always win.
+ */
+export function tokenBarsOf<B extends TokenBarLike>(
+  note: { type: string; tokenBars?: B[] | null; shiftGroup?: number },
+  byType: Record<string, B[]> | undefined,
+): B[] {
+  if (note.tokenBars) return note.tokenBars;
+  if (note.shiftGroup && byType?.character?.length) return byType.character;
+  return byType?.[note.type] ?? [];
+}
 
 /** What a shift carries over: the share of each pool, in order of importance. */
 export const SHIFT_POOLS: Array<{ value: string; max: string; label: string }> = [
@@ -190,6 +221,8 @@ export interface ShiftIndex {
   group: Map<string, number>;
   /** Creature → its forms. */
   forms: Map<number, string[]>;
+  /** The forms that share their rank and resources (SHIFT_SHARE_KEY). */
+  shared: Set<string>;
 }
 
 /**
@@ -200,10 +233,12 @@ export interface ShiftIndex {
 export function shiftIndex(w: ShiftWorld): ShiftIndex {
   const group = new Map<string, number>();
   const forms = new Map<number, string[]>();
+  const shared = new Set<string>();
   for (const id of w.ids()) {
     if (w.type(id) !== "ability") continue;
     const g = abilityGroup(w, id);
     if (!g) continue;
+    const sharing = on(w.value(id, SHIFT_SHARE_KEY));
     // Up to whoever holds it — through any abilities it sits inside.
     const seen = new Set<string>([id]);
     let level = [id];
@@ -218,6 +253,7 @@ export function shiftIndex(w: ShiftWorld): ShiftIndex {
           if (group.get(up) === g) {
             const list = forms.get(g) ?? [];
             if (!list.includes(up)) { list.push(up); forms.set(g, list); }
+            if (sharing) shared.add(up);
           }
           continue;
         }
@@ -226,7 +262,29 @@ export function shiftIndex(w: ShiftWorld): ShiftIndex {
       level = next;
     }
   }
-  return { group, forms };
+  return { group, forms, shared };
+}
+
+/** The creature's other shapes this one shares its values with (none when it keeps its own). */
+export function sharedShapes(ix: ShiftIndex, sheetId: string): string[] {
+  if (!ix.shared.has(sheetId)) return [];
+  const g = ix.group.get(sheetId);
+  return g ? (ix.forms.get(g) ?? []).filter((id) => id !== sheetId && ix.shared.has(id)) : [];
+}
+
+/** The ability that makes a sheet a shape of this creature (where its Shares values box is). */
+export function shiftAbilityOf(w: ShiftWorld, sheetId: string, group: number): string | null {
+  return abilitiesOf(w, sheetId).find((a) => abilityGroup(w, a) === group) ?? null;
+}
+
+/**
+ * Which shared shape the others take their values from when the set changes
+ * (a shape is ticked on, or joins the creature): the one being played if any
+ * is, otherwise one that was already sharing, so ticking a new shape on gives
+ * it the creature's values rather than handing its own to the rest.
+ */
+export function shareLead(shapes: string[], played: (id: string) => boolean, joining: Set<string>): string | null {
+  return shapes.find(played) ?? shapes.find((id) => !joining.has(id)) ?? shapes[0] ?? null;
 }
 
 /** Every form of one creature: the sheets it can be, in name order where the caller sorts them. */

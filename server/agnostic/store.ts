@@ -13,6 +13,7 @@ import { AgComputer, type Computed } from "@shared/agnostic/compute";
 import * as repo from "./repo";
 import { seedBuiltins } from "./builtins";
 import { markTold } from "../liveness";
+import { shareAcrossShapes } from "./shift";
 
 export interface ChangeSet {
   notes: Set<string>;
@@ -90,6 +91,8 @@ export class ScopeStore {
     const next = this.queue.then(async () => {
       const cs = emptyChanges();
       const result = await fn(cs);
+      // Shapes of one creature that share their values hold the same ones.
+      await shareAcrossShapes(this, new Set(cs.fields), cs);
       const touched = new Set(cs.fields);
       const before = this.computed;
       // Anything structural may change formula results anywhere in the scope.

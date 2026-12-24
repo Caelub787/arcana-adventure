@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Lock, History, RotateCcw, Save, Copy, Trash2, Plus, Library, Dices, Pencil, RefreshCw, AlertTriangle } from "lucide-react";
 import type { AgAcl, AgTokenBar, AgVersionMeta } from "@shared/agnostic/types";
 import { AG_BUILTIN_TYPES, agTypeLabel, agLibraryScope } from "@shared/agnostic/types";
+import { tokenBarsOf } from "@shared/agnostic/shapeshift";
 import { useToast } from "@/hooks/use-toast";
 import { AgPanel, AgSelector, agConfirm } from "./float";
 import { useAuth } from "@/lib/AuthContext";
@@ -90,12 +91,12 @@ export function SettingsPanel({ noteId, onDeleted }: { noteId: string; onDeleted
 function TokenBarsSection({ noteId, bars, onChange }: { noteId: string; bars: AgTokenBar[] | null; onChange: (b: AgTokenBar[] | null) => void }) {
   const { state } = useAg();
   const note = state.notes.get(noteId)!;
-  const fallback = state.settings?.tokenBarsByType?.[note.type];
+  const fallback = tokenBarsOf({ ...note, tokenBars: null }, state.settings?.tokenBarsByType);
   const list = bars ?? [];
   const set = (i: number, p: Partial<AgTokenBar>) => onChange(list.map((b, j) => (j === i ? { ...b, ...p } : b)));
   return (
     <Section title="Bars on the battlemap">
-      <div className="text-[11px] text-stone-500">{bars === null ? `Using the ${agTypeLabel(note.type)} default${fallback?.length ? ` (${fallback.map((b) => b.value).join(", ")})` : " (none)"}.` : "This sheet's own bars."} Values stay linked, changing them on the token changes the sheet.</div>
+      <div className="text-[11px] text-stone-500">{bars === null ? `Using the ${note.shiftGroup ? "Character" : agTypeLabel(note.type)} default${fallback?.length ? ` (${fallback.map((b) => b.value).join(", ")})` : " (none)"}.` : "This sheet's own bars."} Values stay linked, changing them on the token changes the sheet.</div>
       {list.map((b, i) => (
         <div key={b.id} className="flex flex-wrap items-center gap-1.5">
           <div className="w-32"><RefPicker noteId={noteId} value={b.value} onChange={(value) => set(i, { value })} /></div>

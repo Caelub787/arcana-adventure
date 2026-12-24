@@ -234,8 +234,6 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
   const canRemove = (id: string) => removingShown && mayRemove(id);
 
   const lastLabel = label.split(".").filter(Boolean).pop() ?? label;
-  /** Who a copy is on now ("Aria, Bren"). */
-  const holdersOf = (id: string) => Array.from(state.links.values()).filter((l) => l.fromNoteId === id && l.label === (config.add?.reverse || "owner")).map((l) => state.notes.get(l.toNoteId)?.name).filter(Boolean).join(", ");
   const openAddPath = () => {
     const hosts = follow(state, noteId, label.split(".").filter(Boolean).slice(0, -1).join("."));
     if (hosts.length === 1) { setAddHost(hosts[0]); void openAdd(hosts[0]); return; }
@@ -252,12 +250,17 @@ export function LinksTable({ noteId, label, columns: rawColumns, config = {}, lo
       if (viewer.isGM && config.add?.existing !== false) {
         for (const n of Array.from(state.notes.values())) {
           if (n.isTemplate || n.id === hostId || n.id === noteId || ids.includes(n.id) || (types && !types.includes(n.type))) continue;
-          // Lists that give copies: an original gives a copy (it stays as it is); someone's copy moves here.
+          // Only the originals. Somebody's copy of an item or ability (and a
+          // creature put out from a sheet) is that sheet's own: listing them too
+          // meant the same ability once more for every sheet it was already on.
+          // Moving an item between sheets is done from the inventory.
+          if (n.copyOf || n.spawnedFrom) continue;
+          // Lists that give copies: an original gives a copy (it stays as it is).
           const copyList = !!config.add?.copy;
           items.push({
             id: `n:${n.id}`, name: n.name || "Untitled", image: n.portrait,
-            group: copyList ? (n.copyOf ? "Copies (move here)" : "Originals (give a copy)") : "Existing sheets",
-            sub: copyList ? (n.copyOf ? `Move it here${holdersOf(n.id) ? ` from ${holdersOf(n.id)}` : ""}, notes and all` : "Give a copy: the original stays as it is") : `Connect this ${agTypeLabel(n.type).toLowerCase()}`,
+            group: copyList ? "Originals (give a copy)" : "Existing sheets",
+            sub: copyList ? "Give a copy: the original stays as it is" : `Connect this ${agTypeLabel(n.type).toLowerCase()}`,
             badge: agTypeLabel(n.type),
           });
         }

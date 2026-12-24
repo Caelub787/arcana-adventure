@@ -7,6 +7,7 @@ import { useAgWindows } from "./windowCtx";
 import { Plus, ChevronRight, ChevronDown, Dices, Trash2, FileText, SlidersHorizontal, Wand2, Pencil, Hammer, FlaskConical, PenTool, Package, User, Loader2 } from "lucide-react";
 import { CRAFT_KIND_LABEL, CRAFT_KIND_OF_STATION, type CraftKind } from "@shared/agnostic/crafting";
 import { agTypeLabel, type AgNote } from "@shared/agnostic/types";
+import { tokenBarsOf } from "@shared/agnostic/shapeshift";
 import { useAg, useAgMaybe, resolveRef } from "./hooks";
 import { AgPanel } from "./float";
 import { Portrait, ResourceBar, useActionRunner } from "./widgets";
@@ -26,7 +27,7 @@ const parse = (ref: string) => { const i = ref.indexOf(":"); return { kind: ref.
 /** A sheet's small bars (its token bars), for its hotbar tile. */
 function MiniBars({ note }: { note: AgNote }) {
   const { state } = useAg();
-  const bars = note.tokenBars ?? state.settings?.tokenBarsByType?.[note.type] ?? [];
+  const bars = tokenBarsOf(note, state.settings?.tokenBarsByType);
   const rows = bars.slice(0, 2).map((b) => ({ b, f: resolveRef(state, note.id, b.value)[0], m: b.max ? resolveRef(state, note.id, b.max)[0] : undefined })).filter((x) => x.f);
   if (!rows.length) return null;
   return <div className="absolute bottom-0 inset-x-0 space-y-px">{rows.map(({ b, f, m }) => <ResourceBar key={b.id} field={f!} maxField={m} color={b.color} height={4} showNumbers={false} compact look={{ radius: 0, border: "transparent" }} />)}</div>;

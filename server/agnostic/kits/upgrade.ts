@@ -21,7 +21,7 @@ import { fixArrowsAndBows, mergeDuplicateItems } from "../itemCleanup";
 import { appendNodes, insertNodes, readNodeBack, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, block, isSummaryBlock, type DocNode } from "./doc";
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
 import { ensureCraftGuide } from "./caGuide";
-import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
+import { SHIFT_KEY, SHIFT_GROUP_KEY, SHIFT_SHARE_KEY, SHIFT_SHARE_LABEL, SHIFT_SHARE_HELP } from "@shared/agnostic/shapeshift";
 import { shouldBecomeDateField } from "@shared/calendar";
 import { skillRollName, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, WEAPON_TYPE_FIELD, WEAPON_TYPE_LABEL, WEAPON_TYPE_HELP, NO_WEAPON_TYPE, LEGACY_WEAPON_TYPES, WEAPON_REACH_FIELD, WEAPON_HANDS_FIELD,
   WEAPON_ATTACK_ATTR_FIELD, WEAPON_ATTACK_ATTR_LABEL, WEAPON_ATTACK_ATTR_HELP, weaponAttackAttrFormula,
@@ -70,7 +70,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 83;
+export const CA_KIT_LEVEL = 84;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -178,6 +178,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 81) await upgrade81(store);
   if (level < 82) await upgrade82(store);
   if (level < 83) await upgrade83(store);
+  if (level < 84) await upgrade84(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -4200,4 +4201,28 @@ async function upgrade83(store: ScopeStore) {
     });
   }
   if (weapons.length) console.log(`[agnostic] CA kit: ${weapons.length} weapon(s) say how they're held again${asked.length ? ` (as asked: ${asked.join("; ")})` : ""}`);
+}
+
+// --------------------------------------------------------------------------- level 84
+/**
+ * Level 84: a shape can share its rank and resources with the creature's
+ * other shapes, or keep its own (the default). Every ability gets the box,
+ * off, right after its Creature number; nothing shares until it's ticked.
+ */
+async function upgrade84(store: ScopeStore) {
+  let added = 0;
+  await store.run(async (cs) => {
+    for (const n of Array.from(store.notes.values())) {
+      if (n.type !== "ability") continue;
+      const have = store.fieldsByNote.get(n.id);
+      if (!have || have.get(SHIFT_SHARE_KEY)) continue;
+      const order = Math.max(0, ...Array.from(have.values()).map((x) => x.sortOrder)) + 1;
+      await store.putField({
+        id: randomUUID(), noteId: n.id, key: SHIFT_SHARE_KEY, label: SHIFT_SHARE_LABEL, type: "boolean", value: false, formula: null,
+        options: { tooltip: SHIFT_SHARE_HELP }, acl: { view: "inherit", edit: "inherit" }, sortOrder: order, templateFieldId: null,
+      }, cs);
+      added++;
+    }
+  });
+  if (added) console.log(`[agnostic] CA kit: ${added} abilit${added === 1 ? "y" : "ies"} can now share values between shapes`);
 }

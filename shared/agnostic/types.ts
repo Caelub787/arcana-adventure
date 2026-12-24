@@ -260,6 +260,8 @@ export interface AgNote {
    * works it out and says, and the screen doesn't have to go looking.
    */
   shiftGroup?: number;
+  /** Set by the server: this shape shares its rank and resources with the creature's other shared shapes. */
+  shiftShared?: boolean;
   /**
    * Set per viewer, never stored: all this person gets of this sheet is its
    * card on the player tracker, because the GM pinned it there. They can watch

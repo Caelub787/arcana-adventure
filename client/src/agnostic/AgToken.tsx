@@ -5,6 +5,7 @@ import React from "react";
 import type { AgTokenBar, AgNote } from "@shared/agnostic/types";
 import { Portrait } from "./widgets";
 import { canViewNote } from "@shared/agnostic/acl";
+import { tokenBarsOf } from "@shared/agnostic/shapeshift";
 import { playersOfNote } from "@shared/agnostic/types";
 import { useAgMaybe, resolveRef } from "./hooks";
 import { ResourceBar } from "./widgets";
@@ -16,7 +17,7 @@ export function AgTokenOverlay({ noteId, tokenSize, showName = true, showBars = 
   const { state, viewer } = ag;
   const note = state.notes.get(noteId);
   if (!note || !canViewNote(note, viewer)) return null;
-  const bars: AgTokenBar[] = note.tokenBars ?? state.settings?.tokenBarsByType?.[note.type] ?? [];
+  const bars: AgTokenBar[] = tokenBarsOf(note, state.settings?.tokenBarsByType);
   const resolved = showBars ? bars.map((b) => ({ b, f: resolveRef(state, noteId, b.value)[0], m: b.max ? resolveRef(state, noteId, b.max)[0] : undefined })).filter((x) => x.f) : [];
   const barH = Math.max(5, Math.min(10, tokenSize / 8));
   return (

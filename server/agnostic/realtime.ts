@@ -22,7 +22,7 @@ import type { AgClientMsg, AgServerMsg, AgActionView, AgEntityKind } from "@shar
 import { getStore, peekStore, sweepStores, type ChangeSet, type ScopeStore } from "./store";
 import { cardForNote, trackerRefs } from "@shared/agnostic/tracker";
 import { asPlayable, shiftIndexOf, shiftWorld } from "./shift";
-import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
+import { SHIFT_KEY, SHIFT_GROUP_KEY, SHIFT_SHARE_KEY } from "@shared/agnostic/shapeshift";
 import { resolveScopeAccess, resolveScopeAccessCached, scopeMembers } from "./access";
 import { runOp, OpError, type HostHooks } from "./ops";
 import * as docs from "./docs";
@@ -37,6 +37,8 @@ interface ScopeSub {
   store: ScopeStore;
   /** What this connection currently holds, per entity kind (so we know what to remove). */
   sent: Record<Kind, Set<string>>;
+  /** Values this connection holds as a tracker card's only (trackerFieldView), not as the whole field. */
+  cardOnly: Set<string>;
   off: () => void;
 }
 
@@ -131,11 +133,18 @@ function visible(store: ScopeStore, kind: Kind, id: string, viewer: AgViewer): u
     case "note": {
       const n = store.notes.get(id);
       if (!n) return null;
-      if (!canViewNote(seen(id)!, viewer)) return viewer.isGM ? null : trackerNoteView(store, n);
       // Which creature it's a shape of: the ability that says so may be one
-      // this person can't see, so the sheet carries the answer.
-      const g = shiftIndexOf(store).group.get(n.id);
-      return g ? { ...n, shiftGroup: g } : n;
+      // this person can't see, so the sheet carries the answer. A tracker card
+      // carries it too: a token shows the creature's bars whichever shape it's in.
+      const ix = shiftIndexOf(store);
+      const g = ix.group.get(n.id);
+      const shift = g ? { shiftGroup: g, ...(ix.shared.has(n.id) ? { shiftShared: true } : {}) } : null;
+      if (!canViewNote(seen(id)!, viewer)) {
+        if (viewer.isGM) return null;
+        const card = trackerNoteView(store, n);
+        return card && shift ? { ...card, ...shift } : card;
+      }
+      return shift ? { ...n, ...shift } : n;
     }
     case "field": {
       const f = store.fields.get(id); const n = f && seen(f.noteId);
@@ -161,19 +170,49 @@ function visible(store: ScopeStore, kind: Kind, id: string, viewer: AgViewer): u
   }
 }
 
+/** True when this person only gets the value as part of a tracker card (trackerFieldView). */
+function cardOnlyField(store: ScopeStore, id: string, viewer: AgViewer): boolean {
+  if (viewer.isGM) return false;
+  const f = store.fields.get(id);
+  const n = f && asPlayable(store, store.notes.get(f.noteId));
+  return !!f && !!n && !canViewField(f, n, viewer);
+}
+function noteSent(sub: ScopeSub, kind: Kind, id: string) {
+  sub.sent[kind].add(id);
+  if (kind !== "field") return;
+  if (cardOnlyField(sub.store, id, sub.viewer)) sub.cardOnly.add(id); else sub.cardOnly.delete(id);
+}
+
 type BatchItem = { kind: Kind; item?: unknown; id?: string };
 /** What `id` now is for this viewer: an upsert, a removal, or nothing to say. */
 function entityChange(sub: ScopeSub, kind: Kind, id: string): BatchItem | null {
   const item = visible(sub.store, kind, id, sub.viewer);
   if (item) {
-    sub.sent[kind].add(id);
+    noteSent(sub, kind, id);
     return { kind, item };
   }
   if (sub.sent[kind].has(id)) {
     sub.sent[kind].delete(id);
+    sub.cardOnly.delete(id);
     return { kind, id };
   }
   return null;
+}
+
+/**
+ * The same for something that didn't change itself, only the permissions of
+ * the sheet it's on (a shift moves the owners of both shapes and of
+ * everything they carry). All that needs saying is what this person can now
+ * see, or no longer can: sending every value of every shape again, unchanged,
+ * is what made shifting slow on a phone.
+ */
+function entityRecheck(sub: ScopeSub, kind: Kind, id: string): BatchItem | null {
+  if (kind !== "note" && kind !== "component" && sub.sent[kind].has(id)) {
+    const item = visible(sub.store, kind, id, sub.viewer);
+    // Still seen, and seen the same way (a whole field, or just a card's value): nothing new.
+    if (item && (kind !== "field" || sub.cardOnly.has(id) === cardOnlyField(sub.store, id, sub.viewer))) return null;
+  }
+  return entityChange(sub, kind, id);
 }
 
 /**
@@ -207,7 +246,7 @@ function expandShift(store: ScopeStore, cs: ChangeSet) {
   let unlinked = false;
   for (const id of Array.from(cs.fields)) {
     const f = store.fields.get(id);
-    if (f && (f.key === SHIFT_KEY || f.key === SHIFT_GROUP_KEY)) addAbility(f.noteId);
+    if (f && (f.key === SHIFT_KEY || f.key === SHIFT_GROUP_KEY || f.key === SHIFT_SHARE_KEY)) addAbility(f.noteId);
   }
   for (const id of Array.from(cs.links)) {
     const l = store.links.get(id);
@@ -237,6 +276,11 @@ function expand(store: ScopeStore, cs: ChangeSet) {
 }
 
 function fanOut(store: ScopeStore, cs: ChangeSet) {
+  // What actually changed, before permission changes add everything beneath them.
+  const changed: Partial<Record<Kind, Set<string>>> = {
+    field: new Set(cs.fields), region: new Set(cs.regions), link: new Set(cs.links),
+    modifier: new Set(cs.modifiers), action: new Set(cs.actions),
+  };
   expand(store, cs);
   for (const c of Array.from(conns)) {
     const sub = c.scopes.get(store.key);
@@ -244,7 +288,13 @@ function fanOut(store: ScopeStore, cs: ChangeSet) {
     // One message per change: the client applies it all at once and renders once.
     // Removed notes are removed before their children are re-evaluated.
     const items: BatchItem[] = [];
-    const add = (kind: Kind, ids: Set<string>) => { for (const id of Array.from(ids)) { const ch = entityChange(sub, kind, id); if (ch) items.push(ch); } };
+    const add = (kind: Kind, ids: Set<string>) => {
+      const own = changed[kind];
+      for (const id of Array.from(ids)) {
+        const ch = !own || own.has(id) ? entityChange(sub, kind, id) : entityRecheck(sub, kind, id);
+        if (ch) items.push(ch);
+      }
+    };
     add("note", cs.notes); add("field", cs.fields); add("region", cs.regions); add("link", cs.links);
     add("modifier", cs.modifiers); add("action", cs.actions); add("component", cs.components);
     const settings = cs.settings && store.settings ? store.settings : undefined;
@@ -296,12 +346,12 @@ async function subscribeScope(c: Conn, scope: AgScope) {
   const [store, members] = await Promise.all([getStore(scope), scopeMembers(scope)]);
   c.scopes.get(key)?.off();
   // Fan-out is one listener per store (ensureFanout), not one per connection.
-  const sub: ScopeSub = { scope, viewer, store, sent: emptySent(), off: () => {} };
+  const sub: ScopeSub = { scope, viewer, store, sent: emptySent(), cardOnly: new Set(), off: () => {} };
   c.scopes.set(key, sub);
   ensureFanout(store);
   const pick = <T,>(kind: Kind, ids: Iterable<string>) => {
     const out: T[] = [];
-    for (const id of Array.from(ids)) { const v = visible(store, kind, id, viewer); if (v) { sub.sent[kind].add(id); out.push(v as T); } }
+    for (const id of Array.from(ids)) { const v = visible(store, kind, id, viewer); if (v) { noteSent(sub, kind, id); out.push(v as T); } }
     return out;
   };
   send(c, {

@@ -6,6 +6,7 @@
 import { describe, it, expect } from "vitest";
 import {
   abilitiesOf, abilityGroup, carryPool, formsOf, groupOf, groupOfSheet, sameCreature, shiftCarries, shiftSettings,
+  shiftIndex, sharedShapes, shiftAbilityOf, shareLead, tokenBarsOf,
   type ShiftField, type ShiftWorld,
 } from "./shapeshift";
 
@@ -227,5 +228,56 @@ describe("the campaign's settings after a shift", () => {
   it("doesn't leave the creature on the tracker twice if the new shape was already pinned", () => {
     const s = { ...settings(), tracker: { placement: "left", pinned: ["austin", "rowan", "bear"] } };
     expect(shiftSettings(s, "rowan", "bear")!.tracker.pinned).toEqual(["austin", "bear"]);
+  });
+});
+
+describe("shapes that share their values", () => {
+  const sharing = (group: number) => ({ type: "ability", values: { shapeshift: true, shift_group: group, shift_shared: true } });
+  // A druid who keeps her own values, three beasts that share, one more that keeps its own.
+  const w = world(
+    { druid: { type: "character" }, bear: { type: "beast" }, wolf: { type: "beast" }, hawk: { type: "beast" }, drake: { type: "beast" },
+      a1: shifter(7), a2: sharing(7), a3: sharing(7), a4: sharing(7), a5: shifter(7) },
+    [holds("druid", "a1"), holds("bear", "a2"), holds("wolf", "a3"), holds("hawk", "a4"), holds("drake", "a5")],
+  );
+  const ix = shiftIndex(w);
+
+  it("keeps its own values unless the box is ticked", () => {
+    expect([...ix.shared].sort()).toEqual(["bear", "hawk", "wolf"]);
+    expect(sharedShapes(ix, "druid")).toEqual([]);
+    expect(sharedShapes(ix, "drake")).toEqual([]);
+  });
+  it("shares with every other shared shape of the same creature", () => {
+    expect(sharedShapes(ix, "bear").sort()).toEqual(["hawk", "wolf"]);
+  });
+  it("never shares with another creature's shapes", () => {
+    const w2 = world(
+      { bear: { type: "beast" }, wolf: { type: "beast" }, a2: sharing(7), a3: sharing(8) },
+      [holds("bear", "a2"), holds("wolf", "a3")],
+    );
+    expect(sharedShapes(shiftIndex(w2), "bear")).toEqual([]);
+  });
+  it("finds the ability that holds a shape's box", () => {
+    expect(shiftAbilityOf(w, "wolf", 7)).toBe("a3");
+    expect(shiftAbilityOf(w, "wolf", 9)).toBe(null);
+  });
+  it("takes the values from the shape being played", () => {
+    expect(shareLead(["bear", "wolf", "hawk"], (id) => id === "hawk", new Set(["bear"]))).toBe("hawk");
+  });
+  it("gives a newly ticked shape the creature's values, not the other way round", () => {
+    expect(shareLead(["bear", "wolf"], () => false, new Set(["bear"]))).toBe("wolf");
+  });
+});
+
+describe("the bars over a token", () => {
+  const byType = {
+    character: [{ id: "hp", value: "hp" }, { id: "en", value: "energy" }],
+    beast: [{ id: "hp", value: "hp" }],
+  };
+  it("go by the kind of sheet", () => expect(tokenBarsOf({ type: "beast" }, byType).map((b) => b.id)).toEqual(["hp"]));
+  it("stay a character's on a shape it has shifted into, energy and all", () => {
+    expect(tokenBarsOf({ type: "beast", shiftGroup: 7 }, byType).map((b) => b.id)).toEqual(["hp", "en"]);
+  });
+  it("are the sheet's own when it has some", () => {
+    expect(tokenBarsOf({ type: "beast", shiftGroup: 7, tokenBars: [{ id: "x", value: "focus" }] }, byType).map((b) => b.id)).toEqual(["x"]);
   });
 });

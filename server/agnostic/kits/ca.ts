@@ -8,7 +8,7 @@
 // each wound is its own small sheet connected to the character, and its
 // effects are modifiers on the character.
 import { SELL_VALUE_FORMULA } from "@shared/agnostic/crafting";
-import { SHIFT_KEY, SHIFT_GROUP_KEY } from "@shared/agnostic/shapeshift";
+import { SHIFT_KEY, SHIFT_GROUP_KEY, SHIFT_SHARE_KEY, SHIFT_SHARE_LABEL, SHIFT_SHARE_HELP } from "@shared/agnostic/shapeshift";
 import { CA_ATTRS, CA_ABBR, EXTRA_SKILL_MIN, EXTRA_SKILL_MAX, DC_SAVE_EFFECT_LABEL, INIT_ATTR_EFFECT_LABEL, SKILL_ATTR_NONE, SKILL_ATTR_CHOICES } from "@shared/agnostic/caSkills";
 // What a skill's Attribute box offers is a rule, so it lives with the rules.
 export { SKILL_ATTR_NONE, SKILL_ATTR_CHOICES } from "@shared/agnostic/caSkills";
@@ -991,7 +991,8 @@ function abilityTemplate(): AgSnapshot {
   const s = new Sheet();
   s.text("description", "Description", "").text("tag_color", "Tag colour", DEFAULT_ABILITY_COLOR, { isColor: true, tooltip: "The colour of this ability's tag on its aspects, and of their cards on the character sheet." });
   s.bool(SHIFT_KEY, "Shapeshifting").tip(SHIFT_KEY, SHIFT_HELP)
-    .num(SHIFT_GROUP_KEY, "Creature", 0, { min: 0, max: 9999, tooltip: "Which creature this is. Every character or beast holding a shapeshifting ability with the same number is a shape of it. 0: not linked to anything." });
+    .num(SHIFT_GROUP_KEY, "Creature", 0, { min: 0, max: 9999, tooltip: "Which creature this is. Every character or beast holding a shapeshifting ability with the same number is a shape of it. 0: not linked to anything." })
+    .bool(SHIFT_SHARE_KEY, SHIFT_SHARE_LABEL).tip(SHIFT_SHARE_KEY, SHIFT_SHARE_HELP);
   s.region("r_gm", "GM notes", [p(t("GM only: ", { bold: {}, textStyle: { color: "#fbbf24" } }), i("notes about this ability only the GM sees."))], { view: "gm", edit: "gm" });
   return s.snapshot({ type: "ability", name: "CA Ability", description: "An ability: a set of aspects (its single uses), each with its own rolls and costs." }, abilityPage("r_gm"));
 }

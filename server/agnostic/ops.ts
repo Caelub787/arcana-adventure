@@ -16,7 +16,7 @@ import type { AgOp, AgOpResult } from "@shared/agnostic/protocol";
 import { getStore, type ChangeSet, type ScopeStore } from "./store";
 import { resolveScopeAccess } from "./access";
 import { asPlayable, formsOfNote, shiftIndexOf, shiftWorld } from "./shift";
-import { sameCreature, shiftCarries, shiftSettings } from "@shared/agnostic/shapeshift";
+import { sameCreature, shiftCarries, shiftSettings, SHIFT_SHARED_KEYS } from "@shared/agnostic/shapeshift";
 import * as snap from "./snapshot";
 import * as docs from "./docs";
 import { copySheet, markAsCopy, syncCopyOwners, syncCopiesOn } from "./copies";
@@ -583,8 +583,17 @@ export async function runOp(ctx: OpContext, body: AgOp): Promise<AgOpResult> {
         // The share of each pool, not the number in it: at 1 of 10 health you
         // come out of a bigger shape at 10 of 100, hurt exactly as badly.
         // Temporary health and energy come along as they are.
+        // Two shapes that share their values (see SHIFT_SHARE_KEY) already
+        // hold the same numbers: the exact ones go across, not a share.
         const toFields = store.fieldsByNote.get(to.id);
-        for (const c of shiftCarries(store.fieldsByNote.get(from.id), toFields)) {
+        const ix = shiftIndexOf(store);
+        if (ix.shared.has(from.id) && ix.shared.has(to.id)) {
+          const fromFields = store.fieldsByNote.get(from.id);
+          for (const key of SHIFT_SHARED_KEYS) {
+            const a = fromFields?.get(key), b = toFields?.get(key);
+            if (a && b && a.type === "number" && b.type === "number" && a.value !== b.value) await store.putField({ ...b, value: a.value }, cs);
+          }
+        } else for (const c of shiftCarries(store.fieldsByNote.get(from.id), toFields)) {
           const f = toFields?.get(c.key);
           if (f) await store.putField({ ...f, value: c.value }, cs);
         }
