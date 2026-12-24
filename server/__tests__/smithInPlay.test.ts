@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("../agnostic/snapshot", () => ({ createFromSnapshot: vi.fn(), copyNotes: vi.fn(), takeSnapshot: vi.fn() }));
 vi.mock("../agnostic/ops", () => ({ runOp: vi.fn(async () => ({ ok: true })) }));
 
-import { runTune, findSheet, reachOf, baseOf, holdersOf, carriedText, runPcTurn } from "../itemSmithChat";
+import { runTune, findSheet, reachOf, baseOf, holdersOf, carriedText, itemsText, sameThing, runPcTurn } from "../itemSmithChat";
 import { readAnswer } from "../itemSmithPc";
 import * as pc from "../itemSmithPc";
 import { defaultWeaponDie } from "@shared/agnostic/weaponDice";
@@ -177,7 +177,7 @@ describe("a whole turn on the owner's computer", () => {
   beforeEach(() => { pc.clearQueue(); pc.forgetPc(); });
 
   const answer = async (s: any, said: any) => {
-    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "go" });
+    const turn = runPcTurn({ smith: { ownerEmail: "o@e.com", api: null } as any, store: s, history: [], message: "go", act: { viewer: { isGM: true, userId: "gm" }, host: {} } as any });
     for (let i = 0; i < 200; i++) {
       const job = pc.claim();
       if (job) { pc.finish(job.id, readAnswer(said)!); break; }
@@ -239,6 +239,66 @@ describe("a whole turn on the owner's computer", () => {
     // A bow already exists (and Candace has a copy): that one is used, not a third.
     expect(Array.from(w.store.notes.values()).filter((x: any) => !x.isTemplate && x.name === "Bow")).toHaveLength(2);
     expect(out.reply, out.reply).toMatch(/already an item called "Bow"/);
+  });
+
+  it("treats one and many as the same thing", () => {
+    expect(sameThing("Ration", "Rations")).toBe(true);
+    expect(sameThing("arrow", "Arrows")).toBe(true);
+    expect(sameThing("Trail  Rations", "trail ration")).toBe(true);
+    expect(sameThing("Glass", "Glass")).toBe(true);
+    expect(sameThing("Bow", "Bowl")).toBe(false);
+    expect(sameThing("", "")).toBe(false);
+  });
+
+  it("doesn't make a Ration when there are Rations, and gives those instead", async () => {
+    const w = campaign();
+    w.note("rations", "Rations", "item");
+    const out = await answer(w.store, {
+      reply: "ok",
+      make: [{ template: "CA Weapon", type: "item", name: "Ration", values: [], note: "" }],
+      give: [{ sheet: "Ration", to: "Ivy", qty: "2", note: "" }],
+    });
+    expect(Array.from(w.store.notes.values()).filter((x: any) => /^rations?$/i.test(x.name))).toHaveLength(1);
+    expect(out.reply).toMatch(/already an item called "Rations"/);
+    const ops = await import("../agnostic/ops");
+    expect(vi.mocked(ops.runOp).mock.calls.at(-1)?.[1]).toMatchObject({ op: "note.attach", noteId: "rations", hostNoteId: "ivy" });
+  });
+
+  it("gives a copy of something only one person has, and they keep theirs", async () => {
+    const w = campaign();
+    const snap = await import("../agnostic/snapshot");
+    vi.mocked(snap.takeSnapshot).mockResolvedValue({} as any);
+    vi.mocked(snap.createFromSnapshot).mockImplementation(async (store: any, _s: any, opts: any) => {
+      const id = `copy-${store.notes.size}`;
+      store.notes.set(id, { id, name: opts.name, type: "item", folder: opts.folder, isTemplate: false, ownerIds: [], copyOf: opts.copyOf });
+      store.fieldsByNote.set(id, new Map([["qty", { key: "qty", value: 1, noteId: id }]]));
+      return store.notes.get(id);
+    });
+    // A torch the GM put straight onto Bram: there is no other Torch.
+    w.note("torch", "Torch", "item", { copyOf: "tpl" });
+    w.carry("bram", "torch");
+    await answer(w.store, {
+      reply: "ok",
+      make: [{ template: "CA Weapon", type: "item", name: "Torch", values: [], note: "" }],
+      give: [{ sheet: "Torch", to: "Ivy", qty: "3", note: "" }],
+    });
+    const torches = Array.from(w.store.notes.values()).filter((x: any) => x.name === "Torch");
+    expect(torches).toHaveLength(2);
+    const given = torches.find((x: any) => x.id !== "torch")!;
+    expect(given.copyOf).toBe("torch");
+    expect(w.store.fieldsByNote.get(given.id).get("qty").value).toBe(3);
+    const ops = await import("../agnostic/ops");
+    expect(vi.mocked(ops.runOp).mock.calls.at(-1)?.[1]).toMatchObject({ op: "note.attach", noteId: given.id, hostNoteId: "ivy" });
+    // Bram keeps his.
+    expect(holdersOf(w.store, w.store.notes.get("torch")).map((n: any) => n.id)).toEqual(["bram"]);
+  });
+
+  it("tells the computer every item the campaign has, once each", () => {
+    const w = campaign();
+    const said = itemsText(w.store);
+    expect(said).toMatch(/Bow/);
+    expect(said).toMatch(/Dagger/);
+    expect(said.match(/Dagger/g)).toHaveLength(1);
   });
 
   it("tells the computer what each character is carrying", () => {

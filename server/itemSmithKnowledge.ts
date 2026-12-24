@@ -472,8 +472,12 @@ Candace" is ONE Rations item, made once and given twice. Never two items
 with the same name. And if the campaign already has the thing (someone
 carries it, or the GM names something that exists), give that one rather
 than making another: a second item with a name that is already taken is not
-made, and the one already there is used instead. If it needs to be
-different, change it, or give the new one its own name.
+made, and the one already there is used instead. The same goes for the same
+thing under a different name: if the GM asks for "rations" and the campaign
+has Trail Rations, give Trail Rations. The list of items the campaign
+already has is given to you each turn; check it before every make. Only
+make an item when nothing on that list is the thing asked for. If it needs
+to be different, change it, or give the new one its own name.
 
 **Everybody's.** "The daggers for all players", "every dagger", "all the
 daggers": set "every_copy" to true, and every copy anybody carries changes

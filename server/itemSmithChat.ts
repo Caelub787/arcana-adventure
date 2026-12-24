@@ -221,10 +221,11 @@ async function runDraft(store: ScopeStore, input: any): Promise<{ made: DraftRes
     // into two different things, so a change to one missed the other. The one
     // already there is used: the gives and tunes that name it reach it.
     if (template.type === "item") {
-      // The item itself, not somebody's copy of it: giving a copy would move it
-      // off the person carrying it.
-      const there = Array.from(store.notes.values()).find((n) => !n.isTemplate && n.type === "item" && sameName(n.name, name)
-        && baseOf(store, n).id === n.id && !holdersOf(store, n).length);
+      // The item itself where there is one, else the one somebody carries (a
+      // thing the GM put straight onto a character): giving it hands over a
+      // copy of it, and the person who has it keeps theirs (see runGive).
+      const items = Array.from(store.notes.values()).filter((n) => !n.isTemplate && n.type === "item" && sameThing(n.name, name));
+      const there = items.find((n) => baseOf(store, n).id === n.id && !holdersOf(store, n).length) ?? items[0];
       if (there) {
         failed.push(`There's already an item called "${there.name}", so a second one wasn't made: that one is used as it is. To make it different, change it instead, or give the new one its own name.`);
         continue;
@@ -888,6 +889,8 @@ export function findSheet(
   for (const found of [
     real.filter((n) => n.name === want),
     real.filter((n) => loose(n.name) === loose(want)),
+    // "Ration" for the Rations: the same thing, so that one.
+    real.filter((n) => sameThing(n.name, want)),
   ]) {
     let match = found;
     if (on?.note && match.length) {
@@ -921,8 +924,15 @@ export function findSheet(
   return { why: `there is no sheet called "${want}"${near.length ? `. Did you mean: ${near.map((n) => n.name).join(", ")}?` : ""}` };
 }
 
-/** The same name, however it was typed: case and spacing don't make two things different. */
-const sameName = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, " ").trim() === b.toLowerCase().replace(/\s+/g, " ").trim();
+/**
+ * The same thing, however it was typed: case, spacing and one or many don't
+ * make two things different. "Ration" and "Rations" are one item.
+ */
+export function sameThing(a: string, b: string): boolean {
+  const one = (s: string) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").trim().split(" ")
+    .map((w) => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w)).join(" ");
+  return !!one(a) && one(a) === one(b);
+}
 
 /** The characters (or other sheets) a sheet is on: an item in Candace's inventory is on Candace. */
 export function holdersOf(store: ScopeStore, note: AgNote): AgNote[] {
@@ -984,6 +994,30 @@ async function runGive(store: ScopeStore, act: Acting, gifts: Gift[]): Promise<{
     if (!who.note) { failed.push(`Couldn't give "${what.note.name}" to "${g?.to}": ${who.why}`); continue; }
 
     const n = Math.max(1, Math.min(1000, Math.round(Number(g?.qty) || 1)));
+    // Somebody else's: what goes over is a copy of the item it came from, or of
+    // theirs when that is the item itself. Handing over theirs would take it off them.
+    const holders = holdersOf(store, what.note);
+    if (holders.length && !holders.some((h) => h.id === who.note!.id)) {
+      const base = baseOf(store, what.note);
+      if (base.id !== what.note.id) what.note = base;
+      else {
+        try {
+          const source = what.note;
+          const { copySheet } = await import("./agnostic/copies");
+          const copy = await store.run(async (cs) => {
+            const c = await copySheet(store, source.id, cs, { folder: source.folder, ownerIds: [] });
+            await store.putNote({ ...c, copyOf: source.id }, cs);
+            const q = store.fieldsByNote.get(c.id)?.get("qty");
+            if (q) await store.putField({ ...q, value: n }, cs);
+            return store.notes.get(c.id)!;
+          });
+          what.note = copy;
+        } catch (e: any) {
+          failed.push(`Couldn't copy "${what.note.name}" for "${who.note.name}": ${String(e?.message || e).slice(0, 200)}`);
+          continue;
+        }
+      }
+    }
     try {
       // A sheet still waiting for review goes over anyway, and stays
       // waiting.
@@ -1115,6 +1149,30 @@ export function carriedText(store: ScopeStore): string {
   return lines.length
     ? ["What each character carries (item, then its rolls). Each is a copy of the item it was handed out from:", ...lines].join("\n")
     : "Nobody is carrying anything yet.";
+}
+
+/**
+ * Every item the campaign already has, once each, so the smith gives the one
+ * that is there rather than making another of the same thing under a new name.
+ */
+export function itemsText(store: ScopeStore): string {
+  const seen = new Map<string, string>();
+  const items = Array.from(store.notes.values())
+    .filter((n) => !n.isTemplate && n.type === "item" && baseOf(store, n).id === n.id)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  for (const n of items) {
+    const key = n.name.toLowerCase().replace(/\s+/g, " ").trim();
+    if (!key || seen.has(key)) continue;
+    const kind = store.fieldsByNote.get(n.id)?.get("item_type")?.value;
+    seen.set(key, `${n.name}${typeof kind === "string" && kind ? ` (${kind})` : ""}`);
+  }
+  const names = Array.from(seen.values());
+  if (!names.length) return "The campaign has no items yet.";
+  return [
+    "Items this campaign already has. When the GM asks for one of these, or for the same thing under another name",
+    "(\"rations\" for Trail Rations), give the one that is here. Never make a new item for something on this list:",
+    names.slice(0, 250).join("; ") + (names.length > 250 ? `; ...and ${names.length - 250} more` : ""),
+  ].join("\n");
 }
 
 /** The kinds of sheet that hold other sheets. */
@@ -1287,6 +1345,7 @@ function askText(store: ScopeStore, history: TurnInput["history"], message: stri
   return [
     receiversText(store),
     carriedText(store),
+    itemsText(store),
     waitingText(store),
     said,
     `# The GM has just said\n\n${message}`,
@@ -1449,7 +1508,7 @@ export async function runApiTurn({ smith, store, history, message, act }: TurnIn
   // Everything that changes goes here, after the last cached block.
   const messages: Anthropic.MessageParam[] = [
     ...history.map((h) => ({ role: h.role, content: h.text } as Anthropic.MessageParam)),
-    { role: "user", content: `${receiversText(store)}\n\n${carriedText(store)}\n\n${waitingText(store)}\n\n---\n\n${message}` },
+    { role: "user", content: `${receiversText(store)}\n\n${carriedText(store)}\n\n${itemsText(store)}\n\n${waitingText(store)}\n\n---\n\n${message}` },
   ];
 
   const drafted: DraftResult[] = [];
