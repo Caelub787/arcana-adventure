@@ -17,6 +17,7 @@ import { homeFolderFor } from "@shared/agnostic/homeFolders";
 import { refreshSpeciesChoices } from "../species";
 import { applyWeaponType, refreshWeaponTypeChoices, kindOf, weaponsOfKind } from "../weaponTypes";
 import { syncCopyOwners } from "../copies";
+import { bringBackSkills, isSkillPick } from "../skills";
 import { fixArrowsAndBows, mergeDuplicateItems } from "../itemCleanup";
 import { appendNodes, insertNodes, readNodeBack, p, t, h, icon, muted, val, button, pAlign, hr, section, tip, block, isSummaryBlock, type DocNode } from "./doc";
 import { applyCACrafting, giveCopies, STARTER_SCROLLS, STARTER_BREW_EFFECTS, updateWeaponBlueprints, CA_CRAFT_FOLDER } from "./caCrafting";
@@ -70,7 +71,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 86;
+export const CA_KIT_LEVEL = 87;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -181,6 +182,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 84) await upgrade84(store);
   if (level < 85) await upgrade85(store);
   if (level < 86) await upgrade86(store);
+  if (level < 87) await upgrade87(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -4291,4 +4293,38 @@ async function upgrade86(store: ScopeStore) {
     }
   });
   if (n) console.log(`[agnostic] CA kit: ${n} item(s) in someone's inventory are now theirs to see`);
+}
+
+// --------------------------------------------------------------------------- level 87
+/**
+ * Level 87: a sheet that has lost every one of its skills gets them back.
+ *
+ * Every character, NPC and beast starts with skills, so one with none at all
+ * has lost them (a template update that dropped what the template no longer
+ * had could do it, and no longer can). They come back from the newest saved
+ * version of the sheet that still had them, with the numbers it had then;
+ * failing that, from the sheet's template, as a new character gets them.
+ * Anything still on the sheet is left alone.
+ */
+async function upgrade87(store: ScopeStore) {
+  const PEOPLE = new Set(["character", "npc", "beast"]);
+  const lost = Array.from(store.notes.values()).filter((n) =>
+    !n.isTemplate && PEOPLE.has(n.type) && !Array.from(store.fieldsByNote.get(n.id)?.values() ?? []).some(isSkillPick));
+  for (const n of lost) {
+    let from: Parameters<typeof bringBackSkills>[2] | null = null;
+    let fromTemplate = false;
+    for (const v of await repo.listVersions(n.id)) {
+      const got = await repo.getVersion(v.id);
+      if (got?.snapshot.fields.some(isSkillPick)) { from = got.snapshot; break; }
+    }
+    if (!from && n.templateId && store.notes.get(n.templateId)?.isTemplate) {
+      const t = await snap.takeSnapshot(store, n.templateId);
+      if (t.fields.some(isSkillPick)) { from = t; fromTemplate = true; }
+    }
+    if (!from) continue;
+    const source = from;
+    let back = 0;
+    await store.run(async (cs) => { back = await bringBackSkills(store, n.id, source, cs, { fromTemplate }); });
+    if (back) console.log(`[agnostic] CA kit: ${back} skill(s) are back on ${n.name || "a sheet"} (from ${fromTemplate ? "its template" : "a saved version"})`);
+  }
 }
