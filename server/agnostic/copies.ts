@@ -11,6 +11,7 @@
 //     a sword's runes, a bag's contents.
 import { randomUUID } from "crypto";
 import type { AgNote } from "@shared/agnostic/types";
+import { isCarried } from "@shared/agnostic/acl";
 import type { ChangeSet, ScopeStore } from "./store";
 import * as snap from "./snapshot";
 
@@ -48,7 +49,7 @@ export async function markAsCopy(store: ScopeStore, noteId: string, cs: ChangeSe
 }
 
 /**
- * A copy is seen and used by whoever has the sheets it's attached to: its users
+ * A copy, or any item, is seen and used by whoever has the sheets it's on: its users
  * become their owners and users (all of them, if it's on several), or nobody
  * (GM only) when it's on nothing. Who may change it is worked out when they
  * try (withCarriers): its owners, and the owners of the sheets it's on. Then
@@ -58,7 +59,9 @@ export async function syncCopyOwners(store: ScopeStore, noteId: string, cs: Chan
   const n = store.notes.get(noteId);
   if (!n || seen.has(noteId)) return;
   seen.add(noteId);
-  if (n.copyOf && !n.isTemplate) {
+  // Copies, and items: an original that went straight into an inventory is
+  // seen by whoever carries it too.
+  if (isCarried(n)) {
     const on = store.linksOf(noteId).filter((l) => l.fromNoteId === noteId).map((l) => store.notes.get(l.toNoteId)).filter((x): x is AgNote => !!x);
     const users = Array.from(new Set(on.flatMap((x) => [...x.ownerIds, ...(x.userIds ?? [])]))).filter((u) => !n.ownerIds.includes(u)).sort();
     if (users.join(",") !== [...(n.userIds ?? [])].sort().join(",")) await store.putNote({ ...n, userIds: users }, cs, true);
@@ -66,7 +69,7 @@ export async function syncCopyOwners(store: ScopeStore, noteId: string, cs: Chan
   for (const l of store.linksOf(noteId)) {
     if (l.toNoteId !== noteId) continue;
     const child = store.notes.get(l.fromNoteId);
-    if (child?.copyOf) await syncCopyOwners(store, child.id, cs, seen);
+    if (child && isCarried(child)) await syncCopyOwners(store, child.id, cs, seen);
   }
 }
 
@@ -74,6 +77,7 @@ export async function syncCopyOwners(store: ScopeStore, noteId: string, cs: Chan
 export async function syncCopiesOn(store: ScopeStore, hostId: string, cs: ChangeSet) {
   for (const l of store.linksOf(hostId)) {
     if (l.toNoteId !== hostId) continue;
-    if (store.notes.get(l.fromNoteId)?.copyOf) await syncCopyOwners(store, l.fromNoteId, cs);
+    const n = store.notes.get(l.fromNoteId);
+    if (n && isCarried(n)) await syncCopyOwners(store, l.fromNoteId, cs);
   }
 }

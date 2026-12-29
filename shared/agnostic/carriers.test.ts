@@ -60,10 +60,20 @@ describe("what a sheet carries", () => {
     expect(held(picked).ownerIds.sort()).toEqual(["p1", "p2"]);
   });
 
-  it("leaves originals and templates as they are", () => {
-    expect(held(original)).toBe(original);
+  it("counts an original item that went straight into the inventory too", () => {
+    expect(canEditField(field("bow", "equipped"), held(original), player)).toBe(true);
+  });
+
+  it("stops being theirs once it's taken off", () => {
+    const off = (id: string) => (id === "sword" ? [] : carriers(id));
+    expect(canEditField(field("sword", "equipped"), withCarriers(sword, off), player)).toBe(false);
+  });
+
+  it("leaves templates, and other sheets that aren't anybody's copy, as they are", () => {
     const tpl = note("tpl", { copyOf: "x", isTemplate: true });
     expect(withCarriers(tpl, () => [rowan])).toBe(tpl);
+    const shared = note("wild", { type: "ability" });
+    expect(withCarriers(shared, () => [rowan])).toBe(shared);
   });
 
   it("doesn't loop on sheets carried in a circle", () => {

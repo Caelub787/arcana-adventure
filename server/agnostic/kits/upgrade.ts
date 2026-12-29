@@ -70,7 +70,7 @@ import { fold } from "./doc";
 import { folderForTemplate } from "./caCrafting";
 
 /** Bump when adding a step below. */
-export const CA_KIT_LEVEL = 85;
+export const CA_KIT_LEVEL = 86;
 const marker = (key: string) => `kit-upgrade:${key}`;
 
 /** A scope that was just filled with the current kit needs no upgrades. */
@@ -180,6 +180,7 @@ export async function upgradeCAKit(store: ScopeStore) {
   if (level < 83) await upgrade83(store);
   if (level < 84) await upgrade84(store);
   if (level < 85) await upgrade85(store);
+  if (level < 86) await upgrade86(store);
   await repo.setSeedLevel(marker(store.key), CA_KIT_LEVEL);
   console.log(`[agnostic] CA kit: ${store.key} brought up to level ${CA_KIT_LEVEL}`);
 }
@@ -4268,4 +4269,26 @@ async function upgrade85(store: ScopeStore) {
     });
   }
   if (ladders) console.log(`[agnostic] CA kit: the rank ladder is up to date on ${ladders} sheet(s)`);
+}
+
+// --------------------------------------------------------------------------- level 86
+/**
+ * Level 86: an item in someone's inventory is fully theirs, original or copy.
+ *
+ * Copies already followed the sheets they're on. An original that went
+ * straight into an inventory didn't, so the player carrying it couldn't even
+ * see it. From now on every item does (syncCopyOwners); this brings the ones
+ * already carried up to date once.
+ */
+async function upgrade86(store: ScopeStore) {
+  let n = 0;
+  await store.run(async (cs) => {
+    for (const note of Array.from(store.notes.values())) {
+      if (note.isTemplate || note.copyOf || note.type !== "item") continue;
+      const before = [...(note.userIds ?? [])].sort().join(",");
+      await syncCopyOwners(store, note.id, cs);
+      if ([...(store.notes.get(note.id)?.userIds ?? [])].sort().join(",") !== before) n++;
+    }
+  });
+  if (n) console.log(`[agnostic] CA kit: ${n} item(s) in someone's inventory are now theirs to see`);
 }

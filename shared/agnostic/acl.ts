@@ -108,17 +108,27 @@ export function mayPlayNote(note: Pick<AgNote, "ownerIds" | "userIds">, userId: 
 }
 
 /**
- * Whoever can change a sheet can change what it carries. A copy (an item
- * given to a character, the bag it's in, the gem in that bag) counts the
- * owners of the sheets it's on as its own owners too, all the way up:
- * equipping a sword is changing the sword, and it's the person who can
- * change the character who does it. Its GM-picked owners keep it as well.
+ * Sheets that belong to whoever carries them: anybody's copy (an item given
+ * to a character, an ability learned), and any item at all, so an original
+ * that went straight into someone's inventory is theirs too. Nothing sitting
+ * on its own in the library is carried by anyone.
+ */
+export const isCarried = (n: Pick<AgNote, "copyOf" | "type" | "isTemplate">) => !n.isTemplate && (!!n.copyOf || n.type === "item");
+
+/**
+ * Whoever can change a sheet can change what it carries, fully, the way they
+ * change the sheet itself, for as long as it's there. A carried sheet (an
+ * item in a character's inventory, the bag it's in, the gem in that bag)
+ * counts the owners of the sheets it's on as its own owners, all the way up:
+ * equipping a sword is changing the sword, and it's the person who can change
+ * the character who does it. Taken off, it's no longer theirs. Its GM-picked
+ * owners keep it as well.
  *
  * `carriers` gives the sheets a sheet is on (its links going out), each as
  * the person playing it sees it.
  */
 export function withCarriers(note: AgNote, carriers: (id: string) => AgNote[]): AgNote {
-  if (!note.copyOf || note.isTemplate) return note;
+  if (!isCarried(note)) return note;
   const owners = new Set(note.ownerIds);
   const seen = new Set<string>();
   const walk = (id: string) => {
@@ -127,7 +137,7 @@ export function withCarriers(note: AgNote, carriers: (id: string) => AgNote[]): 
     for (const h of carriers(id)) {
       if (h.isTemplate) continue;
       for (const o of h.ownerIds) owners.add(o);
-      if (h.copyOf) walk(h.id);
+      if (isCarried(h)) walk(h.id);
     }
   };
   walk(note.id);
