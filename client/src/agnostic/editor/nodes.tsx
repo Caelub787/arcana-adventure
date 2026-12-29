@@ -2,7 +2,10 @@
 // values live in the data layer, restricted text lives in its own region doc.
 // The document only says where things go.
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { Node, mergeAttributes } from "@tiptap/core";
+import { Node, Extension, mergeAttributes } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import type { Node as PMNode } from "@tiptap/pm/model";
+import { ySyncPluginKey } from "@tiptap/y-tiptap";
 import { NodeViewWrapper, NodeViewContent, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import * as Y from "yjs";
 import { Settings2, GripVertical, Trash2, Lock, EyeOff, LayoutGrid, Check, Plus, Minus, ArrowUp, ArrowDown, ChevronRight, ChevronLeft } from "lucide-react";
@@ -185,7 +188,7 @@ function FieldBlockView(p: NodeViewProps) {
     <Shell
       selected={p.selected} editable={p.editor.isEditable} label="value"
       frame={{ look, onLook: lookUpdater(p), height: fieldHeight(a.display, look) }}
-      tools={<><ConfigPopover title={a.display === "bar" ? "Resource bar" : "Value block"} look={{ value: look, onChange: (l) => p.updateAttributes({ look: l, color: "" }), kind: lookKindFor(a.display, false) }}><FieldConfig attrs={a} update={p.updateAttributes} noteId={ctx.noteId} block /></ConfigPopover><ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton></>}
+      tools={<><ConfigPopover title={a.display === "bar" ? "Resource bar" : "Value block"} look={{ value: look, onChange: (l) => p.updateAttributes({ look: l, color: "" }), kind: lookKindFor(a.display, false) }}><FieldConfig attrs={a} update={p.updateAttributes} noteId={ctx.noteId} block /></ConfigPopover><ToolButton title="Remove" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton></>}
     >
       {(live) => <div contentEditable={false} className="py-0.5">{a.ref ? <FieldDisplay blockTip noteId={ctx.noteId} refPath={a.ref} maxRef={a.maxRef || undefined} display={a.display} label={a.label || undefined} showLabel={a.showLabel !== false} look={live?.height ? { ...look, height: live.height } : look} /> : <span className="text-xs text-stone-500">Choose a value (⚙)</span>}</div>}
     </Shell>
@@ -248,7 +251,7 @@ function RegionBlockView(p: NodeViewProps) {
         <RegionAcl regionId={regionId} />
         <RegionLabel regionId={regionId} />
       </ConfigPopover>
-      <ToolButton title="Remove section" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
+      <ToolButton title="Remove section" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
     </>}>
       <div contentEditable={false} className={`rounded px-2 py-1 ${restricted && gmView ? "border border-dashed border-violet-700/70 bg-violet-950/20" : ""}`} data-testid={`ag-region-${regionId}`}>
         {gmView && restricted && <div className="mb-0.5"><RegionBadge regionId={regionId} /></div>}
@@ -279,7 +282,7 @@ function SecretInlineView(p: NodeViewProps) {
             <AgPanel title="Secret words" onClose={() => setAclOpen(false)} width={340} height={260} testId="ag-secret-panel">
               <div className="text-xs text-stone-300">Who can see / edit these words</div>
               <RegionAcl regionId={regionId} />
-              <button type="button" onClick={() => { setAclOpen(false); p.deleteNode(); }} className="h-8 px-2.5 rounded text-xs text-red-300 hover:bg-red-950">Remove the secret words</button>
+              <button type="button" onClick={() => { setAclOpen(false); onPurpose(p.deleteNode); }} className="h-8 px-2.5 rounded text-xs text-red-300 hover:bg-red-950">Remove the secret words</button>
             </AgPanel>
           )}
         </span>
@@ -322,7 +325,7 @@ function ColumnsView(p: NodeViewProps) {
     if (typeof pos !== "number" || n <= 2) return;
     const last = p.node.lastChild!;
     const end = pos + p.node.nodeSize - 1;
-    const go = () => p.editor.chain().deleteRange({ from: end - last.nodeSize, to: end }).run();
+    const go = () => onPurpose(() => { p.editor.chain().deleteRange({ from: end - last.nodeSize, to: end }).run(); });
     if (!last.textContent.trim()) go();
     else agConfirm("What's written in it goes too (Ctrl+Z brings it back).", { title: "Remove the last column?", confirm: "Remove" }).then((ok) => { if (ok) go(); });
   };
@@ -335,7 +338,7 @@ function ColumnsView(p: NodeViewProps) {
           <ToolButton title="One column fewer" onClick={removeColumn}><Minus className="h-3.5 w-3.5" /></ToolButton>
           <ToolButton title="One more column" onClick={addColumn}><Plus className="h-3.5 w-3.5" /></ToolButton>
           <ConfigPopover title="Columns" look={{ value: look, onChange: (l) => p.updateAttributes({ look: l }), kind: "columns" }} />
-          <ToolButton title="Remove columns" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
+          <ToolButton title="Remove columns" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
         </div>
       )}
       {/* Boxed: the frame goes round each column instead of the whole row. */}
@@ -420,7 +423,7 @@ function CanvasView(p: NodeViewProps) {
     <Shell selected={p.selected} editable={editable} label="canvas" frame={designing ? undefined : { look, onLook: lookUpdater(p) }} tools={<>
       <ToolButton title={designing ? "Done arranging" : "Arrange"} onClick={() => setDesigning(!designing)}>{designing ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <LayoutGrid className="h-3.5 w-3.5" />}</ToolButton>
       <ConfigPopover title="Canvas" look={{ value: look, onChange: (l) => p.updateAttributes({ look: l }), kind: "canvas" }} />
-      <ToolButton title="Remove canvas" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
+      <ToolButton title="Remove canvas" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
     </>}>
       {/* Tapping a box (an attribute, say) is a press, not picking out words:
           pressing one picked out every name in the canvas. */}
@@ -495,7 +498,7 @@ function ChartView(p: NodeViewProps) {
         <RefList noteId={ctx.noteId} refs={refs} onChange={(r) => p.updateAttributes({ refs: r })} />
         <Row label="Scale max"><RefPicker noteId={ctx.noteId} value={a.maxRef} placeholder="(auto)" onChange={(maxRef) => p.updateAttributes({ maxRef })} /></Row>
       </ConfigPopover>
-      <ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
+      <ToolButton title="Remove" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
     </>}>
       {(live) => <div contentEditable={false}><ChartWidget noteId={ctx.noteId} chart={a.chart} refs={refs} maxRef={a.maxRef || undefined} height={live?.height ?? height} look={look} /></div>}
     </Shell>
@@ -523,7 +526,7 @@ function LinksView(p: NodeViewProps) {
       <ConfigPopover title={config.layout === "cards" ? "Inventory / item cards" : config.layout === "icons" ? "Connections as icons" : "Connections table"} look={{ value: look, onChange: (l) => p.updateAttributes({ look: l }), kind: "links" }}>
         <LinksConfigEditor noteId={ctx.noteId} value={{ label: a.label, columns: cols, config }} onChange={(v) => p.updateAttributes({ label: v.label, columns: v.columns, config: v.config ?? {} })} />
       </ConfigPopover>
-      <ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
+      <ToolButton title="Remove" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
     </>}>
       {(live) => <div contentEditable={false}><LinksTable noteId={ctx.noteId} label={a.label} columns={cols} config={config} look={live?.height ? { ...look, height: live.height } : look} /></div>}
     </Shell>
@@ -574,7 +577,7 @@ function RollsView(p: NodeViewProps) {
       <ConfigPopover title="Rolls" look={{ value: look, onChange: (l) => p.updateAttributes({ look: l }), kind: "links" }}>
         <RollsConfig noteId={ctx.noteId} attrs={a} update={(x) => p.updateAttributes(x)} />
       </ConfigPopover>
-      <ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
+      <ToolButton title="Remove" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
     </>}>
       <div contentEditable={false}><RollsBlock noteId={ctx.noteId} attrs={{ via: a.via ?? "", costs: Array.isArray(a.costs) ? a.costs : [], color: a.color || undefined }} /></div>
     </Shell>
@@ -607,7 +610,7 @@ function EffectsView(p: NodeViewProps) {
         <Row label="Only while"><input value={a.condition ?? ""} placeholder="(always)" onChange={(e) => p.updateAttributes({ condition: e.target.value })} className="h-7 w-full bg-stone-900 border border-stone-700 rounded px-1.5 text-xs font-mono" /></Row>
         <div className="text-[10px] text-stone-500">New effects start with this condition, e.g. <span className="font-mono">equipped</span> for gear.</div>
       </ConfigPopover>
-      <ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
+      <ToolButton title="Remove" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
     </>}>
       <div contentEditable={false}><EffectsBlock noteId={ctx.noteId} attrs={{ via: a.via ?? "", condition: a.condition ?? "" }} /></div>
     </Shell>
@@ -657,7 +660,7 @@ function ComponentNodeView(p: NodeViewProps) {
         ))}
         {!ag.state.components.size && <div className="text-xs text-stone-500">Make components first: the Components button at the top of Sheets.</div>}
       </ConfigPopover>
-      <ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
+      <ToolButton title="Remove" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
     </>}>
       <div contentEditable={false}>{comp ? <ComponentView componentId={comp.id} noteId={ctx.noteId} bindings={bindings} maxScale={look.width ? 8 : 1.5} /> : <span className="text-xs text-stone-500">Choose a component (⚙)</span>}</div>
     </Shell>
@@ -687,7 +690,7 @@ function IconView(p: NodeViewProps) {
           <div className="flex items-center gap-2 text-xs">
             <span className="text-stone-400">Colour</span><input type="color" value={a.color || "#d4a24c"} onChange={(e) => p.updateAttributes({ color: e.target.value })} className="h-7 w-9 bg-transparent" />
             <span className="text-stone-400">Size</span><Pull label="Icon size" min={10} max={64} step={1} value={a.size || 16} onChange={(n) => p.updateAttributes({ size: n })} className="flex-1" />
-            <button type="button" onClick={() => { setOpen(false); p.deleteNode(); }} className="h-7 px-2 rounded text-red-300 hover:bg-red-950">Remove</button>
+            <button type="button" onClick={() => { setOpen(false); onPurpose(p.deleteNode); }} className="h-7 px-2 rounded text-red-300 hover:bg-red-950">Remove</button>
           </div>
           <IconGrid value={a.name} onPick={(name) => p.updateAttributes({ name })} />
         </AgPanel>
@@ -712,7 +715,7 @@ function CraftStationView(p: NodeViewProps) {
   if (!ctx) return <NodeViewWrapper />;
   const kinds = Array.isArray(p.node.attrs.kinds) && p.node.attrs.kinds.length ? p.node.attrs.kinds : undefined;
   return (
-    <Shell selected={p.selected} editable={p.editor.isEditable} label="crafting" tools={<ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>}>
+    <Shell selected={p.selected} editable={p.editor.isEditable} label="crafting" tools={<ToolButton title="Remove" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>}>
       <div contentEditable={false}><CraftStation noteId={ctx.noteId} kinds={kinds} /></div>
     </Shell>
   );
@@ -729,7 +732,7 @@ function CraftBenchView(p: NodeViewProps) {
   const ctx = useDocCtx();
   if (!ctx) return <NodeViewWrapper />;
   return (
-    <Shell selected={p.selected} editable={p.editor.isEditable} label="crafting bench" tools={<ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>}>
+    <Shell selected={p.selected} editable={p.editor.isEditable} label="crafting bench" tools={<ToolButton title="Remove" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>}>
       <div contentEditable={false}><CraftBench noteId={ctx.noteId} /></div>
     </Shell>
   );
@@ -744,7 +747,7 @@ function CraftDefView(p: NodeViewProps) {
   const ctx = useDocCtx();
   if (!ctx) return <NodeViewWrapper />;
   return (
-    <Shell selected={p.selected} editable={p.editor.isEditable} label="recipe setup" tools={<ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>}>
+    <Shell selected={p.selected} editable={p.editor.isEditable} label="recipe setup" tools={<ToolButton title="Remove" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>}>
       <div contentEditable={false}><CraftDefBlock noteId={ctx.noteId} /></div>
     </Shell>
   );
@@ -761,7 +764,7 @@ function ShiftView(p: NodeViewProps) {
   const ctx = useDocCtx();
   if (!ctx) return <NodeViewWrapper />;
   return (
-    <Shell selected={p.selected} editable={p.editor.isEditable} label="shapeshifting" tools={<ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>}>
+    <Shell selected={p.selected} editable={p.editor.isEditable} label="shapeshifting" tools={<ToolButton title="Remove" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>}>
       <div contentEditable={false}><ShiftBlock noteId={ctx.noteId} /></div>
     </Shell>
   );
@@ -772,7 +775,7 @@ function SkillsView(p: NodeViewProps) {
   const ctx = useDocCtx();
   if (!ctx) return <NodeViewWrapper />;
   return (
-    <Shell selected={p.selected} editable={p.editor.isEditable} label="skills" tools={<ToolButton title="Remove" danger onClick={p.deleteNode}><Trash2 className="h-3.5 w-3.5" /></ToolButton>}>
+    <Shell selected={p.selected} editable={p.editor.isEditable} label="skills" tools={<ToolButton title="Remove" danger onClick={() => onPurpose(p.deleteNode)}><Trash2 className="h-3.5 w-3.5" /></ToolButton>}>
       <div contentEditable={false}><SkillsBlock noteId={ctx.noteId} /></div>
     </Shell>
   );
@@ -851,7 +854,7 @@ function TipView(p: NodeViewProps) {
           <TooltipEditor value={text} onChange={(t) => p.updateAttributes({ text: t })} hint="What this explains: shown behind the ? on hover (or a tap on phones)" />
           <div className="flex items-center gap-2 text-xs">
             <span className="text-stone-400">Size</span><Pull label="Tooltip size" min={10} max={28} step={1} value={a.size || 14} onChange={(n) => p.updateAttributes({ size: n })} className="flex-1" />
-            <button type="button" onClick={() => { setOpen(false); p.deleteNode(); }} className="h-7 px-2 rounded text-red-300 hover:bg-red-950">Remove</button>
+            <button type="button" onClick={() => { setOpen(false); onPurpose(p.deleteNode); }} className="h-7 px-2 rounded text-red-300 hover:bg-red-950">Remove</button>
           </div>
           {text.trim() && <div className="rounded border border-stone-800 bg-stone-950/60 p-2"><div className="text-[10px] uppercase tracking-wide text-stone-500 mb-1">Preview</div><TipContent text={text} /></div>}
         </AgPanel>
@@ -919,7 +922,7 @@ function TabsView(p: NodeViewProps) {
           <span data-drag-handle draggable className="h-6 w-5 grid place-items-center cursor-grab text-stone-400"><GripVertical className="h-3.5 w-3.5" /></span>
           <span className="text-[10px] text-stone-400 px-0.5">tabs</span>
           <ToolButton title="Edit tabs (names, icons, order)" onClick={() => setEditing(true)}><Settings2 className="h-3.5 w-3.5" /></ToolButton>
-          <ToolButton title="Remove the tabs (and everything in them)" danger onClick={() => agConfirm("Everything inside every tab goes too (Ctrl+Z brings it back).", { title: "Remove these tabs?", confirm: "Remove" }).then((ok) => ok && p.deleteNode())}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
+          <ToolButton title="Remove the tabs (and everything in them)" danger onClick={() => agConfirm("Everything inside every tab goes too (Ctrl+Z brings it back).", { title: "Remove these tabs?", confirm: "Remove" }).then((ok) => ok && onPurpose(p.deleteNode))}><Trash2 className="h-3.5 w-3.5" /></ToolButton>
         </div>
       )}
       <div contentEditable={false} className="flex gap-1 p-1.5 rounded-xl border overflow-x-auto no-scrollbar" style={{ borderColor: look.outline ?? `color-mix(in srgb, ${accent} 35%, transparent)`, background: look.bg ?? "rgba(12,10,9,0.8)" }} data-testid="ag-tab-strip">
@@ -958,7 +961,7 @@ function TabsEditor({ p, onClose }: { p: NodeViewProps; onClose: () => void }) {
   };
   const remove = (i: number) => {
     if (tabs.length <= 1) return;
-    const go = () => { const from = childPos(i); p.editor.view.dispatch(p.editor.state.tr.delete(from, from + p.node.child(i).nodeSize)); };
+    const go = () => { const from = childPos(i); onPurpose(() => p.editor.view.dispatch(p.editor.state.tr.delete(from, from + p.node.child(i).nodeSize))); };
     if (!tabs[i].textContent.trim() && tabs[i].childCount <= 1) go();
     else agConfirm(`Everything in “${tabs[i].attrs.title}” goes too (Ctrl+Z brings it back).`, { title: "Remove this tab?", confirm: "Remove" }).then((ok) => ok && go());
   };
@@ -1192,7 +1195,7 @@ function PagesView(p: NodeViewProps) {
     const child = p.node.child(i);
     const from = (p.getPos() as number) + 1 + Array.from({ length: i }, (_, k) => p.node.child(k).nodeSize).reduce((x, y) => x + y, 0);
     const go = () => {
-      p.editor.view.dispatch(p.editor.state.tr.delete(from, from + child.nodeSize));
+      onPurpose(() => p.editor.view.dispatch(p.editor.state.tr.delete(from, from + child.nodeSize)));
       setView("page", noteId, pagesId, Math.max(0, i - 1));
     };
     if (!child.textContent.trim()) go();
@@ -1486,5 +1489,33 @@ export const AgPassage = Node.create({
   addNodeView: () => ReactNodeViewRenderer(PassageNodeView, { stopEvent: stopInside, ignoreMutation: () => true, as: "span" }),
 });
 
-export const AG_NODES = [AgTabs, AgTab, AgFold, AgPages, AgPage, AgFate, AgTokens, AgIconNode, AgTipNode, AgCraftStation, AgCraftBench, AgCraftDef, AgCraftExperiment, AgShift, AgSkills, AgField, AgFieldBlock, AgRegion, AgSecret, AgColumns, AgColumn, AgCanvas, AgButton, AgChart, AgLinks, AgRolls, AgEffects, AgNoteLink, AgComponent, AgLanguageKey, AgPassage];
+/**
+ * The Skills table only leaves a page through its own bin (or a tab's, or
+ * anything else's that holds it). A key press can't take it: it is the last
+ * thing on the Skills tab, right under the picks line, so one Delete too many
+ * at the end of that line, or a selection that ran into it, took the whole
+ * table and nobody saw it go. Changes from the shared document (someone
+ * else's edit, Ctrl+Z) always go through.
+ */
+let removingOnPurpose = false;
+function onPurpose(fn: () => void) {
+  removingOnPurpose = true;
+  try { fn(); } finally { removingOnPurpose = false; }
+}
+const KEEP = new Set(["agSkills"]);
+const kept = (doc: PMNode) => { let n = 0; doc.descendants((c) => { if (KEEP.has(c.type.name)) n++; }); return n; };
+export const KeepSkills = Extension.create({
+  name: "agKeepSkills",
+  addProseMirrorPlugins: () => [new Plugin({
+    key: new PluginKey("agKeepSkills"),
+    filterTransaction: (tr, state) => {
+      if (!tr.docChanged || removingOnPurpose || tr.getMeta(ySyncPluginKey)) return true;
+      // Typing only adds; only a step that takes something away can take the table.
+      const takes = tr.steps.some((st) => { let any = false; st.getMap().forEach((a, b) => { if (b > a) any = true; }); return any; });
+      return !takes || kept(tr.doc) >= kept(state.doc);
+    },
+  })],
+});
+
+export const AG_NODES = [AgTabs, AgTab, AgFold, AgPages, AgPage, AgFate, AgTokens, AgIconNode, AgTipNode, AgCraftStation, AgCraftBench, AgCraftDef, AgCraftExperiment, AgShift, AgSkills, AgField, AgFieldBlock, AgRegion, AgSecret, AgColumns, AgColumn, AgCanvas, AgButton, AgChart, AgLinks, AgRolls, AgEffects, AgNoteLink, AgComponent, AgLanguageKey, AgPassage, KeepSkills];
 

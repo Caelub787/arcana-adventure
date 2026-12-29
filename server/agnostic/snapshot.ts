@@ -239,11 +239,8 @@ export async function applyTemplate(store: ScopeStore, template: AgNote, noteId:
   for (const f of current.fields) {
     if (used.has(f.id)) continue;
     // Fields the GM added to this sheet by hand always stay; template-born ones
-    // the template no longer has go only when asked. Never a skill: how good a
-    // character is at something is theirs, whatever a template starts new
-    // characters with (see ./skills).
-    const skill = typeof f.options?.skillOf === "string";
-    if (removeMissing && f.templateFieldId && !skill) continue;
+    // the template no longer has go only when asked.
+    if (removeMissing && f.templateFieldId) continue;
     if (fields.some((x) => x.key === f.key)) continue;
     fields.push(f);
   }

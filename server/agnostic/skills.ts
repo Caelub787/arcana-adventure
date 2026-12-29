@@ -24,7 +24,7 @@
  * number attached to the right skill.
  */
 import { randomUUID } from "crypto";
-import type { AgAction, AgField, AgNote } from "@shared/agnostic/types";
+import type { AgField, AgNote } from "@shared/agnostic/types";
 import type { ChangeSet, ScopeStore } from "./store";
 import { skillRollName, CA_ATTRS, SKILL_ATTR_NONE } from "@shared/agnostic/caSkills";
 
@@ -178,47 +178,4 @@ export async function clearSkillFromTemplates(store: ScopeStore, skillId: string
     if (!t.isTemplate || !isPerson(t)) continue;
     if (hasSkill(store, t.id, d.key)) await removeSkillFrom(store, t.id, d.key, cs);
   }
-}
-
-/** A skill's pick: the number that's the character's own (its bonus is a formula). */
-export const isSkillPick = (f: Pick<AgField, "type" | "options">) => f.type !== "formula" && typeof f.options?.skillOf === "string";
-
-/**
- * Put back the skills a sheet has lost, from an earlier state of it (a saved
- * version) or from its template: each pick with the number it had, its
- * bonus, and the button that rolls it. Only what's missing is added, so a
- * skill still on the sheet is left exactly as it is. Returns how many came
- * back.
- */
-export async function bringBackSkills(
-  store: ScopeStore, noteId: string,
-  from: { fields: Array<Omit<AgField, "eff" | "err">>; actions: AgAction[] },
-  cs: ChangeSet, opts: { fromTemplate?: boolean } = {},
-): Promise<number> {
-  const byKey = new Map(from.fields.map((f) => [f.key, f]));
-  const has = (key: string) => !!store.fieldsByNote.get(noteId)?.get(key);
-  // A saved version's ids are this sheet's own and free again; a template's belong to the template.
-  const idFor = (id: string) => (!opts.fromTemplate && !store.fields.has(id) ? id : randomUUID());
-  const actionIdFor = (id: string) => (!opts.fromTemplate && !store.actions.has(id) ? id : randomUUID());
-  let back = 0;
-  for (const pick of from.fields.filter(isSkillPick)) {
-    if (has(pick.key)) continue;
-    const bonusK = `${pick.key}_bonus`;
-    const bonus = byKey.get(bonusK);
-    for (const f of [pick, bonus]) {
-      if (!f || has(f.key)) continue;
-      await store.putField({ ...f, id: idFor(f.id), noteId, templateFieldId: opts.fromTemplate ? f.id : f.templateFieldId ?? null }, cs);
-    }
-    back++;
-    const name = skillRollName(pick.label, bonus?.label);
-    const rolls = (a: AgAction) => (a.steps ?? []).some((st) => st.type === "roll" && String((st as any).expr ?? "").includes(bonusK));
-    const same = (a: AgAction) => rolls(a) || a.name.trim().toLowerCase() === name.trim().toLowerCase();
-    if (store.actionsOf(noteId).some(same)) continue;
-    const was = from.actions.find(same);
-    await store.putAction(was ? { ...was, id: actionIdFor(was.id), noteId } : {
-      id: randomUUID(), noteId, name, color: "#78350f", acl: { view: "inherit", edit: "owners" },
-      steps: [{ type: "roll", name: "r", expr: `roll(1, 20) + ${bonusK}`, label: name }],
-    } as AgAction, cs);
-  }
-  return back;
 }
