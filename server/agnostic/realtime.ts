@@ -21,7 +21,7 @@ import {
 import type { AgClientMsg, AgServerMsg, AgActionView, AgEntityKind } from "@shared/agnostic/protocol";
 import { getStore, peekStore, sweepStores, type ChangeSet, type ScopeStore } from "./store";
 import { cardForNote, trackerRefs } from "@shared/agnostic/tracker";
-import { asPlayable, shiftIndexOf, shiftWorld } from "./shift";
+import { asHolder, asPlayable, shiftIndexOf, shiftWorld } from "./shift";
 import { SHIFT_KEY, SHIFT_GROUP_KEY, SHIFT_SHARE_KEY } from "@shared/agnostic/shapeshift";
 import { resolveScopeAccess, resolveScopeAccessCached, scopeMembers } from "./access";
 import { runOp, OpError, type HostHooks } from "./ops";
@@ -309,12 +309,12 @@ function docAccess(store: ScopeStore, viewer: AgViewer, name: string): { ok: boo
   if (!p) return { ok: false, readOnly: true, noteId: "", regionId: null };
   if (p.kind === "note") {
     const real = store.notes.get(p.id);
-    const n = asPlayable(store, real);
+    const n = asHolder(store, real);
     if (!real || !n || real.docEpoch !== p.epoch || !canViewBody(n, viewer)) return { ok: false, readOnly: true, noteId: p.id, regionId: null };
     return { ok: true, readOnly: !canEditBody(n, viewer), noteId: real.id, regionId: null };
   }
   const r = store.regions.get(p.id);
-  const n = r && asPlayable(store, store.notes.get(r.noteId));
+  const n = r && asHolder(store, store.notes.get(r.noteId));
   if (!r || !n || n.docEpoch !== p.epoch || !canViewRegion(r, n, viewer)) return { ok: false, readOnly: true, noteId: r?.noteId ?? "", regionId: p.id };
   return { ok: true, readOnly: !canEditRegion(r, n, viewer), noteId: n.id, regionId: r.id };
 }

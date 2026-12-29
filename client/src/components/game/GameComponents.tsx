@@ -48,6 +48,7 @@ import { sceneLevels, levelForElevation, findLevel, visibleLevelStack, BASE_LEVE
 import { setViewLevel } from "@/battlemap/levelStore";
 import { useAgMaybe } from "@/agnostic/hooks";
 import { mayPlayNote } from "@shared/agnostic/acl";
+import { critOfDice, critSuffix } from "@shared/crit";
 import { findMyToken } from "@shared/agnostic/tokens";
 import { LevelsPanel, ElevationStepper } from "@/battlemap/LevelsPanel";
 import { Building2 } from "lucide-react";
@@ -13141,7 +13142,9 @@ const CampaignMenuInner = function CampaignMenu({ campaignId, role, inviteCode, 
       const total = rolls.reduce((a, b) => a + b, 0) + modifier;
       const diceNotation = `${count}d${sides}`;
       const modifierStr = modifier !== 0 ? (modifier > 0 ? ` + ${modifier}` : ` - ${Math.abs(modifier)}`) : '';
-      const rollDisplay = `${diceNotation}${modifierStr}: [${rolls.join(', ')}]${modifierStr} = ${total}`;
+      // A natural 1 or high on a lone die (or the only biggest one) says so.
+      const crit = critSuffix(critOfDice(rolls.map((value) => ({ sides, value }))));
+      const rollDisplay = `${diceNotation}${modifierStr}: [${rolls.join(', ')}]${modifierStr} = ${total}${crit}`;
       
       // Send roll to chat via WebSocket
       gameWs.sendChatMessage(user?.id || '', user?.username || 'Player', `/roll ${rollDisplay}`, 'roll');

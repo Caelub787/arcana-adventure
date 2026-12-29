@@ -7,6 +7,7 @@ import {
   SHIFT_KEY, SHIFT_GROUP_KEY, SHIFT_SHARE_KEY, SHIFT_SHARED_KEYS, type ShiftIndex, type ShiftWorld,
 } from "@shared/agnostic/shapeshift";
 import type { ChangeSet, ScopeStore } from "./store";
+import { withCarriers } from "@shared/agnostic/acl";
 
 /** The scope as the shapeshifting rules want to see it. */
 export function shiftWorld(store: ScopeStore): ShiftWorld {
@@ -63,6 +64,20 @@ export function asPlayable(store: ScopeStore, note: AgNote | undefined): AgNote 
   const owners = new Set(note.ownerIds);
   for (const id of forms) for (const o of store.notes.get(id)?.ownerIds ?? []) owners.add(o);
   return owners.size === note.ownerIds.length ? note : { ...note, ownerIds: [...Array.from(owners)] };
+}
+
+/**
+ * A sheet as the person playing it sees it, for deciding what they may do:
+ * every form of a shapeshifted creature (asPlayable), and what a sheet
+ * carries counts its carriers' owners as its own (withCarriers).
+ */
+export function asHolder(store: ScopeStore, note: AgNote | undefined): AgNote | undefined {
+  const n = asPlayable(store, note);
+  if (!n) return n;
+  return withCarriers(n, (id) => store.linksOf(id)
+    .filter((l) => l.fromNoteId === id)
+    .map((l) => asPlayable(store, store.notes.get(l.toNoteId)))
+    .filter((x): x is AgNote => !!x));
 }
 
 /** Give `to` the shared values `from` holds, where they differ. */

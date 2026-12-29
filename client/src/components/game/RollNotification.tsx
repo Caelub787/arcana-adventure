@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Dices, Swords, Sparkles, Target, Shield, Zap, Flame, Heart } from 'lucide-react';
 import { type DieType } from '@/lib/diceSystem';
 import { gameWs } from '@/lib/api';
+import { CRIT_TEXT, critOf, critSuffix, type Crit } from '@shared/crit';
 
 const NOTIFICATION_STYLE_KEY = 'arcana_roll_notification_style';
 
@@ -78,6 +79,19 @@ const DIE_COLORS: Partial<Record<DieType, string>> = {
   d20: 'from-cyan-500 to-cyan-700',
 };
 
+/**
+ * A natural 1 or a natural high (shared/crit.ts). A sheet's roll and the
+ * dice button carry it in the roll's name, so the chat line says it too; the
+ * card shows it as a badge instead, with the name shown without it.
+ */
+const CRIT_IN_LABEL = /\s·\s(Crit Success|Crit Fail)$/;
+function critView(n: RollNotification): { crit: Crit | undefined; label: string } {
+  const label = n.label ?? '';
+  const m = CRIT_IN_LABEL.exec(label);
+  if (m) return { crit: m[1] === 'Crit Success' ? 'success' : 'fail', label: label.slice(0, m.index) };
+  return { crit: n.dieType === 'd20' ? critOf(20, n.result) : undefined, label };
+}
+
 type HitMissStatus = 'hit' | 'miss' | 'crit' | 'crit_fail' | null;
 
 function detectHitMiss(label: string, breakdown?: string): HitMissStatus {
@@ -99,8 +113,9 @@ const HIT_MISS_CONFIG = {
 function CompactRollCard({ notification, onComplete }: { notification: RollNotification; onComplete: (id: string) => void }) {
   const notificationDuration = notification.duration ?? 2500;
   const displayName = notification.characterName || notification.username;
-  const isNat20 = notification.dieType === 'd20' && notification.result === 20;
-  const isNat1 = notification.dieType === 'd20' && notification.result === 1;
+  const { crit } = critView(notification);
+  const isNat20 = crit === 'success';
+  const isNat1 = crit === 'fail';
   const hitMiss = notification.type === 'attack' ? detectHitMiss(notification.label, notification.calculationBreakdown) : null;
   
   useEffect(() => {
@@ -150,8 +165,8 @@ function CompactRollCard({ notification, onComplete }: { notification: RollNotif
               {HIT_MISS_CONFIG[hitMiss].text}
             </span>
           )}
-          {!hitMiss && isNat20 && <span className="text-yellow-200 text-[10px] font-bold">CRIT!</span>}
-          {!hitMiss && isNat1 && <span className="text-red-200 text-[10px] font-bold">FAIL</span>}
+          {!hitMiss && isNat20 && <span className="text-yellow-200 text-[10px] font-bold">{CRIT_TEXT.success}</span>}
+          {!hitMiss && isNat1 && <span className="text-red-200 text-[10px] font-bold">{CRIT_TEXT.fail}</span>}
         </div>
       </div>
     </motion.div>
@@ -187,8 +202,9 @@ function RollCard({ notification, onComplete }: { notification: RollNotification
   }, [notification.id, onComplete, notificationDuration]);
   
   const displayName = notification.characterName || notification.username;
-  const isNat20 = notification.dieType === 'd20' && notification.result === 20;
-  const isNat1 = notification.dieType === 'd20' && notification.result === 1;
+  const { crit, label: shownLabel } = critView(notification);
+  const isNat20 = crit === 'success';
+  const isNat1 = crit === 'fail';
   const hitMiss = notification.type === 'attack' ? detectHitMiss(notification.label, notification.calculationBreakdown) : null;
   
   // Handle double-click to dismiss
@@ -246,7 +262,7 @@ function RollCard({ notification, onComplete }: { notification: RollNotification
             <div className="flex items-center gap-1 text-sm flex-wrap">
               <span className="font-semibold truncate max-w-[8rem]" style={{ color: 'var(--ca-gilt-bright)' }}>{displayName}</span>
               <span className="text-stone-600">•</span>
-              <span className="text-stone-400 truncate">{notification.label}</span>
+              <span className="text-stone-400 truncate">{shownLabel}</span>
             </div>
             
             {notification.calculationBreakdown && !notification.hideBreakdown && (
@@ -282,7 +298,7 @@ function RollCard({ notification, onComplete }: { notification: RollNotification
                     animate={{ opacity: 1, x: 0 }}
                     className="text-yellow-200 font-bold text-sm uppercase tracking-wider"
                   >
-                    Crit Success
+                    {CRIT_TEXT.success}
                   </motion.span>
                 )}
                 {!hitMiss && isNat1 && (
@@ -291,7 +307,7 @@ function RollCard({ notification, onComplete }: { notification: RollNotification
                     animate={{ opacity: 1, x: 0 }}
                     className="text-red-200 font-bold text-sm uppercase tracking-wider"
                   >
-                    Crit Failure
+                    {CRIT_TEXT.fail}
                   </motion.span>
                 )}
               </div>
@@ -485,7 +501,7 @@ export function triggerDiceRollNotification(
   triggerRollNotification({
     type: 'dice',
     dieType,
-    label: dieType.toUpperCase(),
+    label: dieType.toUpperCase() + critSuffix(critOf(parseInt(dieType.slice(1), 10), result)),
     result,
     modifier,
     total,

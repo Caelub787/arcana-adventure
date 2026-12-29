@@ -10,7 +10,7 @@ import type { AgField, AgLink, AgNote, AgScope, AgViewer, AgValue } from "@share
 import { scopeKey, noteDocName, regionDocName, agLibrarySystem } from "@shared/agnostic/types";
 import {
   canViewNote, canViewField, canViewRegion, canSeeAction, canViewLink, canEditField, canEditNoteHeader,
-  canEditBody, canViewBody, canEditRegion, canRunAction,
+  canEditBody, canViewBody, canEditRegion, canRunAction, withCarriers,
 } from "@shared/agnostic/acl";
 import type { AgOp } from "@shared/agnostic/protocol";
 import { agClient, type ScopeState, type DocHandle } from "./client";
@@ -245,19 +245,34 @@ export function effOf(f: AgField | undefined): AgValue {
 }
 
 // --- permission helpers (preview-aware) --------------------------------------------------
+/**
+ * A sheet as far as what you may do with it goes: what a sheet carries counts
+ * the owners of the sheets it's on as its own (withCarriers), so whoever can
+ * change a character can equip its sword. The server decides the same way.
+ */
+export function holderView(state: ScopeState, note: AgNote): AgNote {
+  return withCarriers(note, (id) => linksOfNote(state, id)
+    .filter((l) => l.fromNoteId === id)
+    .map((l) => state.notes.get(l.toNoteId))
+    .filter((x): x is AgNote => !!x));
+}
+
 export function usePerms(noteId: string | null | undefined) {
   const { state, viewer } = useAg();
   const note = noteId ? state.notes.get(noteId) : undefined;
-  return useMemo(() => ({
-    note,
-    canEditHeader: !!note && canEditNoteHeader(note, viewer),
-    canViewBody: !!note && canViewBody(note, viewer),
-    canEditBody: !!note && canEditBody(note, viewer),
-    canEditField: (f: AgField) => !!note && canEditField(f, note, viewer),
-    canEditRegion: (regionId: string) => { const r = state.regions.get(regionId); return !!note && !!r && canEditRegion(r, note, viewer); },
-    canRun: (actionId: string) => { const a = state.actions.get(actionId); return !!note && !!a && canRunAction(a as any, note, viewer); },
-    isGM: viewer.isGM,
-  }), [note, viewer, state]);
+  return useMemo(() => {
+    const as = note && !viewer.isGM ? holderView(state, note) : note;
+    return {
+      note,
+      canEditHeader: !!as && canEditNoteHeader(as, viewer),
+      canViewBody: !!as && canViewBody(as, viewer),
+      canEditBody: !!as && canEditBody(as, viewer),
+      canEditField: (f: AgField) => !!as && canEditField(f, as, viewer),
+      canEditRegion: (regionId: string) => { const r = state.regions.get(regionId); return !!as && !!r && canEditRegion(r, as, viewer); },
+      canRun: (actionId: string) => { const a = state.actions.get(actionId); return !!as && !!a && canRunAction(a as any, as, viewer); },
+      isGM: viewer.isGM,
+    };
+  }, [note, viewer, state]);
 }
 
 // --- documents ----------------------------------------------------------------------------

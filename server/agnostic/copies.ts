@@ -3,8 +3,9 @@
 // stays as it was, to give again. A copy:
 //   - remembers what it was copied from (note.copyOf),
 //   - is seen and used (its buttons and rolls) by whoever has the sheets it's
-//     attached to — its users follow them — but changed only by its owners,
-//     whom the GM picks; only the GM sees it once it's attached to nothing,
+//     attached to (its users follow them), and changed by its owners, whom the
+//     GM picks, and by whoever can change a sheet it's on (withCarriers in
+//     acl.ts); only the GM sees it once it's attached to nothing,
 //   - moves (rather than being copied again) when it's added somewhere else,
 //   - brings what's inside it along when it's made: an ability's aspects,
 //     a sword's runes, a bag's contents.
@@ -49,8 +50,9 @@ export async function markAsCopy(store: ScopeStore, noteId: string, cs: ChangeSe
 /**
  * A copy is seen and used by whoever has the sheets it's attached to: its users
  * become their owners and users (all of them, if it's on several), or nobody
- * (GM only) when it's on nothing. Using isn't changing: only its owners (whom
- * the GM picks) can change it. Then the same for what's inside it.
+ * (GM only) when it's on nothing. Who may change it is worked out when they
+ * try (withCarriers): its owners, and the owners of the sheets it's on. Then
+ * the same for what's inside it.
  */
 export async function syncCopyOwners(store: ScopeStore, noteId: string, cs: ChangeSet, seen = new Set<string>()) {
   const n = store.notes.get(noteId);

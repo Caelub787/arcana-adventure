@@ -11,11 +11,12 @@ import {
 } from "@shared/agnostic/acl";
 import { FormulaError, interpolate, parseFormula, toFieldValue, asNumber, isTruthy } from "@shared/agnostic/formula";
 import { rollDie } from "@shared/agnostic/compute";
+import { critOfDice, type Crit } from "@shared/crit";
 import { normalizeFolder } from "@shared/agnostic/folders";
 import type { AgOp, AgOpResult } from "@shared/agnostic/protocol";
 import { getStore, type ChangeSet, type ScopeStore } from "./store";
 import { resolveScopeAccess } from "./access";
-import { asPlayable, formsOfNote, shiftIndexOf, shiftWorld } from "./shift";
+import { asHolder, formsOfNote, shiftIndexOf, shiftWorld } from "./shift";
 import { sameCreature, shiftCarries, shiftSettings, SHIFT_SHARED_KEYS } from "@shared/agnostic/shapeshift";
 import * as snap from "./snapshot";
 import * as docs from "./docs";
@@ -69,7 +70,7 @@ function noteOf(store: ScopeStore, id: string): AgNote {
  * the borrowed owners belong to the question, not to the sheet.
  */
 function playable(store: ScopeStore, note: AgNote): AgNote {
-  return asPlayable(store, note) ?? note;
+  return asHolder(store, note) ?? note;
 }
 function fieldOf(store: ScopeStore, id: string): AgField {
   return store.fields.get(id) ?? fail("That field no longer exists");
@@ -1480,19 +1481,21 @@ const signed = (x: number) => (x < 0 ? `− ${round2(-x)}` : `+ ${round2(x)}`);
  * Roll an expression once, or twice keeping the better/worse (advantage /
  * disadvantage), then add the press's one-off modifier. The working says which.
  */
-function rollWithMods(once: () => { total: number; breakdown: string }, mods: AgRollMods): { total: number; breakdown: string } {
+type Rolled = { total: number; breakdown: string; crit?: Crit };
+function rollWithMods(once: () => Rolled, mods: AgRollMods): Rolled {
   let r = once();
   if (mods.mode) {
     const r2 = once();
     const keepSecond = mods.mode === "adv" ? r2.total > r.total : r2.total < r.total;
     const kept = keepSecond ? r2 : r, dropped = keepSecond ? r : r2;
     const from = mods.why?.length ? `: ${mods.why.join(", ")}` : "";
-    r = { total: kept.total, breakdown: `${kept.breakdown}  (${mods.mode === "adv" ? "advantage" : "disadvantage"}: kept ${round2(kept.total)}, dropped ${round2(dropped.total)}${from})` };
+    // A crit is the kept roll's: a natural 20 thrown away under disadvantage isn't one.
+    r = { total: kept.total, crit: kept.crit, breakdown: `${kept.breakdown}  (${mods.mode === "adv" ? "advantage" : "disadvantage"}: kept ${round2(kept.total)}, dropped ${round2(dropped.total)}${from})` };
   }
   // Rules that cancelled out changed nothing, but saying so is better than a
   // roll that quietly ignores a trait the character has.
   else if (mods.why?.length) r = { ...r, breakdown: `${r.breakdown}  (${mods.why.join(", ")})` };
-  if (mods.bonus) r = { total: r.total + mods.bonus, breakdown: `${r.breakdown} ${signed(mods.bonus)} temp` };
+  if (mods.bonus) r = { ...r, total: r.total + mods.bonus, breakdown: `${r.breakdown} ${signed(mods.bonus)} temp` };
   return r;
 }
 
@@ -1508,8 +1511,14 @@ function rollExpr(store: ScopeStore, noteId: string, exprIn: string, locals: Rec
       if (f?.type === "dice" && f.formula?.trim()) { expr = f.formula; at = f.noteId; }
     }
   } catch { /* fall through to the plain evaluation, which reports the error */ }
-  const r = rollWithMods(() => { const e = comp.evalIn(at, expr, { rollDie, locals, roots }); return { total: asNumber(e.value as any), breakdown: e.breakdown }; }, mods);
-  return { total: r.total, breakdown: `${r.breakdown} = ${round2(r.total)}` };
+  const r = rollWithMods(() => {
+    // Every die thrown, to find the one that decides a crit.
+    const dice: Array<{ sides: number; value: number }> = [];
+    const die = (sides: number) => { const value = rollDie(sides); dice.push({ sides, value }); return value; };
+    const e = comp.evalIn(at, expr, { rollDie: die, locals, roots });
+    return { total: asNumber(e.value as any), breakdown: e.breakdown, crit: critOfDice(dice) };
+  }, mods);
+  return { total: r.total, breakdown: `${r.breakdown} = ${round2(r.total)}`, crit: r.crit };
 }
 
 /**
@@ -1622,7 +1631,7 @@ async function runRollSpec(store: ScopeStore, action: AgAction, spec: AgRollSpec
   const r = rollWithMods(() => {
     const dice = Array.from({ length: count }, () => rollDie(die));
     const sum = dice.reduce((a, b) => a + b, 0);
-    return { total: sum, breakdown: `${count}d${die} [${dice.join(", ")}]` };
+    return { total: sum, breakdown: `${count}d${die} [${dice.join(", ")}]`, crit: critOfDice(dice.map((value) => ({ sides: die, value }))) };
   }, { mode: mods.mode });
   let total = r.total, breakdown = r.breakdown;
   if (addField && addVal) { total += addVal; breakdown += ` ${signed(addVal)} ${addField.label}`; }
@@ -1638,7 +1647,7 @@ async function runRollSpec(store: ScopeStore, action: AgAction, spec: AgRollSpec
   if (mods.bonus) { total += mods.bonus; breakdown += ` ${signed(mods.bonus)} temp`; }
   const spent = [costs.map(({ f, amount }) => `${round2(amount)} ${f!.label}`).join(", ") + (extra ? ` (${extra} extra ${extra === 1 ? "die" : "dice"})` : ""), usedTotal ? `${usedTotal} ${usedName}` : ""].filter(Boolean).join(", ");
   locals.roll = total;
-  result.rolls.push({ name: "roll", label: action.name, expr: `${count}d${die}`, total, breakdown: `${breakdown} = ${round2(total)}${spent ? `  · spent ${spent}` : ""}` });
+  result.rolls.push({ name: "roll", label: action.name, expr: `${count}d${die}`, total, breakdown: `${breakdown} = ${round2(total)}${spent ? `  · spent ${spent}` : ""}`, ...(r.crit ? { crit: r.crit } : {}) });
   return true;
 }
 
@@ -1684,7 +1693,7 @@ async function executeAction(
         locals[step.name] = r.total;
         // A label can name things on the sheet: "{name} hits" → "Fireball hits".
         const label = step.label?.includes("{") ? interpolate(step.label, (e) => store.computer().evalIn(action.noteId, e, { locals, roots }).value) : step.label;
-        result.rolls.push({ name: step.name, label: label || action.name, expr: step.expr, total: r.total, breakdown: r.breakdown });
+        result.rolls.push({ name: step.name, label: label || action.name, expr: step.expr, total: r.total, breakdown: r.breakdown, ...(r.crit ? { crit: r.crit } : {}) });
       } catch (e) {
         result.messages.push(`⚠ ${step.label || step.name}: ${(e as Error).message}`);
       }
@@ -1695,7 +1704,7 @@ async function executeAction(
         const r = rollExpr(store, action.noteId, step.expr || "1d20", locals, roots, mods);
         locals.initiative = r.total;
         const label = step.label || "Initiative";
-        result.rolls.push({ name: "initiative", label, expr: step.expr, total: r.total, breakdown: r.breakdown });
+        result.rolls.push({ name: "initiative", label, expr: step.expr, total: r.total, breakdown: r.breakdown, ...(r.crit ? { crit: r.crit } : {}) });
         if (store.scope.kind === "campaign" && run.host.joinInitiative) {
           await run.host.joinInitiative(store.scope.id, { noteId: who.id, name: who.name || "Untitled", portrait: who.portrait }, Math.round(r.total));
           result.initiative = { noteId: who.id, name: who.name, total: Math.round(r.total) };

@@ -222,9 +222,11 @@ export interface AgNote {
   portrait: string | null;
   ownerIds: string[];
   /**
-   * Can see it and press its buttons and rolls, but not change anything (unlike
-   * owners). Set from the sheets it's on: an item on a character is used by that
-   * character's players; the GM makes someone an owner to let them edit it.
+   * Can see it and press its buttons and rolls. Set from the sheets it's on: an
+   * item on a character is used by that character's players. Changing it is for
+   * its owners, and for whoever can change a sheet it's on (withCarriers in
+   * acl.ts): the character's owners equip its sword. Someone it's only lent to
+   * uses it and changes nothing.
    */
   userIds?: string[];
   /** Header (name, portrait, existence) visibility + note-level edit (rename, portrait). */
@@ -589,6 +591,8 @@ export interface AgActionResultRoll {
   expr: string;
   total: number;
   breakdown: string;
+  /** Its deciding die came up 1 (fail) or its highest face (success). See shared/crit.ts. */
+  crit?: "success" | "fail";
 }
 export interface AgActionResult {
   rolls: AgActionResultRoll[];

@@ -43,6 +43,7 @@ import * as imageIndex from "./imageIndex";
 import { agHost } from "./agnostic/realtime";
 import * as agSnap from "./agnostic/snapshot";
 import { canViewNote as canViewAgNote, canSeeAction as canSeeAgAction } from "@shared/agnostic/acl";
+import { critOf, critSuffix } from "@shared/crit";
 import multer from "multer";
 import sharp from "sharp";
 import { registerAgImageRoutes, saveAgImageDataUrl } from "./agnostic/images";
@@ -2133,7 +2134,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             userId: authenticatedUserId,
             username,
             characterName: characterName || undefined,
-            label: purpose ? `${dieType.toUpperCase()} - ${purpose}` : dieType.toUpperCase(),
+            label: (purpose ? `${dieType.toUpperCase()} - ${purpose}` : dieType.toUpperCase()) + critSuffix(critOf(parseInt(dieType.slice(1), 10), rollResult.result)),
             dieType,
             result: rollResult.result,
             modifier: rollResult.modifier,
@@ -2160,7 +2161,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const advantageText = rollResult.advantage === 'advantage' ? ' [ADV]' : 
                                rollResult.advantage === 'disadvantage' ? ' [DIS]' : '';
           const rollsText = rollResult.rolls ? ` (${rollResult.rolls.join(', ')})` : '';
-          const rollText = `${dieType.toUpperCase()}${advantageText}${purposeText}: ${rollResult.result}${rollsText}${modifierText} = ${rollResult.total}`;
+          // A natural 1 or the die's highest face says so (shared/crit.ts).
+          const critText = critSuffix(critOf(parseInt(dieType.slice(1), 10), rollResult.result));
+          const rollText = `${dieType.toUpperCase()}${advantageText}${purposeText}: ${rollResult.result}${rollsText}${modifierText} = ${rollResult.total}${critText}`;
           
           // Save dice roll to chat as a "roll" type message
           // Use "Character Name (Player Name)" format for sender if character exists

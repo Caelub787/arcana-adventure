@@ -21,6 +21,7 @@ import { LinksTable } from "./links";
 import { AgIcon } from "./icons";
 import { TipIcon } from "./tips";
 import { RollIcon } from "./rollIcons";
+import { critSuffix } from "@shared/crit";
 import { BirthdayEditor, BirthdayValue } from "./BirthdayField";
 
 // --- battlemap / tracker targets ("@target" in actions) -----------------------------
@@ -632,7 +633,7 @@ export function useActionRunner(actionId: string) {
       // A sword's or an ability's roll is the character's roll (their player tracker card shows it).
       const roller = res.rollerName || res.noteName;
       for (const r of res.result.rolls) {
-        const label = roller !== res.noteName && !r.label.includes(res.noteName) ? `${res.noteName}: ${r.label}` : r.label;
+        const label = (roller !== res.noteName && !r.label.includes(res.noteName) ? `${res.noteName}: ${r.label}` : r.label) + critSuffix(r.crit);
         triggerRollNotification({
           type: r.name === "initiative" ? "initiative" : "custom", label, result: r.total, total: r.total, username: roller, characterName: roller,
           calculationBreakdown: r.breakdown, customColor: action.color ?? undefined,

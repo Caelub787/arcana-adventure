@@ -107,6 +107,33 @@ export function mayPlayNote(note: Pick<AgNote, "ownerIds" | "userIds">, userId: 
   return note.ownerIds.includes(userId) || !!note.userIds?.includes(userId);
 }
 
+/**
+ * Whoever can change a sheet can change what it carries. A copy (an item
+ * given to a character, the bag it's in, the gem in that bag) counts the
+ * owners of the sheets it's on as its own owners too, all the way up:
+ * equipping a sword is changing the sword, and it's the person who can
+ * change the character who does it. Its GM-picked owners keep it as well.
+ *
+ * `carriers` gives the sheets a sheet is on (its links going out), each as
+ * the person playing it sees it.
+ */
+export function withCarriers(note: AgNote, carriers: (id: string) => AgNote[]): AgNote {
+  if (!note.copyOf || note.isTemplate) return note;
+  const owners = new Set(note.ownerIds);
+  const seen = new Set<string>();
+  const walk = (id: string) => {
+    if (seen.has(id) || seen.size > 60) return;
+    seen.add(id);
+    for (const h of carriers(id)) {
+      if (h.isTemplate) continue;
+      for (const o of h.ownerIds) owners.add(o);
+      if (h.copyOf) walk(h.id);
+    }
+  };
+  walk(note.id);
+  return owners.size === note.ownerIds.length ? note : { ...note, ownerIds: Array.from(owners) };
+}
+
 export function normalizeAudience(raw: unknown, allowInherit: boolean): AgAudienceOrInherit {
   if (raw === "inherit" && allowInherit) return "inherit";
   if (raw === "gm" || raw === "owners" || raw === "everyone") return raw;
